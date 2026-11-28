@@ -72,7 +72,7 @@ function playerSnapshot(actor){
   }
   for(const chest of floor.chests)chest.loot=[];
  }
- const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','coldCollapsed','fatigueCollapsed'];
+ const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor?ent:
   Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])));
  return {scene,activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
@@ -84,8 +84,8 @@ function installPlayerSnapshot(message){
  const prior=guestLastUpdate&&getSelectedEntity();
  const actor=payload.entities.find(ent=>ent.id===guestActorId);
  if(!actor)return;
- const sheetChanged=!prior||JSON.stringify([prior.hp,prior.hunger,prior.credits,prior.inventory,prior.equipment,prior.communications])!==
-  JSON.stringify([actor.hp,actor.hunger,actor.credits,actor.inventory,actor.equipment,actor.communications]);
+ const sheetChanged=!prior||JSON.stringify([prior.hp,prior.hunger,prior.credits,prior.inventory,prior.hen?.packed,prior.equipment,prior.communications])!==
+  JSON.stringify([actor.hp,actor.hunger,actor.credits,actor.inventory,actor.hen?.packed,actor.equipment,actor.communications]);
  const changedPlace=!prior||prior.sceneId!==actor.sceneId||prior.floor!==actor.floor;
  if(payload.scene)state.scenes={[payload.activeSceneId]:payload.scene};
  for(const field of ['activeSceneId','currentFloor','entities','selectedEntityId','worldDay','worldCalendarEpoch','daylightMinute','timeOfDay'])state[field]=payload[field];
@@ -137,12 +137,13 @@ function performPlayerCommand(peer,action,data){
   publishPlayerState(performance.now());
   return true;
  }
- if(!['buy','interact','equip','shoot','push','inspect','trim','dig','jump'].includes(action)||actor.hp<=0&&action!=='buy')return false;
+ if(!['buy','interact','equip','shoot','push','inspect','trim','dig','jump','hen'].includes(action)||actor.hp<=0&&action!=='buy')return false;
  if(actorIncapacitated(actor)){playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
  const previousNotice=document.getElementById('worldActionStatus').textContent;
  let result;
  inActorSession(actor,()=>{
   const floor=getScene().floors[actor.floor];
+  if(action==='hen')henAction(actor,data.operation,data.food);
   if(action==='buy'&&typeof data.id==='string')result=buyCharacterMarketItem(data.id,actor);
   if(action==='interact'&&!actor.seatPose)interactNearby(actor,null,true);
   if(action==='interact'&&actor.seatPose)standFromSeat(actor);

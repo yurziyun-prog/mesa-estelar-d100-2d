@@ -226,6 +226,7 @@ function setupInputs() {
       return;
     }
     if (e.button === 2) {
+      if(openHenMenu(sx,sy,e.clientX,e.clientY))return;
       if(guestPage){isPanning=true;return;}
       if(state.mode==='gm'&&openGmLockAt(sx,sy))return;
       if(openSceneLightMenu(sx,sy,e.clientX,e.clientY))return;
@@ -378,6 +379,7 @@ function gameLoop(now) {
   lastFrameTime = now;
   animTick += 0.03;
   if(!guestPage)advanceMapDaylight(elapsed);
+  updateSergioHen(elapsed);
   updateExposures(elapsed);
   updateSimulation(elapsed);
   updateVaelkorHazards(Date.now(),elapsed);

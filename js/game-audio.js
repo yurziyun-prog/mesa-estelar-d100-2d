@@ -4,7 +4,7 @@ const soundClips={
  sciFiOpen:['kenney-scifi-doorOpen_000','kenney-scifi-doorOpen_002'],
  sciFiClose:['kenney-scifi-doorClose_000','kenney-scifi-doorClose_002'],
  alarm:['alarm'],open:['door-open'],close:['door-close'],click:['click'],
- water:['step-wade-soft-a','step-wade-soft-b'],
+ water:['step-splash-recorded-a','step-splash-recorded-b','step-splash-recorded-c'],hen:['sergio-hen'],
  tallGrass:['tall-grass-recorded-a-soft','tall-grass-recorded-b-soft','tall-grass-recorded-c-soft']
 };
 for(const surface of ['grass','dirt','stone','wood']){

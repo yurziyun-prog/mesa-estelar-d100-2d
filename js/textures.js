@@ -798,6 +798,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   }
 
   state.entities.filter(e => e.sceneId === state.activeSceneId && e.floor === floorIdx).forEach(ent => {
+    drawSergioHen(ent);
     drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));
   });
   // 镂空楼梯对下方人物显示台阶遮挡；攀爬时人物绘制在台阶上方。

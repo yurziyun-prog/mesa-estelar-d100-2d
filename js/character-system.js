@@ -5,6 +5,7 @@ const legacyCharacterItems={
  'Colete de couro':{slot:'body',color:'#76543e'},'Botas':{slot:'feet'},
  'Lanterna de Óleo':{slot:'hand',use:'light'},
  'Mochila de Viagem':{slot:'pack',capacity:8,data:{nome_zh:'旅行背包',preco:'45',descricao:'Mochila com oito espaços.',descricao_zh:'提供八个背包格。'}},
+ 'Ovo de galinha':{use:'food',nutrition:12,data:{nome_zh:'鸡蛋'}},
  'Ração':{use:'food'},'Poção':{use:'heal'}
 };
 const characterSlots={head:'Cabeça',body:'Tronco',feet:'Pés',hand:'Mão direita',leftHand:'Mão esquerda',wrist:'Pulso',waist:'Cintura',pack:'Mochila equipada'};
@@ -635,7 +636,7 @@ function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
    if(item.use==='light'){toggleEquipmentLight(ent,slot);return;}
    if(item.use==='food'&&ent.hunger>=100||item.use==='heal'&&ent.hp>=ent.maxHp)return;
    beginEdit();
-   if(item.use==='food')ent.hunger=Math.min(100,ent.hunger+25);
+   if(item.use==='food')ent.hunger=Math.min(100,ent.hunger+(item.nutrition??25));
    if(item.use==='heal')ent.hp=Math.min(ent.maxHp,ent.hp+5);
    const index=ent.inventory.indexOf(name);
    ent.inventory.splice(index,1);
@@ -780,6 +781,7 @@ function inventoryIcon(name){
  if(/bateria|celula/.test(key))return {symbol:'🔋'};
  if(/relogio|despertador/.test(key))return {symbol:'⌚'};
  if(/cadeira portatil/.test(key))return {symbol:'🪑'};
+ if(name==='Ovo de galinha')return {symbol:'🥚'};
  if(/saco de dormir/.test(key))return {symbol:'🛏️'};
  if(/comunicador|scanner/.test(key))return {symbol:'📟'};
  if(/kit|ferramenta/.test(key))return {symbol:'🧰'};
@@ -790,6 +792,7 @@ function inventoryIcon(name){
 
 let selectedInventoryItem=null;
 function renderCharacterEquipment(ent){
+ renderHenPouch(ent);
  document.getElementById('characterMarketAccess').classList.toggle('hidden',ent.type!=='pc'||state.mode==='architect');
  document.getElementById('characterCredits').textContent=creditLabel(ent.credits);
  drawCharacterPortrait('characterPortrait',ent);

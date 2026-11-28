@@ -7,3 +7,5 @@ tall-grass-recorded-*.ogg: edits of KidsTeam, “Gras Gehen.m4a”, CC0 1.0. htt
 step-wasd-*.ogg: Sound effects by WASD Sound. Edited and integrated into Mesa Estelar from WASD Footstep SFX Free Bundle v3. Audio remains © WASD Sound, 2026.
 kenney-scifi-*.ogg: Kenney Sci-Fi Sounds (1.0), CC0.
 step-wade-soft-*.ogg: synthesized shallow-water footsteps created for Mesa Estelar.
+step-splash-recorded-*.ogg: edited from Bathtub water splashes by Grzegorz Adam Hankiewicz, public domain. https://commons.wikimedia.org/wiki/File:Bathtub_water_splashes.ogg
+sergio-hen.ogg: edited from Hen announcing shes lain an egg by alys, public domain. https://commons.wikimedia.org/wiki/File:Hen_announcing_shes_lain_an_egg.ogg
