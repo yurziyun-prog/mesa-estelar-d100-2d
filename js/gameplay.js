@@ -325,6 +325,7 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
   const floor = getScene().floors[entity.floor];
   if(entity.hp<=0||entity.sleepPose||liftRides.has(entity))return;
   if(entity.seatPose){standFromSeat(entity);return;}
+  if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
   const door = floor.doors.map(d=>{
     const leaf=d.open?openedDoorLeaf(d):null;
@@ -333,6 +334,9 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
   }).filter(hit=>hit.distance<58).sort((a,b)=>a.distance-b.distance)[0]?.d;
   if(toggleNearbyCurtain(floor,entity,door))return;
   if (door) {
+    if(door.facilityDoor==='laser'&&getScene().facility?.security){
+      say(entity,siteLanguage==='zh-CN'?'激光门已锁定，请找安保面板。':'Barreira laser ativa. Procure o painel de segurança.');return;
+    }
     const wasOpen=door.open;
     if(wasOpen&&doorClosingBlocked(door,entity)){
       say(entity,siteLanguage==='zh-CN'?'门口有人，先让开再关门。':'A passagem está ocupada. Afaste-se da porta para fechar.');

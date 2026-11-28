@@ -72,7 +72,7 @@ function playerSnapshot(actor){
   }
   for(const chest of floor.chests)chest.loot=[];
  }
- const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress'];
+ const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor?ent:
   Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])));
  return {scene,activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,

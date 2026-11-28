@@ -193,6 +193,7 @@ function getScene() {
 function init() {
   const saved = guestPage?null:localStorage.getItem('rpg_vtt_aligned_v8');
   state = saved ? JSON.parse(saved) : createInitialState();
+  installVaelkorFacility();
   migrateFixedTerrain();
   repairHouseChest();
   migrateBuildStyles();
@@ -411,6 +412,7 @@ function importJSON(e) {
       if(!data?.scenes||!Array.isArray(data.entities))throw new Error('Banco inválido.');
       beginEdit();
       state = data;
+      installVaelkorFacility();
       migrateFixedTerrain();
       repairHouseChest();
       migrateBuildStyles();
@@ -448,6 +450,7 @@ function finishEdit(){
 }
 function restoreState(serialized){
   state = JSON.parse(serialized);
+  installVaelkorFacility();
   migrateFixedTerrain();
   repairHouseChest();
   migrateBuildStyles();

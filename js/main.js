@@ -377,6 +377,7 @@ function gameLoop(now) {
   animTick += 0.03;
   if(!guestPage)advanceMapDaylight(elapsed);
   updateSimulation(elapsed);
+  updateVaelkorHazards(Date.now(),elapsed);
   if(!guestPage){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
   followCamera();
   render();
@@ -482,6 +483,7 @@ function render() {
   } finally {
     roofViewFloors=null;
   }
+  drawVaelkorFacility(sc);
   drawMapOverlays(sc,interior);
   drawSceneWeather(sc,interior);
   hoveredFurnitureClock();
