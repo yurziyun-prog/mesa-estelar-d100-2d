@@ -7,11 +7,25 @@ function twoHandedItem(name){
 function normalizeEquipmentName(name){
  return String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 }
+function fullBodyArmorName(ent){
+ const name=ent.equipment?.body;
+ const item=characterItems[name];
+ return item?.armor&&normalizeEquipmentName(item.data?.locaisProtegidos)==='todo o corpo'?name:null;
+}
+function coveredArmorSlot(slot){
+ return slot==='head'||slot==='feet';
+}
+function effectiveWornEquipment(ent){
+ const equipment=ent.equipment||{};
+ const suit=fullBodyArmorName(ent);
+ return suit?{...equipment,head:suit,feet:suit}:equipment;
+}
 function canEquipInSlot(name,slot){
  const preferred=characterItems[name]?.slot;
  return Boolean(preferred)&&(preferred===slot||preferred==='hand'&&slot==='leftHand'&&!twoHandedItem(name));
 }
 function setEquippedItem(ent,name,slot,fromSlot){
+ if(coveredArmorSlot(slot)&&fullBodyArmorName(ent))return false;
  const equipment=ent.equipment??={};
  if(fromSlot&&fromSlot!==slot){delete equipment[fromSlot];clearEquipmentLight(ent,fromSlot);}
  if(slot==='leftHand'&&twoHandedItem(equipment.hand)){delete equipment.hand;clearEquipmentLight(ent,'hand');}
@@ -31,7 +45,7 @@ function migrateEquipmentSlots(ent){
 }
 function equipmentLightCapable(ent,slot){
  const name=ent.equipment?.[slot];
- if(slot==='head')return Boolean(name&&/capacete/.test(normalizeEquipmentName(name)));
+ if(slot==='head')return !fullBodyArmorName(ent)&&Boolean(name&&/capacete/.test(normalizeEquipmentName(name)));
  if(slot==='wrist')return isCommunicator(name);
  return characterItems[name]?.use==='light';
 }
@@ -47,7 +61,8 @@ function toggleEquipmentLight(ent,slot){
  finishEdit();updateUI();saveBank();
 }
 function damageAfterArmor(target,damage,penetration=0){
- const worn=['body','head','feet'].map(slot=>Number(characterItems[target.equipment?.[slot]]?.data?.pa)||0);
+ const equipment=effectiveWornEquipment(target);
+ const worn=['body','head','feet'].map(slot=>Number(characterItems[equipment[slot]]?.data?.pa)||0);
  const sheet=target.mesaSourceSheet||{};
  const specified=target.naturalArmor??sheet.armaduraNatural??sheet.paNatural??sheet.pa??(typeof sheet.armadura==='number'?sheet.armadura:undefined);
  const form=target.creature?.form;

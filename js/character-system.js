@@ -280,12 +280,14 @@ function drawAvatarHead(g,a,form,cap,sex){
 }
 
 function drawInsectBody(g,a,ent,half,hips,cloth,stride){
- const equipped=ent.equipment||{};
+ const equipped=effectiveWornEquipment(ent);
+ const suit=fullBodyArmorName(ent);
+ const plating=suit?cloth:a.skin;
  const limb=(points,width)=>{
    g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(...points[0]);
    for(const point of points.slice(1))g.lineTo(...point);
    g.strokeStyle='#202935';g.lineWidth=width+1.8;g.stroke();
-   g.strokeStyle=a.skin;g.lineWidth=width;g.stroke();
+   g.strokeStyle=plating;g.lineWidth=width;g.stroke();
  };
  // Abdômen em placas, visível atrás do tronco.
  avatarShape(g,a.skin,[[2,2],[11,5],[17,13],[18,19],[13,19],[6,14],[1,7]]);
@@ -296,12 +298,13 @@ function drawInsectBody(g,a,ent,half,hips,cloth,stride){
  for(const side of [-1,1]){
    const lift=side*stride;
    limb([[side*hips*.44,7],[side*(hips*.65+1),13],[side*hips*.6,17+lift]],3.8);
-   if(equipped.feet)avatarShape(g,'#664937',[[side*(hips*.6-2),15+lift],[side*(hips*.6+2),15+lift],[side*(hips*.6+3),19+lift],[side*(hips*.6-1),19+lift]]);
+   if(equipped.feet)avatarShape(g,suit?cloth:'#664937',[[side*(hips*.6-2),15+lift],[side*(hips*.6+2),15+lift],[side*(hips*.6+3),19+lift],[side*(hips*.6-1),19+lift]]);
    else for(const toe of [-1,1])limb([[side*hips*.6,17+lift],[side*hips*.6+toe*2.8,19+lift]],1.3);
    for(const [root,elbow,tip] of [[-6,-4,-9],[0,6,11]]){
      const x=side*(half+4),y=tip+lift;
      limb([[side*(half-2),root],[side*(half+3),elbow],[x,y]],3.5);
-     avatarShape(g,a.skin,[[side*(half+1),elbow-2],[side*(half+5),elbow-1],[x,y],[side*(half+2),elbow+2]]);
+     avatarShape(g,plating,[[side*(half+1),elbow-2],[side*(half+5),elbow-1],[x,y],[side*(half+2),elbow+2]]);
+     if(suit){avatarShape(g,cloth,[[x-2,y-2],[x+2,y-2],[x+2.6,y+2],[x-2,y+2]]);continue;}
      limb([[x,y],[x+side*2.5,y-1],[x+side*2,y-3]],1.2);
      limb([[x,y],[x+side*2.5,y+1]],1.2);
    }
@@ -322,7 +325,8 @@ function drawCharacterAppearance(g,ent,stride=0){
  if(ent.creature){drawMesaCreature(g,{...ent.creature,scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null);return;}
  const a=characterAppearance(ent);
  const {form,sex,height,shoulders:half,hips,waist,arms}=characterAnatomy(ent,a);
- const equipped=ent.equipment||{};
+ const equipped=effectiveWornEquipment(ent);
+ const suit=fullBodyArmorName(ent);
  const species=characterIdentity(ent).species;
  const cyborg=species==='Ciborgue';
  const imperial=species==='Robô imperial',piloted=species==='Robô pilotado';
@@ -350,8 +354,8 @@ function drawCharacterAppearance(g,ent,stride=0){
  }
  const scaled=form==='dragon'||form==='crocodile';
  const mechanical=form==='robot';
- const leg=mechanical?'#566b7e':scaled?a.skin:'#353e4e';
- const boots=equipped.feet?'#664937':mechanical?'#394756':scaled?a.skin:'#242a36';
+ const leg=suit?cloth:mechanical?'#566b7e':scaled?a.skin:'#353e4e';
+ const boots=suit?cloth:equipped.feet?'#664937':mechanical?'#394756':scaled?a.skin:'#242a36';
  g.lineCap='round';
  for(const side of [-1,1]){
    const lift=side*stride;
@@ -380,10 +384,10 @@ function drawCharacterAppearance(g,ent,stride=0){
    for(const side of [-1,1]){
      const bend=pair?7:4,root=pair?0:-6;
      const handX=side*(half+bend),handY=(pair?13:7)+side*stride;
-     g.strokeStyle=pair?a.skin:cloth;g.lineWidth=pair?3.8:5.1;
+     g.strokeStyle=pair&&!suit?a.skin:cloth;g.lineWidth=pair?3.8:5.1;
      g.beginPath();g.moveTo(side*(half-1),root);
      g.quadraticCurveTo(side*(half+bend+1),root+5,handX,handY);g.stroke();
-     if(mechanical)avatarShape(g,'#99adbd',[[handX-2.2,handY-2],[handX+2.2,handY-2],[handX+2.5,handY+2],[handX-1.8,handY+3]]);
+     if(suit||mechanical)avatarShape(g,suit?cloth:'#99adbd',[[handX-2.2,handY-2],[handX+2.2,handY-2],[handX+2.5,handY+2],[handX-1.8,handY+3]]);
      else{
        g.fillStyle=a.skin;g.beginPath();g.ellipse(handX,handY,2.15,2.8,-side*.22,0,Math.PI*2);g.fill();
        if(scaled)for(const offset of [-1,1])avatarShape(g,'#d3c09d',[[handX+offset-.5,handY+1.7],[handX+offset+.5,handY+1.7],[handX+offset,handY+3.7]]);
@@ -437,7 +441,7 @@ function drawCharacterAppearance(g,ent,stride=0){
    }
  }
  const helmet=characterItems[equipped.head];
- const headAppearance=helmet?.armor&&a.helmet==='none'?{...a,helmet:'visor',helmetColor:helmet.color}:a;
+ const headAppearance=helmet?.armor&&(suit||a.helmet==='none')?{...a,helmet:'visor',helmetColor:helmet.color}:a;
  drawAvatarHead(g,headAppearance,form,equipped.head,sex);
  if(headAppearance.helmet==='none'){
    if(piloted){avatarShape(g,'#38606d',[[-7,-17],[-5,-22],[5,-22],[8,-16],[6,-10],[-6,-10]]);
@@ -617,6 +621,9 @@ function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
  const item=characterItems[name];
  if(!item)return;
  const slot=chosenSlot||item.slot;
+ if(action==='equip'&&coveredArmorSlot(slot)&&fullBodyArmorName(ent)){
+   worldNotice(siteLanguage==='zh-CN'?'请先脱下全身护甲。':'Retire a armadura de corpo inteiro primeiro.');return;
+ }
  if(action==='equip'&&slot&&canEquipInSlot(name,slot)){
    beginEdit();
    setEquippedItem(ent,name,slot,fromSlot);
@@ -872,6 +879,17 @@ function renderCharacterEquipment(ent){
  };
  slots.replaceChildren(...Object.entries(characterSlots).map(([slot,key])=>{
    const slotLabel=siteLanguage==='zh-CN'?({hand:'右手',leftHand:'左手',wrist:'手腕'}[slot]||translateSiteText(key)):translateSiteText(key);
+   const suit=fullBodyArmorName(ent);
+   if(suit&&coveredArmorSlot(slot)){
+     const button=cellButton(equipped.get('body'),slotLabel,slot,suit);
+     button.dataset.armorCoverage='true';
+     button.title+=' · '+(siteLanguage==='zh-CN'?'全身护甲的一部分':'Parte da armadura de corpo inteiro');
+     button.onclick=()=>{
+       const index=equipped.get('body');
+       selectedInventoryItem={entity:ent,index,name:suit};showSelection();
+     };
+     return button;
+   }
    const button=cellButton(equipped.get(slot),slotLabel,slot);
    if(slot==='leftHand'&&twoHandedItem(ent.equipment?.hand)){
      button.textContent='🔒';button.title=siteLanguage==='zh-CN'?'双手武器占用':'Ocupada por arma de duas mãos';button.setAttribute('aria-label',button.title);
