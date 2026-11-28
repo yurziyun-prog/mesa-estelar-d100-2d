@@ -567,7 +567,7 @@ function waterPattern(mat,color){
   return pattern;
 }
 
-function waterDepthAt(floor,x,y){
+function liquidWaterDepthAt(floor,x,y){
   if(onPlacedBridge(floor,x,y))return null;
   if((floor.buildings||[]).some(b=>b.hasFloor&&buildingDistance(x,y,b)<=0))return null;
   const surface=topMapSurfaceAt(floor,x,y);
@@ -579,6 +579,44 @@ function waterDepthAt(floor,x,y){
   return waterAppearance(mat,surface?surface.water:floor.water)?.depth||null;
 }
 
+function frozenWaterAt(floor,x,y){
+ const progress=iceProgress(getScene()?.weather);
+ return progress>=.55&&iceSupportsWalking(progress,liquidWaterDepthAt(floor,x,y));
+}
+function waterDepthAt(floor,x,y){
+ const depth=liquidWaterDepthAt(floor,x,y);
+ return depth&&iceSupportsWalking(iceProgress(getScene()?.weather),depth)?null:depth;
+}
+function drawWaterIce(x,y,w,h,depth){
+ if(ctx.canvas!==canvas)return;
+ const progress=iceProgress(getScene()?.weather);
+ if(progress<.04)return;
+ const solid=iceSupportsWalking(progress,depth);
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+ ctx.fillStyle=solid?'#a8d7edbd':'#abd6ed46';
+ if(solid)ctx.fillRect(x,y,w,h);
+ const tile=18;
+ const {x:cx,y:cy,zoom}=state.camera;
+ const left=Math.floor(Math.max(x,-cx/zoom)/tile)*tile;
+ const top=Math.floor(Math.max(y,-cy/zoom)/tile)*tile;
+ const right=Math.min(x+w,(canvas.width-cx)/zoom);
+ const bottom=Math.min(y+h,(canvas.height-cy)/zoom);
+ ctx.strokeStyle=solid?'#f3fcffc3':'#ddf5ffc0';ctx.lineWidth=.85;
+ ctx.beginPath();
+ for(let row=top;row<bottom;row+=tile){
+  for(let col=left;col<right;col+=tile){
+   const ix=Math.round(col/tile),iy=Math.round(row/tile);
+   if(winterNoise(ix,iy,8)>progress)continue;
+   const px=col+winterNoise(ix,iy,9)*tile,py=row+winterNoise(ix,iy,10)*tile;
+   const r=3+8*winterNoise(ix,iy,11)*progress;
+   ctx.moveTo(px-r,py);ctx.lineTo(px-r*.3,py-r*.65);ctx.lineTo(px+r,py-r*.2);
+   if(solid){ctx.lineTo(px+r*.5,py+r*.55);ctx.lineTo(px-r,py);}
+   else{ctx.lineTo(px+r*.5,py+r*.55);ctx.lineTo(px-r,py);}
+  }
+ }
+ if(!solid)ctx.fill();
+ ctx.stroke();ctx.restore();
+}
 function drawWaterSurface(mat,x,y,w,h,flow,settings){
   const appearance=waterAppearance(mat,settings);
   ctx.save();
@@ -586,7 +624,8 @@ function drawWaterSurface(mat,x,y,w,h,flow,settings){
   ctx.fillStyle=waterPattern(mat,appearance.color);
   ctx.fillRect(x,y,w,h);
   ctx.restore();
-  drawTerrainMotion(mat,x,y,w,h,flow,appearance);
+  if(!iceSupportsWalking(iceProgress(getScene()?.weather),appearance.depth))drawTerrainMotion(mat,x,y,w,h,flow,appearance);
+  drawWaterIce(x,y,w,h,appearance.depth);
 }
 
 function waterSurfaceKey(surface){
@@ -636,7 +675,9 @@ function drawCachedTerrain(mat,x,y,w,h,flow,settings) {
   if(!imported&&!Object.hasOwn(TERRAIN_PALETTES,fallback))return false;
   ctx.fillStyle=imported||getTerrainPattern(ctx,fallback);
   ctx.fillRect(x,y,w,h);
-  drawTerrainMotion(mat,x,y,w,h,flow);
+  const depth=mat==='mesaShallows'?'shallow':mat==='swampWater'?'deep':null;
+  if(!depth||!iceSupportsWalking(iceProgress(getScene()?.weather),depth))drawTerrainMotion(mat,x,y,w,h,flow);
+  if(depth)drawWaterIce(x,y,w,h,depth);
   return true;
 }
 

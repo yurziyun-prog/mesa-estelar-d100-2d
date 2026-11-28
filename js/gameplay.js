@@ -288,7 +288,7 @@ function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ig
       nx>=a.x&&nx<=a.x+a.w&&ny>=a.y&&ny<=a.y+a.h)))return false;
   const lift=[...floor.props.filter(p=>p.type==='hoverLift'),...remoteLifts(getScene(),floorIdx).map(x=>x.prop)]
     .some(p=>Math.hypot(p.x-nx,p.y-ny)<26*(p.scale||1));
-  if (!(waterAccess||waterDepthAt(floor,nx,ny)==='shallow')&&!walkableFloor(floor,nx,ny)&&!reliefAt(floor,nx,ny)&&
+  if (!(waterAccess||waterDepthAt(floor,nx,ny)==='shallow'||frozenWaterAt(floor,nx,ny))&&!walkableFloor(floor,nx,ny)&&!reliefAt(floor,nx,ny)&&
       !onStructureTop(getScene(),floorIdx,nx,ny)&&!lift) return false;
 
   return true;

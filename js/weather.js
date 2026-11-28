@@ -11,7 +11,65 @@ function settledSnow(weather,now){
  const elapsed=Math.max(0,now-(weather.snowSince||now));
  return Math.max(0,Math.min(1,(weather.snowBase||0)+elapsed*(weather.kind==='snow'?1/145000:-1/440000)));
 }
+function iceProgress(weather,now=Date.now()){
+ if(!weather)return 0;
+ const elapsed=Math.max(0,now-(weather.iceSince??weather.snowSince??now));
+ const rate=weather.kind==='snow'?1/210000:-1/300000;
+ return Math.max(0,Math.min(1,(weather.iceBase||0)+elapsed*rate));
+}
+function iceSupportsWalking(progress,depth){
+ return depth==='shallow'?progress>=.55:depth==='deep'&&progress>=.85;
+}
+function winterNoise(x,y,salt){
+ const n=Math.sin(x*127.1+y*311.7+salt*47.3)*43758.5453;
+ return n-Math.floor(n);
+}
+function snowExposed(scene,floor,x,y){
+ const index=scene.floors.indexOf(floor);
+ return index>=0&&(floor.level??index)>=0&&
+  !floor.areas.some(area=>isStructuralSlab(area)&&pointInArchitectArea(area,x,y))&&
+  !(floor.buildings||[]).some(building=>building.hasFloor&&buildingDistance(x,y,building)<=0)&&
+  !scene.floors.slice(index).some(storey=>storey.areas.some(area=>area.roof&&pointInArchitectArea(area,x,y)));
+}
+function drawSettledSnow(scene,floor){
+ const cover=settledSnow(scene.weather,Date.now());
+ if(cover<=0||!floor.terrainBounds)return;
+ const {x:cx,y:cy,zoom}=state.camera;
+ const tile=Math.max(8,Math.ceil(5/zoom)), bounds=floor.terrainBounds;
+ const left=Math.floor(Math.max(bounds.x,-cx/zoom)/tile)*tile;
+ const top=Math.floor(Math.max(bounds.y,-cy/zoom)/tile)*tile;
+ const right=Math.min(bounds.x+bounds.w,(canvas.width-cx)/zoom);
+ const bottom=Math.min(bounds.y+bounds.h,(canvas.height-cy)/zoom);
+ ctx.save();ctx.fillStyle='#eaf6ff';ctx.globalAlpha*=.84;
+ ctx.beginPath();
+ for(let row=top;row<bottom;row+=tile){
+  for(let col=left;col<right;col+=tile){
+   const keyX=Math.round(col/tile),keyY=Math.round(row/tile);
+   if(winterNoise(keyX,keyY,1)>cover)continue;
+   const x=col+winterNoise(keyX,keyY,2)*tile,y=row+winterNoise(keyX,keyY,3)*tile;
+   if(!pointInArchitectArea(bounds,x,y)||!onPaintedGround(floor,x,y)||liquidWaterDepthAt(floor,x,y)||!snowExposed(scene,floor,x,y))continue;
+   const radius=(.9+2.2*winterNoise(keyX,keyY,4))*(.8+cover*.65);
+   ctx.moveTo(x+radius,y);ctx.ellipse(x,y,radius,radius*.67,winterNoise(keyX,keyY,5)*Math.PI,0,Math.PI*2);
+  }
+ }
+ ctx.fill();ctx.restore();
+}
+function drawPlantSnow(g,x,y,radius,cover,seed){
+ g.save();g.fillStyle='#eaf6ff';g.globalAlpha*=.8;g.beginPath();
+ const count=Math.max(10,Math.ceil(radius*3));
+ for(let i=0;i<count;i++){
+  if(winterNoise(seed,i,1)>cover)continue;
+  const angle=winterNoise(seed,i,2)*Math.PI*2;
+  const distance=Math.sqrt(winterNoise(seed,i,3))*radius*.76;
+  const px=x+Math.cos(angle)*distance,py=y+Math.sin(angle)*distance;
+  const r=(.8+winterNoise(seed,i,4)*2.4)*(.7+cover*.5);
+  g.moveTo(px+r,py);g.ellipse(px,py,r,r*.62,angle,0,Math.PI*2);
+ }
+ g.fill();g.restore();
+}
 function setWeatherKind(weather,kind,now){
+ weather.iceBase=iceProgress(weather,now);
+ weather.iceSince=now;
  weather.snowBase=settledSnow(weather,now);
  weather.snowSince=now;
  weather.kind=kind;
@@ -28,8 +86,8 @@ function setSceneWeather(mode){
  if(guestPage||state.mode!=='gm'||!Object.hasOwn(weatherNames,mode))return;
  const scene=getScene();
  const now=Date.now();
- const snowBase=settledSnow(scene.weather,now);
- scene.weather={mode,kind:mode==='random'?'clear':mode,next:0,snowBase,snowSince:now};
+ const snowBase=settledSnow(scene.weather,now),iceBase=iceProgress(scene.weather,now);
+ scene.weather={mode,kind:mode==='random'?'clear':mode,next:0,snowBase,snowSince:now,iceBase,iceSince:now};
  updateWeatherChoice(scene,Date.now());saveBank();
 }
 function updateWeatherChoice(scene,now){
@@ -110,22 +168,6 @@ function drawSceneWeather(scene,interior){
   for(const area of slabs){
    ctx.beginPath();ctx.rect(0,0,width,height);
    ctx.rect(cx+area.x*zoom,cy+area.y*zoom,area.w*zoom,area.h*zoom);ctx.clip('evenodd');
-  }
-  const cover=settledSnow(scene.weather,now);
-  if(cover>0){
-   ctx.save();ctx.translate(cx,cy);ctx.scale(zoom,zoom);
-   const source=scene.floors[0];
-   const left=Math.floor(-cx/zoom/24)*24,top=Math.floor(-cy/zoom/24)*24;
-   const stride=Math.max(24,Math.ceil(13/zoom));
-   ctx.fillStyle='rgba(231,243,252,'+Math.min(.76,cover*.85)+')';
-   for(let y=top;y<(height-cy)/zoom;y+=stride){
-    for(let x=left;x<(width-cx)/zoom;x+=stride){
-     const noise=Math.abs(Math.sin(x*12.97+y*78.23)*43758.5453)%1;
-     if(noise>cover*1.7||!onPaintedGround(source,x+12,y+12)||waterDepthAt(source,x+12,y+12))continue;
-     ctx.fillRect(x,y,stride+1,stride+1);
-    }
-   }
-   ctx.restore();
   }
   if(kind==='sandstorm'){
    ctx.fillStyle='rgba(185,131,68,.25)';ctx.fillRect(0,0,width,height);

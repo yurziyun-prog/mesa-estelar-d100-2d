@@ -98,7 +98,7 @@ function playActorStep(ent){
  const surface=topMapSurfaceAt(floor,ent.x,ent.y);
  const building=(floor.buildings||[]).find(room=>room.hasFloor&&buildingDistance(ent.x,ent.y,room)<0);
  const mat=surface?.mat||building?.floorMaterial||floor.baseTerrain||'';
- const kind=waterDepthAt(floor,ent.x,ent.y)?'water':
+ const kind=frozenWaterAt(floor,ent.x,ent.y)?'stone':waterDepthAt(floor,ent.x,ent.y)?'water':
    onPlacedBridge(floor,ent.x,ent.y)||/wood|bridge|madeira/i.test(mat)?'wood':
    highGrassAt(floor,ent.x,ent.y)?'tallGrass':
    /stone|paving|cobble|marble|ceramic/i.test(mat)?'stone':

@@ -211,9 +211,14 @@ function drawPlantBase(p){
  ctx.restore();
 }
 
-function drawPlantCanopy(p,actor=null){
+function drawPlantCanopy(p,actor=null,floor=null){
  const [, ,radius,kind]=plantTypes.get(p.type);
- if(kind==='dead'||kind==='winter')return;
+ const scene=floor?getScene():null;
+ const cover=scene&&snowExposed(scene,floor,p.x,p.y)?settledSnow(scene.weather,Date.now()):0;
+ if(kind==='dead'||kind==='winter'){
+  if(cover){beginPlantTransform(p);drawPlantSnow(ctx,0,0,radius*.56,cover,p.x+p.y);ctx.restore();}
+  return;
+ }
  const actorUnderCanopy=plantTallKinds.has(kind)&&actor&&Math.hypot(actor.x-p.x,actor.y-p.y)<radius*.79*(p.scale||1)*treeSizeFactor(p);
  const {image:art,size}=plantCanopyImage(p.type);
  const wind=ctx.canvas===canvas&&!terrainMotionPreference.matches?sceneWindStrength(getScene()):0;
@@ -223,6 +228,7 @@ function drawPlantCanopy(p,actor=null){
  ctx.rotate(Math.sin(phase)*wind*.065);
  ctx.translate(Math.sin(phase)*wind*4,Math.cos(phase*.83)*wind*2);
  ctx.drawImage(art,-size/2,-size/2,size,size);
+ if(cover)drawPlantSnow(ctx,0,0,radius,cover,p.x+p.y);
  if(p.type==='fruitTree'&&art===cleanCanopyTiles.get(0)){
    for(const [x,y] of [[-13,-13],[10,-8],[7,10],[-14,7]])plantDisc(ctx,x,y,2.4,'#e97757');
  }
