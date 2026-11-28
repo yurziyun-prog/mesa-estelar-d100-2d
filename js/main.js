@@ -483,6 +483,7 @@ function render() {
     roofViewFloors=null;
   }
   drawMapOverlays(sc,interior);
+  drawSceneWeather(sc,interior);
   hoveredFurnitureClock();
   drawHoveredTokenName();
 }

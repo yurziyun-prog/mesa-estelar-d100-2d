@@ -231,6 +231,7 @@
     </div>
 
     <div id="gmTools" class="hidden">
+      <div class="card"><label>Clima · 天气 <select class="ctrl" id="sceneWeather" onchange="setSceneWeather(this.value)"></select></label></div>
       <div class="card"><button class="btn" type="button" onclick="openCharacterEditor()">Novo personagem</button></div>
       <div class="card"><button class="btn" type="button" onclick="openPlayerSessionHost()">Acesso de jogador · 玩家入口</button></div>
       <div class="card"><label><input type="checkbox" checked onchange="showGmBuildingRoofs=this.checked"> Mostrar tetos translúcidos</label></div><div class="card"><div class="section-title"><span>Estatísticas da sessão</span></div><div id="gmSessionStats" style="font-size:12px;line-height:1.8;color:var(--text-muted)"></div><div style="font-size:11px;color:var(--text-muted)">Tab: selecionar · Enter: controlar · Esc: liberar · Del: retirar do cenário</div>
@@ -637,16 +638,16 @@
 </div>
 
 <script src="js/d100.js?v=kenney-audio" defer></script>
-<script src="js/state.js?v=player-session" defer></script>
+<script src="js/state.js?v=scene-weather" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=resting-tokens" defer></script>
 <script src="js/editor.js?v=rest-house-keys" defer></script>
-<script src="js/kenney-extra-data.js?v=scifi-packs" defer></script>
+<script src="js/kenney-extra-data.js?v=scene-weather" defer></script>
 <script src="js/kenney-extra.js?v=scifi-packs" defer></script>
 <script src="js/library.js?v=world-clock" defer></script>
 <script src="js/rest-system.js?v=world-clock" defer></script>
 <script src="js/world-clock.js?v=equipment-controls" defer></script>
-<script src="js/gameplay.js?v=player-session" defer></script>
+<script src="js/gameplay.js?v=scene-weather" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -679,8 +680,9 @@
 <script src="js/equipment-devices.js?v=equipment-controls" defer></script>
 <script src="js/character-system.js?v=player-session" defer></script>
 <script src="js/creature-combat.js?v=equipment-controls" defer></script>
-<script src="js/game-audio.js?v=footstep-bundle" defer></script>
-<script src="js/main.js?v=footstep-bundle" defer></script>
+<script src="js/game-audio.js?v=scene-weather" defer></script>
+<script src="js/weather.js?v=scene-weather" defer></script>
+<script src="js/main.js?v=scene-weather" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

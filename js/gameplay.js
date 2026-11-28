@@ -355,7 +355,10 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
       door.open = !door.open;
       logEvent(`${entity.name} ${door.open ? 'abriu' : 'fechou'} uma porta.`);
     }
-    if(Boolean(wasOpen)!==Boolean(door.open))playGameSound(door.open?'open':'close',.29);
+    if(Boolean(wasOpen)!==Boolean(door.open)){
+      const electronic=door.mechanism==='sliding'||door.style==='futurist';
+      playGameSound(electronic?(door.open?'sciFiOpen':'sciFiClose'):(door.open?'open':'close'),.29);
+    }
     return;
   }
 

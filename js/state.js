@@ -210,6 +210,7 @@ function init() {
 }
 
 function refreshSceneSelect() {
+  syncWeatherControl();
   const sel = document.getElementById('sceneSelect');
   document.getElementById('deleteMapButton').disabled=Object.keys(state.scenes).length<=1;
   sel.replaceChildren(...Object.entries(state.scenes).map(([id, sc]) =>

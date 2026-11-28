@@ -1,6 +1,8 @@
 const soundClips={
- laser:['laser'],energy:['energy'],shot:['shot'],hit:['hit'],metal:['metal-hit'],
+ laser:['laser','kenney-scifi-laserSmall_001','kenney-scifi-laserSmall_003'],energy:['energy'],shot:['shot'],hit:['hit'],metal:['metal-hit'],
  melee:['melee'],dice:['dice-throw-1','dice-throw-2'],grab:['dice-grab-1'],
+ sciFiOpen:['kenney-scifi-doorOpen_000','kenney-scifi-doorOpen_002'],
+ sciFiClose:['kenney-scifi-doorClose_000','kenney-scifi-doorClose_002'],
  alarm:['alarm'],open:['door-open'],close:['door-close'],click:['click'],
  water:['step-water'],
  tallGrass:['tall-grass-recorded-a-soft','tall-grass-recorded-b-soft','tall-grass-recorded-c-soft']
@@ -13,10 +15,32 @@ const actorStepAt=new Map();
 const audioPreference='mesa2d-sound-muted';
 let soundMuted=localStorage.getItem(audioPreference)==='true';
 
+let stepAudioContext=null;
+const stepBuffers=new Map();
+function unlockGameAudio(){
+ const AudioEngine=window.AudioContext||window.webkitAudioContext;
+ if(!AudioEngine)return;
+ if(!stepAudioContext){
+  stepAudioContext=new AudioEngine();
+  for(const [kind,clips] of Object.entries(soundClips)){
+   if(!kind.includes('-walk')&&!kind.includes('-run')&&kind!=='tallGrass'&&kind!=='water')continue;
+   for(const clip of clips)fetch('assets/audio/'+clip+'.ogg')
+    .then(response=>response.arrayBuffer()).then(bytes=>stepAudioContext.decodeAudioData(bytes))
+    .then(buffer=>stepBuffers.set(clip,buffer)).catch(()=>{});
+  }
+ }
+ if(stepAudioContext.state!=='running')stepAudioContext.resume().catch(()=>{});
+}
 function playGameSound(kind,volume=.32,playbackRate=1){
  const clips=soundClips[kind];
  if(soundMuted||!clips||playingSounds.size>=8||document.hidden)return;
  const clip=clips[Math.floor(Math.random()*clips.length)];
+ const buffer=stepBuffers.get(clip);
+ if(buffer&&stepAudioContext?.state==='running'){
+  const source=stepAudioContext.createBufferSource(),gain=stepAudioContext.createGain();
+  source.buffer=buffer;source.playbackRate.value=playbackRate;gain.gain.value=volume;
+  source.connect(gain).connect(stepAudioContext.destination);source.start();return;
+ }
  const voice=new Audio('assets/audio/'+clip+'.ogg');
  voice.volume=volume;
  voice.playbackRate=playbackRate;
@@ -58,14 +82,16 @@ function playActorStep(ent){
    /dirt|earth|soil|sand|mud|terra|areia|lama/i.test(mat)?'dirt':null;
  if(kind==='water'){playGameSound(kind,.12);return;}
  if(kind==='tallGrass'){
-   playGameSound(kind,running?.12:.10,running?1.18:1);
-   if(running)playGameSound('grass-run',.055);
+   playGameSound(kind,running?.095:.08,running?1.18:1);
+   if(running)playGameSound('grass-run',.035);
    return;
  }
- if(kind)playGameSound(kind+'-'+(running?'run':'walk'),running?.14:.105);
+ if(kind)playGameSound(kind+'-'+(running?'run':'walk'),kind==='grass'?(running?.095:.075):(running?.19:.15));
 }
 function initGameSound(){
  refreshGameSoundButton();
+ document.addEventListener('keydown',unlockGameAudio);
+ document.addEventListener('pointerdown',unlockGameAudio);
  document.addEventListener('click',event=>{
    const button=event.target.closest?.('button');
    if(!button||button.id==='gameSoundButton'||button.disabled||button.matches('[data-dice]'))return;
