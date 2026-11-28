@@ -216,7 +216,7 @@ function drawPlantCanopy(p,actor=null){
  if(kind==='dead'||kind==='winter')return;
  const actorUnderCanopy=plantTallKinds.has(kind)&&actor&&Math.hypot(actor.x-p.x,actor.y-p.y)<radius*.79*(p.scale||1)*treeSizeFactor(p);
  const {image:art,size}=plantCanopyImage(p.type);
- const wind=ctx.canvas===canvas&&!terrainMotionPreference.matches?(state.windStrength??.35):0;
+ const wind=ctx.canvas===canvas&&!terrainMotionPreference.matches?sceneWindStrength(getScene()):0;
  const phase=performance.now()/1000*2+p.x*.055+p.y*.024;
  beginPlantTransform(p);
  if(actorUnderCanopy)ctx.globalAlpha*=.34;

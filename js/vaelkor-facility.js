@@ -1,13 +1,20 @@
 const VAELKOR_MAP='vaelkor_facility';
 const antidoteParts=['Amostra do agente V','Reagente neutralizante','Catalisador de estabilização'];
 const facilityNodes={
- panel:{x:657,y:390,label:'Painel de segurança',color:'#49d6e7'},
- hatch:{x:540,y:397,label:'Escotilha de manutenção',color:'#78adc9'},
- return:{x:540,y:550,label:'Escotilha de retorno',color:'#78adc9'},
- sample:{x:470,y:565,label:'Amostra do agente V',color:'#6ce4a1',part:0},
- reagent:{x:745,y:390,label:'Reagente neutralizante',color:'#6ce4a1',part:1},
- catalyst:{x:952,y:390,label:'Catalisador de estabilização',color:'#6ce4a1',part:2},
- terminal:{x:1160,y:330,label:'Terminal de arquivos',color:'#6ce9ff'}
+ panel:{x:657,y:390,label:'Painel de segurança',zh:'安保面板',color:'#49d6e7'},
+ blue:{x:553,y:217,label:'Azul',zh:'蓝色',color:'#69baff'},
+ amber:{x:602,y:217,label:'Âmbar',zh:'琥珀色',color:'#ffbd55'},
+ red:{x:652,y:217,label:'Vermelho',zh:'红色',color:'#ff6278'},
+ clue:{x:441,y:518,label:'Registro de manutenção',zh:'检修记录',color:'#76abca'},
+ relayA:{x:950,y:241,label:'Relé A',zh:'中继器 A',color:'#a3aaff'},
+ relayB:{x:1002,y:241,label:'Relé B',zh:'中继器 B',color:'#a3aaff'},
+ archive:{x:1000,y:322,label:'Fecho do arquivo',zh:'档案室门锁',color:'#49d6e7'},
+ hatch:{x:540,y:397,label:'Escotilha de manutenção',zh:'检修舱口',color:'#78adc9'},
+ return:{x:540,y:550,label:'Escotilha de retorno',zh:'返回舱口',color:'#78adc9'},
+ sample:{x:470,y:565,label:'Amostra do agente V',zh:'V 型毒剂样本',color:'#6ce4a1',part:0},
+ reagent:{x:745,y:390,label:'Reagente neutralizante',zh:'中和剂',color:'#6ce4a1',part:1},
+ catalyst:{x:952,y:390,label:'Catalisador de estabilização',zh:'稳定催化剂',color:'#6ce4a1',part:2},
+ terminal:{x:1160,y:330,label:'Terminal de arquivos',zh:'档案终端',color:'#6ce9ff'}
 };
 function facilityWall(floor,x1,y1,x2,y2){
  floor.walls.push({x1,y1,x2,y2,width:16,material:'scifiBulkhead',style:'futurist'});
@@ -24,7 +31,7 @@ function buildVaelkorFacility(){
  for(const [x1,y1,x2,y2] of [[60,145,1300,145],[60,445,1300,445],[60,145,60,445],[1300,145,1300,445]])facilityWall(upper,x1,y1,x2,y2);
  for(const [x,y,name] of [[300,290,'lockdown'],[510,290,'maintenance'],[702,290,'laser'],[888,290,'laboratory'],[1041,290,'archive']]){
   facilityWall(upper,x,145,x,y-42);facilityWall(upper,x,y+42,x,445);
-  upper.doors.push({x,y,width:84,orient:'v',style:'futurist',mechanism:'sliding',open:name!=='laser',facilityDoor:name});
+  upper.doors.push({x,y,width:84,orient:'v',style:'futurist',mechanism:'sliding',open:!['laser','archive'].includes(name),facilityDoor:name});
  }
  lower.areas.push({x:415,y:480,w:205,h:155,mat:'scifiGrate'});
  for(const [x1,y1,x2,y2] of [[415,480,620,480],[415,635,620,635],[415,480,415,635],[620,480,620,635]])facilityWall(lower,x1,y1,x2,y2);
@@ -33,10 +40,19 @@ function buildVaelkorFacility(){
   [760,190,'scifiConsole'],[935,180,'medBed'],[1225,180,'futureLightPanel'],[1250,380,'cargoContainer']
  ].map(([x,y,type])=>({x,y,type,style:'futurist'})));
  return {name:'Estação V-17 · Arquivo Vaelkor',style:'futurist',floors:[upper,lower],
-  weather:{mode:'clear',kind:'clear'},facility:{security:true}};
+  weather:{mode:'clear',kind:'clear'},facility:{security:true,puzzleVersion:1}};
 }
 function installVaelkorFacility(){
- if(state.vaelkorFacilityInstalled)return;
+ if(state.vaelkorFacilityInstalled){
+  const scene=state.scenes[VAELKOR_MAP];
+  if(scene?.facility&&!scene.facility.puzzleVersion){
+   scene.facility.puzzleVersion=1;
+   const archive=scene.floors[0].doors.find(d=>d.facilityDoor==='archive');
+   if(archive)archive.open=state.entities.some(ent=>ent.sceneId===VAELKOR_MAP&&ent.floor===0&&ent.x>=1015);
+   scene.facility.archiveOpen=Boolean(archive?.open);
+  }
+  return;
+ }
  state.vaelkorFacilityInstalled=true;
  if(state.scenes[VAELKOR_MAP])return;
  state.scenes[VAELKOR_MAP]=buildVaelkorFacility();
@@ -55,7 +71,7 @@ function facilityTerminalMessage(){
 function interactVaelkorFacility(actor){
  const scene=getScene();
  if(!scene.facility||actor.sceneId!==state.activeSceneId)return false;
- const entries=Object.entries(facilityNodes).filter(([id])=>(id==='return'||id==='sample')===(actor.floor===1));
+ const entries=Object.entries(facilityNodes).filter(([id])=>(['return','sample','clue'].includes(id))===(actor.floor===1));
  const nearest=entries.map(([id,node])=>({id,node,d:Math.hypot(node.x-actor.x,node.y-actor.y)})).sort((a,b)=>a.d-b.d)[0];
  if(!nearest||nearest.d>39)return false;
  const {id,node}=nearest;
@@ -64,7 +80,25 @@ function interactVaelkorFacility(actor){
   if(!canMoveTo(floor,x,y)||!stairLandingUnoccupied(scene,floor,x,y,actor.id)){say(actor,'Escotilha bloqueada.');return true;}
   actor.floor=floor;actor.x=x;actor.y=y;
   state.currentFloor=floor;updateFloorLabel();
+ }else if(id==='clue'){
+  worldNotice(siteLanguage==='zh-CN'?'检修记录：先蓝、再琥珀、最后红。档案室供电：A 走 2 号线，B 走 1 号线。':'Manutenção: azul, depois âmbar, por fim vermelho. Arquivo: relé A na linha 2, relé B na linha 1.');
+ }else if(['blue','amber','red'].includes(id)){
+  const order=['blue','amber','red'],progress=scene.facility.sequence||0;
+  scene.facility.sequence=progress===3?3:id===order[progress]?progress+1:id==='blue'?1:0;
+  say(actor,scene.facility.sequence+'/3');
+ }else if(id==='relayA'||id==='relayB'){
+  scene.facility[id]=((scene.facility[id]||0)+1)%3;
+  say(actor,(siteLanguage==='zh-CN'?'线路 ':'Linha ')+scene.facility[id]);
+ }else if(id==='archive'){
+  const ready=scene.facility.relayA===2&&scene.facility.relayB===1;
+  if(ready){
+   scene.facility.archiveOpen=true;
+   const door=scene.floors[0].doors.find(d=>d.facilityDoor==='archive');
+   if(door)door.open=true;
+  }
+  say(actor,siteLanguage==='zh-CN'?(ready?'档案室已解锁。':'两台中继器的线路不匹配。'):(ready?'Arquivo destrancado.':'Os relés estão nas linhas erradas.'));
  }else if(id==='panel'){
+  if(scene.facility.security&&scene.facility.sequence!==3){say(actor,siteLanguage==='zh-CN'?'请先按正确顺序启动三个开关。':'Ative os três interruptores na ordem correta.');return true;}
   scene.facility.security=false;
   const barrier=scene.floors[0].doors.find(d=>d.facilityDoor==='laser');
   if(barrier)barrier.open=true;
@@ -119,11 +153,12 @@ function drawVaelkorFacility(scene){
  const lower=state.currentFloor===1,now=Date.now();
  ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
  for(const [id,node] of Object.entries(facilityNodes)){
-  if((id==='return'||id==='sample')!==lower)continue;
+  if((['return','sample','clue'].includes(id))!==lower)continue;
   ctx.fillStyle='#172532';ctx.strokeStyle=node.color;ctx.lineWidth=2;
   ctx.beginPath();ctx.roundRect(node.x-13,node.y-10,26,20,4);ctx.fill();ctx.stroke();
   ctx.fillStyle=node.color;ctx.font='600 11px system-ui';ctx.textAlign='center';
-  ctx.fillText(node.label,node.x,node.y+27);
+  const line=id==='relayA'||id==='relayB'?' · '+(scene.facility[id]||0):'';
+  ctx.fillText((siteLanguage==='zh-CN'?node.zh:node.label)+line,node.x,node.y+27);
   if(id==='hatch'||id==='return'){
    for(let i=-8;i<=8;i+=4)ctx.fillRect(node.x+i,node.y-6,2,12);
   }else ctx.fillRect(node.x-6,node.y-3,12,6);
@@ -145,4 +180,29 @@ function drawVaelkorFacility(scene){
   ctx.beginPath();ctx.moveTo(702,251);ctx.lineTo(702,329);ctx.stroke();
  }
  ctx.restore();
+}
+
+function drawFacilityRobot(g,ent,stride){
+ const model=ent.facilityPatrol.phase;
+ const paint=['','#efb246','#6ad9f7','#be86f7'][model]||'#6ad9f7';
+ const box=(x,y,w,h,r,fill)=>{
+  g.fillStyle=fill;g.strokeStyle='#102232';g.lineWidth=1.6;
+  g.beginPath();g.roundRect(x,y,w,h,r);g.fill();g.stroke();
+ };
+ g.save();
+ if(model===1){
+  for(const x of [-21,13]){box(x,-17,8,34,3,'#37434e');for(let y=-13;y<13;y+=6)box(x,y,8,3,1,'#667681');}
+  box(-14,-15,28,30,5,'#7b8890');box(-9,-9,18,15,4,'#344b5b');box(-2,-21,4,18,1,paint);
+ }else if(model===2){
+  for(const x of [-19,19]){box(x-6,-7,12,15,5,'#466475');box(x-4,1,8,6,2,paint);}
+  g.rotate(stride*.016);box(-13,-15,26,25,10,'#698496');box(-7,-9,14,8,4,paint);
+  box(-3,11,6,4,2,'#a6f5ff');
+ }else{
+  g.strokeStyle='#627587';g.lineWidth=5;g.lineCap='round';
+  for(const side of [-1,1])for(const y of [-11,9]){
+   g.beginPath();g.moveTo(side*10,y);g.lineTo(side*19,y+side*stride);g.lineTo(side*24,y+8);g.stroke();
+  }
+  box(-13,-16,26,31,8,'#57526e');box(-10,-13,20,8,3,paint);box(-6,0,12,8,2,'#889bb1');
+ }
+ g.restore();
 }

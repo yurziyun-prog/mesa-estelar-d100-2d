@@ -39,7 +39,7 @@ function drawControlSettings(){
  }));
 }
 function openControlSettings(){
- drawControlSettings();document.getElementById('controlsDialog').showModal();
+ drawControlSettings();drawAudioSettings();document.getElementById('controlsDialog').showModal();
 }
 function resetControlSettings(){
  controlBindings={...defaultControls};saveControlBindings();drawControlSettings();

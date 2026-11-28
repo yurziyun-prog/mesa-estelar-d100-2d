@@ -4,7 +4,7 @@ const soundClips={
  sciFiOpen:['kenney-scifi-doorOpen_000','kenney-scifi-doorOpen_002'],
  sciFiClose:['kenney-scifi-doorClose_000','kenney-scifi-doorClose_002'],
  alarm:['alarm'],open:['door-open'],close:['door-close'],click:['click'],
- water:['step-water'],
+ water:['step-wade-soft-a','step-wade-soft-b'],
  tallGrass:['tall-grass-recorded-a-soft','tall-grass-recorded-b-soft','tall-grass-recorded-c-soft']
 };
 for(const surface of ['grass','dirt','stone','wood']){
@@ -15,6 +15,28 @@ const actorStepAt=new Map();
 const audioPreference='mesa2d-sound-muted';
 let soundMuted=localStorage.getItem(audioPreference)==='true';
 
+const audioLevels={steps:.60,weather:.75,effects:1};
+try{
+ const saved=JSON.parse(localStorage.getItem('mesa-audio-levels')||'null');
+ for(const key of Object.keys(audioLevels))if(Number.isFinite(saved?.[key]))audioLevels[key]=Math.max(0,Math.min(1,saved[key]));
+}catch{}
+function drawAudioSettings(){
+ const zh=siteLanguage==='zh-CN';
+ const root=document.getElementById('audioSettings');
+ root.replaceChildren(...Object.entries({steps:['Passos','脚步声'],weather:['Clima','天气声'],effects:['Efeitos','其他音效']}).map(([key,names])=>{
+  const label=document.createElement('label');
+  label.style.display='block';label.textContent=names[zh?1:0]+' ';
+  const range=document.createElement('input'),value=document.createElement('output');
+  range.type='range';range.min=0;range.max=100;range.value=Math.round(audioLevels[key]*100);
+  value.textContent=range.value+'%';
+  range.oninput=()=>{
+   audioLevels[key]=Number(range.value)/100;value.textContent=range.value+'%';
+   localStorage.setItem('mesa-audio-levels',JSON.stringify(audioLevels));
+  };
+  label.append(range,' ',value);
+  return label;
+ }));
+}
 let stepAudioContext=null;
 const stepBuffers=new Map();
 function unlockGameAudio(){
@@ -31,7 +53,9 @@ function unlockGameAudio(){
  }
  if(stepAudioContext.state!=='running')stepAudioContext.resume().catch(()=>{});
 }
-function playGameSound(kind,volume=.32,playbackRate=1){
+function playGameSound(kind,volume=.32,playbackRate=1,group='effects'){
+ volume*=audioLevels[group];
+ if(volume<=0)return;
  const clips=soundClips[kind];
  if(soundMuted||!clips||playingSounds.size>=8||document.hidden)return;
  const clip=clips[Math.floor(Math.random()*clips.length)];
@@ -80,13 +104,13 @@ function playActorStep(ent){
    /stone|paving|cobble|marble|ceramic/i.test(mat)?'stone':
    /grass|grama/i.test(mat)?'grass':
    /dirt|earth|soil|sand|mud|terra|areia|lama/i.test(mat)?'dirt':null;
- if(kind==='water'){playGameSound(kind,.12);return;}
+ if(kind==='water'){playGameSound(kind,.15,1,'steps');return;}
  if(kind==='tallGrass'){
-   playGameSound(kind,running?.095:.08,running?1.18:1);
-   if(running)playGameSound('grass-run',.035);
+   playGameSound(kind,running?.095:.08,running?1.18:1,'steps');
+   if(running)playGameSound('grass-run',.035,1,'steps');
    return;
  }
- if(kind)playGameSound(kind+'-'+(running?'run':'walk'),kind==='grass'?(running?.095:.075):(running?.19:.15));
+ if(kind)playGameSound(kind+'-'+(running?'run':'walk'),kind==='grass'?(running?.095:.075):(running?.19:.15),1,'steps');
 }
 function initGameSound(){
  refreshGameSoundButton();

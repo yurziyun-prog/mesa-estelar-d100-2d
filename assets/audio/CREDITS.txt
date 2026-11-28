@@ -6,3 +6,4 @@ grass-recorded-*.ogg: edits of FOSSarts, “stepping on grass 1”, CC0 1.0. htt
 tall-grass-recorded-*.ogg: edits of KidsTeam, “Gras Gehen.m4a”, CC0 1.0. https://freesound.org/people/KidsTeam/sounds/653114/
 step-wasd-*.ogg: Sound effects by WASD Sound. Edited and integrated into Mesa Estelar from WASD Footstep SFX Free Bundle v3. Audio remains © WASD Sound, 2026.
 kenney-scifi-*.ogg: Kenney Sci-Fi Sounds (1.0), CC0.
+step-wade-soft-*.ogg: synthesized shallow-water footsteps created for Mesa Estelar.

@@ -95,7 +95,6 @@ function setMode(mode) {
   refreshGmSpawnList();
   updateUI();
   refreshGmFocus();
-  document.getElementById('plantWind').value=String(state.windStrength??.35);
   updateDaylightControls();
   recenterView(false);
   refreshRollSharing();
@@ -334,6 +333,9 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
   }).filter(hit=>hit.distance<58).sort((a,b)=>a.distance-b.distance)[0]?.d;
   if(toggleNearbyCurtain(floor,entity,door))return;
   if (door) {
+    if(door.facilityDoor==='archive'&&!getScene().facility?.archiveOpen){
+      say(entity,siteLanguage==='zh-CN'?'请先校准实验室的两台中继器。':'Ajuste os dois relés do laboratório.');return;
+    }
     if(door.facilityDoor==='laser'&&getScene().facility?.security){
       say(entity,siteLanguage==='zh-CN'?'激光门已锁定，请找安保面板。':'Barreira laser ativa. Procure o painel de segurança.');return;
     }

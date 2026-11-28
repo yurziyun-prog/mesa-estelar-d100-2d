@@ -282,7 +282,18 @@ Ambiente & Horário|环境与时间
 Hora do mapa|地图时间
 Tempo automático|时间自动推进
 Amanhecer|黎明
-Dia Claro|白天
+Meio-dia|正午
+Clima|天气
+Configurações|设置
+Acesso de jogador|玩家入口
+Gerar senha|生成密码
+Abrir página do jogador|打开玩家页面
+Entrar como jogador|玩家登录
+Senha do personagem|角色密码
+Velocidade do tempo|时间速度
+Data do mundo|世界日期
+Créditos e licenças|素材署名与许可
+Mantenha esta aba aberta. Envie o link e a senha ao jogador.|请保持这个标签页打开，并把链接和角色密码发给玩家。
 Entardecer|黄昏
 Noite (Lanternas)|夜晚（可用灯笼）
 Balão de Fala|对话气泡
@@ -801,6 +812,7 @@ function setSiteLanguage(language,refresh=true) {
   translateSiteNode(document.head);
   translateSiteNode(document.body);
   if(refresh&&typeof refreshGameSoundButton==='function')refreshGameSoundButton();
+  if(refresh&&typeof syncWeatherControl==='function')syncWeatherControl();
   if(refresh&&typeof updateUI==='function')updateUI();
 }
 

@@ -484,8 +484,8 @@ function render() {
     roofViewFloors=null;
   }
   drawVaelkorFacility(sc);
-  drawMapOverlays(sc,interior);
   drawSceneWeather(sc,interior);
+  drawMapOverlays(sc,interior);
   hoveredFurnitureClock();
   drawHoveredTokenName();
 }
