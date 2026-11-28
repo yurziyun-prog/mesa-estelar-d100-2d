@@ -449,7 +449,7 @@ function stepControlledActor(ent,elapsed,input){
           if(vy&&canWalkStep(ent,ent.x,ent.y+vy))ent.y+=vy;
         }
         const moved=ent.x!==beforeX||ent.y!==beforeY;
-        if(moved)markEntityWalking(ent,130);
+        if(moved){ent.stepRunning=Boolean(sprinting);markEntityWalking(ent,130);}
         tickActorFatigue(ent,elapsed,moved,sprinting);
       }else tickActorFatigue(ent,elapsed,false,false);
     }
