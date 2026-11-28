@@ -31,28 +31,63 @@ function snowExposed(scene,floor,x,y){
   !(floor.buildings||[]).some(building=>building.hasFloor&&buildingDistance(x,y,building)<=0)&&
   !scene.floors.slice(index).some(storey=>storey.areas.some(area=>area.roof&&pointInArchitectArea(area,x,y)));
 }
+let snowFloorCache=new WeakMap();
+const SNOW_PATCH_SIZE=128;
+function invalidateSettledSnow(){
+ snowFloorCache=new WeakMap();
+}
+function paintSnowPatch(patch,stage){
+ patch.canvas??=document.createElement('canvas');
+ patch.canvas.width=patch.canvas.height=SNOW_PATCH_SIZE;
+ const paint=patch.canvas.getContext('2d'),cover=stage/32;
+ paint.fillStyle='rgba(234,246,255,.84)';
+ paint.beginPath();
+ for(const flake of patch.flakes){
+  if(flake.threshold>cover)continue;
+  const r=flake.radius*(.8+cover*.65);
+  paint.moveTo(flake.x+r,flake.y);paint.ellipse(flake.x,flake.y,r,r*.67,flake.angle,0,Math.PI*2);
+ }
+ paint.fill();patch.stage=stage;
+}
 function drawSettledSnow(scene,floor){
- const cover=settledSnow(scene.weather,Date.now());
- if(cover<=0||!floor.terrainBounds)return;
+ const stage=Math.ceil(settledSnow(scene.weather,Date.now())*32);
+ const bounds=floor.terrainBounds;
+ if(!stage||!bounds)return;
  const {x:cx,y:cy,zoom}=state.camera;
- const tile=Math.max(8,Math.ceil(5/zoom)), bounds=floor.terrainBounds;
- const left=Math.floor(Math.max(bounds.x,-cx/zoom)/tile)*tile;
- const top=Math.floor(Math.max(bounds.y,-cy/zoom)/tile)*tile;
- const right=Math.min(bounds.x+bounds.w,(canvas.width-cx)/zoom);
- const bottom=Math.min(bounds.y+bounds.h,(canvas.height-cy)/zoom);
- ctx.save();ctx.fillStyle='#eaf6ff';ctx.globalAlpha*=.84;
- ctx.beginPath();
- for(let row=top;row<bottom;row+=tile){
-  for(let col=left;col<right;col+=tile){
-   const keyX=Math.round(col/tile),keyY=Math.round(row/tile);
-   if(winterNoise(keyX,keyY,1)>cover)continue;
-   const x=col+winterNoise(keyX,keyY,2)*tile,y=row+winterNoise(keyX,keyY,3)*tile;
-   if(!pointInArchitectArea(bounds,x,y)||!onPaintedGround(floor,x,y)||liquidWaterDepthAt(floor,x,y)||!snowExposed(scene,floor,x,y))continue;
-   const radius=(.9+2.2*winterNoise(keyX,keyY,4))*(.8+cover*.65);
-   ctx.moveTo(x+radius,y);ctx.ellipse(x,y,radius,radius*.67,winterNoise(keyX,keyY,5)*Math.PI,0,Math.PI*2);
+ if(!Number.isFinite(zoom)||zoom<=0)return;
+ const size=SNOW_PATCH_SIZE;
+ const left=Math.floor(Math.max(bounds.x,-cx/zoom)/size);
+ const top=Math.floor(Math.max(bounds.y,-cy/zoom)/size);
+ const right=Math.ceil(Math.min(bounds.x+bounds.w,(canvas.width-cx)/zoom)/size);
+ const bottom=Math.ceil(Math.min(bounds.y+bounds.h,(canvas.height-cy)/zoom)/size);
+ let patches=snowFloorCache.get(floor);
+ if(!patches){patches=new Map();snowFloorCache.set(floor,patches);}
+ const deadline=performance.now()+2;
+ let remaining=24,repaints=2;
+ for(let row=top;row<bottom;row++){
+  for(let col=left;col<right;col++){
+   const key=row+':'+col;
+   let patch=patches.get(key);
+   if(!patch){
+    if(remaining<=0||performance.now()>=deadline)continue;
+    patch={cursor:0,flakes:[],stage:-1};
+    if(patches.size>=240)patches.delete(patches.keys().next().value);
+    patches.set(key,patch);
+   }
+   while(patch.cursor<256&&remaining>0&&performance.now()<deadline){
+    const index=patch.cursor++,ix=col*16+index%16,iy=row*16+Math.floor(index/16);
+    const x=(ix+winterNoise(ix,iy,2))*8,y=(iy+winterNoise(ix,iy,3))*8;
+    remaining--;
+    if(!pointInArchitectArea(bounds,x,y)||!onPaintedGround(floor,x,y)||liquidWaterDepthAt(floor,x,y)||!snowExposed(scene,floor,x,y))continue;
+    patch.flakes.push({x:x-col*size,y:y-row*size,threshold:winterNoise(ix,iy,1),
+     radius:.9+2.2*winterNoise(ix,iy,4),angle:winterNoise(ix,iy,5)*Math.PI});
+   }
+   if(patch.cursor===256&&patch.stage!==stage&&repaints>0&&performance.now()<deadline){
+    paintSnowPatch(patch,stage);repaints--;
+   }
+   if(patch.canvas)ctx.drawImage(patch.canvas,col*size,row*size);
   }
  }
- ctx.fill();ctx.restore();
 }
 function drawPlantSnow(g,x,y,radius,cover,seed){
  g.save();g.fillStyle='#eaf6ff';g.globalAlpha*=.8;g.beginPath();

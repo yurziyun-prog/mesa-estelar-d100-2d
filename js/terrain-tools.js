@@ -595,8 +595,8 @@ function drawWaterIce(x,y,w,h,depth){
  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
  ctx.fillStyle=solid?'#a8d7edbd':'#abd6ed46';
  if(solid)ctx.fillRect(x,y,w,h);
- const tile=18;
  const {x:cx,y:cy,zoom}=state.camera;
+ const tile=Math.max(18,Math.ceil(12/zoom));
  const left=Math.floor(Math.max(x,-cx/zoom)/tile)*tile;
  const top=Math.floor(Math.max(y,-cy/zoom)/tile)*tile;
  const right=Math.min(x+w,(canvas.width-cx)/zoom);

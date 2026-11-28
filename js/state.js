@@ -442,6 +442,7 @@ function beginEdit(){ if(editSnapshot === null) editSnapshot = snapshotState(); 
 function finishEdit(){
   if(editSnapshot === null) return;
   if(editSnapshot !== snapshotState()){
+    if(state.mode==='architect')invalidateSettledSnow();
     undoHistory.push(editSnapshot);
     if(undoHistory.length > 60) undoHistory.shift();
     redoHistory.length = 0;
