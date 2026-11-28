@@ -83,7 +83,7 @@ function setCreatureAutonomy(enabled){
 function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  if(attacker.hp<=0||target.hp<=0||Math.hypot(target.x-attacker.x,target.y-attacker.y)>creatureAttackReach(attacker)||
    crossesWall(floor,attacker.x,attacker.y,target.x,target.y))return false;
- if((creatureAttackReady.get(attacker)||0)>now)return false;
+ if((creatureAttackReady.get(attacker)||0)>now||!canStartStressedAttack(attacker))return false;
  creatureAttackReady.set(attacker,now+1800);
  const chance=Math.max(5,Math.min(95,attacker.skillsD100?.find(s=>(move?.skill?s.name===move.skill:/combate desarmado/i.test(s.name))&&Number.isFinite(s.total))?.total||
    (attacker.attrs.FOR+attacker.attrs.DES)));

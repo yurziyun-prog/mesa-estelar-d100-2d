@@ -108,3 +108,7 @@ mesaItemCatalog.push(...[
 ].map(([id,nome,nome_zh,preco,descricao,descricao_zh])=>({
  id,nome,nome_zh,preco:String(preco),descricao,descricao_zh,categoria:'Exploração',disponivelCampanha:'true'
 })));
+
+mesaItemCatalog.push({id:'casaco_termico',nome:'Casaco térmico',nome_zh:'防寒外套',categoria:'Roupas',preco:'65',
+ coldProtection:true,disponivelCampanha:'true',descricao:'Protege contra o frio da neve enquanto estiver equipado.',
+ descricao_zh:'穿上后可预防下雪时的低体温，并帮助慢慢恢复。'});

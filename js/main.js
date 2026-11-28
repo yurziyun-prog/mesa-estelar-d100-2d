@@ -172,7 +172,7 @@ function setupInputs() {
       e.preventDefault();
       const ent=activeActor();
       if(ent && ent.sceneId===state.activeSceneId) {
-        if(ent.sleepPose||ent.seatPose||liftRides.has(ent))return;
+        if(actorIncapacitated(ent)||ent.sleepPose||ent.seatPose||liftRides.has(ent))return;
         let dx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0);
         let dy=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
         if(!dx&&!dy) {dx=ent.facingX||0;dy=ent.facingY||1;}
@@ -181,6 +181,7 @@ function setupInputs() {
       return;
     }
     if(e.key.startsWith('Arrow'))e.preventDefault();
+    if(controlBindings.shift==='shift')keys.shift=e.shiftKey||binding==='shift';
     if(binding){pressedControls.set(e.code,binding);keys[binding]=true;e.preventDefault();}
     if(e.key.toLowerCase()==='r'&&!e.repeat&&!rotateArchitectSelection())state.rotation=(state.rotation+1)%4;
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -201,6 +202,7 @@ function setupInputs() {
     const binding=pressedControls.get(e.code);
     pressedControls.delete(e.code);
     if(binding)keys[binding]=[...pressedControls.values()].includes(binding);
+    if(controlBindings.shift==='shift')keys.shift=e.shiftKey;
   });
   window.addEventListener('blur',()=>{
     pressedControls.clear();
@@ -273,7 +275,7 @@ function setupInputs() {
         return;
       }
       if(worldAction){
-        if(ent.sleepPose||ent.seatPose||liftRides.has(ent))return;
+        if(actorIncapacitated(ent)||ent.sleepPose||ent.seatPose||liftRides.has(ent))return;
         if(worldAction==='push')pushMapTarget(ent,floor,wx,wy);
         else if(worldAction==='dig'||worldAction==='trim')digGround(ent,floor,wx,wy);
         else inspectOrDamage(ent,floor,wx,wy);
@@ -376,6 +378,7 @@ function gameLoop(now) {
   lastFrameTime = now;
   animTick += 0.03;
   if(!guestPage)advanceMapDaylight(elapsed);
+  updateExposures(elapsed);
   updateSimulation(elapsed);
   updateVaelkorHazards(Date.now(),elapsed);
   if(!guestPage){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
@@ -418,7 +421,7 @@ function updateSimulation(elapsed) {
   }
 }
 function stepControlledActor(ent,elapsed,input){
-    if (ent.hp>0&&ent.sceneId === state.activeSceneId) {
+    if (ent.hp>0&&ent.sceneId === state.activeSceneId&&!actorIncapacitated(ent)) {
       // 攀爬期间锁定水平输入，动画逐帧运行，完成时才进入相邻楼层。
       if(advanceStairClimb(ent))return;
       if(trackHoverLift(ent))return;
@@ -437,9 +440,10 @@ function stepControlledActor(ent,elapsed,input){
         const floor=getScene().floors[ent.floor];
         const grass=highGrassAt(floor,ent.x,ent.y);
         const depth=waterDepthAt(floor,ent.x,ent.y);
-        const sprinting=!depth&&input.shift&&fatigueValue(ent)<100;
+        const sprinting=!depth&&input.shift&&actorCanSprint(ent);
+        if(input.shift&&!depth&&!sprinting&&ent===getSelectedEntity()&&!playerHostView)document.getElementById('worldActionStatus').textContent=exertionMessage(ent);
         const travelSpeed=depth?WALK_SPEED*(depth==='shallow'?.62:.48):(sprinting?SPRINT_SPEED:WALK_SPEED);
-        const distance = travelSpeed*elapsed*(grass&&!depth?HIGH_GRASS_SPEED_FACTOR:1);
+        const distance = travelSpeed*actorSpeedFactor(ent)*elapsed*(grass&&!depth?HIGH_GRASS_SPEED_FACTOR:1);
         const steps = Math.max(1, Math.ceil(distance / MAX_MOVEMENT_STEP));
         const vx = ent.facingX * distance / steps;
         const vy = ent.facingY * distance / steps;

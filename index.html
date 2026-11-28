@@ -576,6 +576,7 @@
       <div class="bar-wrap"><div id="hungerBar" class="bar-fill" style="background:var(--gold); width:85%;"></div></div>
       <div class="row" style="justify-content:space-between;margin-top:8px;"><span id="fatigueLabel">Fadiga</span><span id="fatigueText">0</span></div>
       <div class="bar-wrap"><div id="fatigueBar" class="bar-fill" style="background:#bb8be0;width:0"></div></div>
+      <p id="coldExposureStatus" class="library-hint" role="status" hidden></p>
       <div id="characterClock" hidden>
         <p id="characterClockTime" class="library-hint"></p>
         <p id="characterClockNotice" class="library-hint" role="status"></p>
@@ -642,20 +643,20 @@
 <script src="js/kenney-extra-data.js?v=scene-weather" defer></script>
 <script src="js/kenney-extra.js?v=scifi-packs" defer></script>
 <script src="js/library.js?v=world-clock" defer></script>
-<script src="js/rest-system.js?v=world-clock" defer></script>
+<script src="js/rest-system.js?v=winter-exposure" defer></script>
 <script src="js/world-clock.js?v=equipment-controls" defer></script>
-<script src="js/gameplay.js?v=winter-surfaces" defer></script>
+<script src="js/gameplay.js?v=winter-exposure" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
-<script src="js/textures.js?v=winter-surfaces" defer></script>
+<script src="js/textures.js?v=winter-exposure" defer></script>
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
 <script src="js/i18n.js?v=weather-controls-puzzles" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=vaelkor-facility" defer></script>
+<script src="js/player-session.js?v=winter-exposure" defer></script>
 <script src="js/control-settings.js?v=weather-controls-puzzles" defer></script>
 <script src="js/cloud-bank.js?v=player-session" defer></script>
 <script src="js/terrain-tools.js?v=winter-performance" defer></script>
@@ -669,18 +670,19 @@
 <script src="js/plants.js?v=winter-surfaces" defer></script>
 <script src="js/scenery.js?v=equipment-controls" defer></script>
 <script src="js/vertical-world.js?v=cave-joins-20261126" defer></script>
-<script src="js/material-damage.js?v=network-play" defer></script>
+<script src="js/material-damage.js?v=winter-exposure" defer></script>
 <script src="js/character-catalog.js?v=mesa-specialty-formulas" defer></script>
-<script src="js/item-catalog.js?v=equipment-controls" defer></script>
+<script src="js/item-catalog.js?v=winter-exposure" defer></script>
 <script src="js/mesa-creatures.js?v=locked-creature-targets" defer></script>
 <script src="js/mesa-character-import.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/equipment-devices.js?v=equipment-controls" defer></script>
 <script src="js/character-system.js?v=weather-controls-puzzles" defer></script>
-<script src="js/creature-combat.js?v=equipment-controls" defer></script>
+<script src="js/creature-combat.js?v=winter-exposure" defer></script>
 <script src="js/game-audio.js?v=winter-surfaces" defer></script>
-<script src="js/weather.js?v=winter-performance" defer></script>
+<script src="js/weather.js?v=winter-exposure" defer></script>
 <script src="js/vaelkor-facility.js?v=weather-controls-puzzles" defer></script>
-<script src="js/main.js?v=weather-controls-puzzles" defer></script>
+<script src="js/exposure.js?v=winter-exposure" defer></script>
+<script src="js/main.js?v=winter-exposure" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

@@ -322,7 +322,7 @@ function interactWithBed(ent,bed){
 }
 function interactNearby(entity,clickedSeat=null,remote=false) {
   const floor = getScene().floors[entity.floor];
-  if(entity.hp<=0||entity.sleepPose||liftRides.has(entity))return;
+  if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
   if(entity.seatPose){standFromSeat(entity);return;}
   if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
@@ -441,6 +441,7 @@ function updateUI() {
   document.getElementById('hpBar').style.width = `${Math.max(0, (ent.hp / ent.maxHp) * 100)}%`;
   document.getElementById('hungerText').textContent = `${ent.hunger}%`;
   showFatigue(ent);
+  refreshExertionStatus(ent);
   updateCharacterClock();
   document.getElementById('fatigueLabel').textContent=restLabel('Fadiga');
   document.getElementById('hungerBar').style.width = `${ent.hunger}%`;

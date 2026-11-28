@@ -927,7 +927,7 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
   }
   const pose=tokenBattlePose(ent,now);
   if(pose){ctx.translate(pose.x,pose.y);ctx.rotate(pose.tilt);}
-  if(ent.hp<=0){ctx.rotate(-Math.PI/2);ctx.globalAlpha*=.72;}
+  if(ent.hp<=0||actorIncapacitated(ent)){ctx.rotate(-Math.PI/2);ctx.globalAlpha*=.72;}
   else if(pose?.kind==='hit')ctx.filter='brightness(1.25)';
   if(ent.seatPose&&ent.hp>0){
     ctx.rotate(ent.seatPose.angle);

@@ -18,8 +18,8 @@ function showFatigue(ent){
 }
 function tickActorFatigue(ent,elapsed,moved,sprinting){
  if(ent.sleepPose==='sleeping')return;
- const restRate=ent.seatPose?(ent.seatPose.ground?.035:.045):.02;
- const rate=moved?(sprinting?3:0):-(state.daylightAuto===false?0:restRate*(state.daylightRate||1));
+ const restRate=ent.seatPose?(ent.seatPose.ground?1.15:1.65):.65;
+ const rate=moved?(sprinting?3:0):-restRate;
  if(rate)changeFatigue(ent,rate*elapsed);
  if(getSelectedEntity()===ent)showFatigue(ent);
 }

@@ -285,6 +285,7 @@ function fireAtCreature(actor,floor,target,weapon){
  if(!weapon){worldNotice('Equipe uma arma de disparo.');return true;}
  if(!shotWithinMapRange(Math.hypot(target.x-actor.x,target.y-actor.y),weapon))return true;
  if(crossesWall(floor,actor.x,actor.y,target.x,target.y)){worldNotice('Uma parede bloqueia o alvo.');return true;}
+ if(!canStartStressedAttack(actor)){worldNotice(actorIncapacitated(actor)?exertionMessage(actor):(siteLanguage==='zh-CN'?'还没准备好再次攻击。':'Aguarde para atacar novamente.'));return true;}
  const chance=mapWeaponHitChance(actor,weapon);
  const roll=Math.floor(Math.random()*100)+1;
  if(roll>chance){
@@ -332,6 +333,7 @@ function drawMapShot(floor){
 }
 
 function inspectOrDamage(actor,floor,x,y,action=worldAction){
+ if(action==='shoot'&&actorIncapacitated(actor)){worldNotice(exertionMessage(actor));return;}
  if(action==='shoot'&&actor.hp<=0){worldNotice('Personagem caído. O Mestre pode restaurar seus PV.');return;}
  const weapon=equippedMapGun(actor);
  if(action==='shoot'){
@@ -356,6 +358,7 @@ function inspectOrDamage(actor,floor,x,y,action=worldAction){
  if(range>55&&crossesWall(floor,actor.x,actor.y,p.x+(actor.x-p.x)*40/range,p.y+(actor.y-p.y)*40/range)){
    worldNotice('Uma parede bloqueia o alvo.');return;
  }
+ if(!canStartStressedAttack(actor)){worldNotice(siteLanguage==='zh-CN'?'还没准备好再次攻击。':'Aguarde para atacar novamente.');return;}
  showMapShot(actor,floor,p.x,p.y,weapon);
  const hit=Math.max(0,12-health.hardness);
  if(!hit){worldNotice('A dureza absorveu o dano.');return;}

@@ -72,7 +72,7 @@ function playerSnapshot(actor){
   }
   for(const chest of floor.chests)chest.loot=[];
  }
- const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol'];
+ const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','coldCollapsed','fatigueCollapsed'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor?ent:
   Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])));
  return {scene,activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
@@ -99,7 +99,7 @@ function installPlayerSnapshot(message){
  }else{
   if(changedPlace){updateFloorLabel();recenterView(true);}
   if(!changedPlace&&(actor.x!==prior.x||actor.y!==prior.y))markEntityWalking(actor,160);
-  if(sheetChanged)updateUI();else{showFatigue(actor);updateCharacterClock();}
+  if(sheetChanged)updateUI();else{showFatigue(actor);refreshExertionStatus(actor);updateCharacterClock();}
   if(document.getElementById('characterMarket').open){
    marketActor=actor;
    if(sheetChanged)renderCharacterMarket();
@@ -129,14 +129,16 @@ function performPlayerCommand(peer,action,data){
   const now=performance.now();
   const elapsed=Math.min(.25,Math.max(0,(now-(peer.inputAt||now))/1000));
   peer.inputAt=now;
-  if(elapsed&&(actor.stairClimb||Object.entries(peer.keys).some(([key,value])=>key!=='shift'&&value))){
+  if(elapsed){
+   const previous=[actor.x,actor.y,actor.floor,actor.fatigue];
    inActorSession(actor,()=>stepControlledActor(actor,elapsed,peer.keys));
-   playerDirty=true;
+   if(previous[0]!==actor.x||previous[1]!==actor.y||previous[2]!==actor.floor||previous[3]!==actor.fatigue)playerDirty=true;
   }
   publishPlayerState(performance.now());
   return true;
  }
  if(!['buy','interact','equip','shoot','push','inspect','trim','dig','jump'].includes(action)||actor.hp<=0&&action!=='buy')return false;
+ if(actorIncapacitated(actor)){playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
  const previousNotice=document.getElementById('worldActionStatus').textContent;
  let result;
  inActorSession(actor,()=>{

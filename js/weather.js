@@ -9,12 +9,12 @@ function sceneWindStrength(scene){
 function settledSnow(weather,now){
  if(!weather)return 0;
  const elapsed=Math.max(0,now-(weather.snowSince||now));
- return Math.max(0,Math.min(1,(weather.snowBase||0)+elapsed*(weather.kind==='snow'?1/145000:-1/440000)));
+ return Math.max(0,Math.min(1,(weather.snowBase||0)+elapsed*(weather.kind==='snow'?1/145000:weather.kind==='clear'?-1/95000:-1/220000)));
 }
 function iceProgress(weather,now=Date.now()){
  if(!weather)return 0;
  const elapsed=Math.max(0,now-(weather.iceSince??weather.snowSince??now));
- const rate=weather.kind==='snow'?1/210000:-1/300000;
+ const rate=weather.kind==='snow'?1/210000:weather.kind==='clear'?-1/140000:-1/300000;
  return Math.max(0,Math.min(1,(weather.iceBase||0)+elapsed*rate));
 }
 function iceSupportsWalking(progress,depth){
