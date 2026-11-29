@@ -85,7 +85,10 @@ function henAction(owner,action,food){
  else if(!hen.packed&&hen.sceneId===owner.sceneId&&hen.floor===owner.floor&&Math.hypot(hen.x-owner.x,hen.y-owner.y)<=henReach){
   if(action==='pack')hen.packed=true;
   else if(action==='collect'&&hen.eggs>0){
-   owner.inventory.push(henEgg);hen.eggs--;
+   if(!storeGatheredFood(owner,henEgg)){
+    worldNotice(henText('Sem espaço no inventário.','背包没有空位。'));return;
+   }
+   hen.eggs--;
    worldNotice(henText('Ovo recolhido.','已收取鸡蛋。'));
   }else if(action==='feed'&&characterItems[food]?.use==='food'&&owner.inventory.includes(food)){
    const i=owner.inventory.indexOf(food);

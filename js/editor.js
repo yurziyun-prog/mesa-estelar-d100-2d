@@ -324,6 +324,9 @@ function applyArchitectAction(wx, wy, isDrag = false) {
       return;
     }
     if (!isDrag) {
+      if(state.propType==='fishSchool'&&!liquidWaterDepthAt(floor,wx,wy)){
+        logEvent(sessionLabel('Coloque o cardume na água.','请把鱼群放在水里。'));return;
+      }
       floor.props.push({ ...newGeologyVariant(floor,state.propType), x: wx, y: wy, type: state.propType, rot: state.rotation, color:state.propColor, style: state.propType.startsWith('kenney_')?'downloads':state.buildStyle,...(isPortableLadder({type:state.propType})?{ladderState:state.propType==='foldingLadder'?'folded':'lying',material:'wood'}:{}) });
       const placed=floor.props.at(-1);
       if(isSizedTree(placed.type))placed.treeSize=state.newTreeSize||'medium';

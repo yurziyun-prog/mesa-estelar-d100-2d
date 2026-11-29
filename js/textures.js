@@ -1150,6 +1150,18 @@ function drawSleepingFurniture(p){
   ctx.restore();
 }
 function drawProp(p) {
+  if(p.type==='fishSchool'){
+    ctx.save();ctx.translate(p.x,p.y);ctx.globalAlpha*=.78;
+    const palette=['#ffad55','#6ed9d4','#ff7c95','#b6aaff','#ffdf78'];
+    for(const [i,color] of palette.entries()){
+      ctx.save();ctx.translate((i%3-1)*13,(Math.floor(i/3)-.5)*15+(i%2)*4);
+      ctx.rotate((i%2?.9:-.7)+i*.22);
+      ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,0,5,2.2,0,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(-8,-2.8);ctx.lineTo(-8,2.8);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#123444';ctx.fillRect(2,-1,1,1);ctx.restore();
+    }
+    ctx.restore();return;
+  }
   if(p.type==='windowCurtain'){
     ctx.save();ctx.translate(p.x,p.y);drawWindowCurtain(54,{closed:true,color:p.color});ctx.restore();return;
   }

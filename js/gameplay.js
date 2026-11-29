@@ -352,6 +352,34 @@ function interactWithBed(ent,bed){
   if(ent.sleepPose||state.entities.some(other=>other!==ent&&other.sleepPose&&other.sceneId===ent.sceneId&&other.floor===ent.floor&&other.sleepBed?.x===bed.x&&other.sleepBed?.y===bed.y))return;
   if(confirm(clockLabel('Dormir agora?'))){startEntitySleep(ent,bed);saveBank();}
 }
+function collectMapFood(entity,floor){
+ const now=worldDay();
+ const candidates=floor.props.filter(prop=>{
+  const distance=Math.hypot(prop.x-entity.x,prop.y-entity.y);
+  return prop.type==='fruitTree'&&distance<=86||
+   prop.type==='fishSchool'&&distance<=96&&liquidWaterDepthAt(floor,prop.x,prop.y);
+ }).sort((a,b)=>Math.hypot(a.x-entity.x,a.y-entity.y)-Math.hypot(b.x-entity.x,b.y-entity.y));
+ const prop=candidates[0];
+ if(!prop)return false;
+ const fishing=prop.type==='fishSchool';
+ if(prop.harvestDay===now){
+  say(entity,fishing?sessionLabel('Os peixes voltam amanhã.','明天可以再来钓鱼。'):
+   sessionLabel('Ainda não há frutas maduras.','暂时没有成熟的果实。'));
+  return true;
+ }
+ beginEdit();
+ if(!storeGatheredFood(entity,fishing?'Peixe pescado':'Fruta colhida')){
+  finishEdit();
+  say(entity,sessionLabel('Sem espaço no inventário.','背包没有空位。'));
+  return true;
+ }
+ prop.harvestDay=now;
+ finishEdit();saveBank(true);updateUI();
+ say(entity,fishing?sessionLabel('Peixe guardado na mochila.','鱼已放入背包。'):
+  sessionLabel('Fruta guardada na mochila.','水果已放入背包。'));
+ return true;
+}
+
 function interactNearby(entity,clickedSeat=null,remote=false) {
   const floor = getScene().floors[entity.floor];
   if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
@@ -433,6 +461,7 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
     updateUI();
     return;
   }
+  if(collectMapFood(entity,floor))return;
   const nearBed=floor.props.filter(isSleepingFurniture).map(p=>({p,d:Math.hypot(p.x-entity.x,p.y-entity.y)})).sort((a,b)=>a.d-b.d)[0];
   if(nearBed && nearBed.d<(TENT_TYPES.has(nearBed.p.type)?48*(nearBed.p.scale||1):90)){if(remote)startEntitySleep(entity,nearBed.p);else interactWithBed(entity,nearBed.p);return;}
   const seat=floor.props.find(p=>REST_SEATS[p.type]&&seatBlocksPoint(p,entity.x,entity.y,24));

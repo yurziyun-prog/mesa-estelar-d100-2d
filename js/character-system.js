@@ -5,6 +5,8 @@ const legacyCharacterItems={
  'Colete de couro':{slot:'body',color:'#76543e'},'Botas':{slot:'feet'},
  'Lanterna de Óleo':{slot:'hand',use:'light'},
  'Mochila de Viagem':{slot:'pack',capacity:8,data:{nome_zh:'旅行背包',preco:'45',descricao:'Mochila com oito espaços.',descricao_zh:'提供八个背包格。'}},
+ 'Fruta colhida':{use:'food',nutrition:16,data:{nome_zh:'采摘的水果'}},
+ 'Peixe pescado':{use:'food',nutrition:22,data:{nome_zh:'钓到的鱼'}},
  'Ovo de galinha':{use:'food',nutrition:12,data:{nome_zh:'鸡蛋'}},
  'Ração':{use:'food'},'Poção':{use:'heal'}
 };
@@ -745,6 +747,16 @@ function backpackLayout(ent){
  return positions;
 }
 
+function storeGatheredFood(actor,name){
+ const layout=backpackLayout(actor),used=new Set(layout);
+ const limit=POCKET_CELLS+backpackCapacity(actor);
+ const cells=Array.from({length:limit},(_,i)=>(i+POCKET_CELLS)%limit);
+ const free=cells.find(cell=>!used.has(cell));
+ if(free===undefined)return false;
+ actor.inventory.push(name);
+ actor.inventoryCells=[...layout,free];
+ return true;
+}
 function equippedInventoryIndices(ent){
  const equipped=new Map();
  for(const [slot,name] of Object.entries(ent.equipment||{})){
@@ -873,6 +885,24 @@ function armorPieceIcon(name,slot){
  }
  return icon;
 }
+const emptyEquipmentPaths={
+ head:'M4 13v-2a8 8 0 0 1 16 0v5h-5v4h-4v-5H4z M5 11h14',
+ body:'M8 4 3 7l2 5 3-2v10h8V10l3 2 2-5-5-3-4 2z',
+ feet:'M5 3h6v12l4 2v4H3v-4l2-3z M16 3h5v13',
+ hand:'M8 13V5q0-2 2-2t2 2v6-5q2-3 4 0v6-4q2-2 4 0v8q0 5-5 5h-3l-7-6q-1-3 2-2l3 2',
+ wrist:'M9 2h6l1 5v10l-1 5H9l-1-5V7z M8 7h8v10H8z',
+ waist:'M3 9h18v6H3z M9 8h6v8H9z',
+ pack:'M7 7h10l3 4v9H4v-9z M9 7V4h6v3 M7 13h10v4H7z'
+};
+function emptyEquipmentIcon(slot){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('class','empty-equipment-icon');
+ const path=document.createElementNS(ns,'path');
+ path.setAttribute('d',emptyEquipmentPaths[slot==='leftHand'?'hand':slot]);
+ if(slot==='leftHand')path.setAttribute('transform','translate(24 0) scale(-1 1)');
+ svg.append(path);return svg;
+}
 function inventoryIcon(name){
  const item=characterItems[name];
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -893,6 +923,8 @@ function inventoryIcon(name){
  if(/relogio|despertador/.test(key))return {symbol:'⌚'};
  if(/cadeira portatil/.test(key))return {symbol:'🪑'};
  if(name==='Ovo de galinha')return {symbol:'🥚'};
+ if(name==='Fruta colhida')return {symbol:'🍎'};
+ if(name==='Peixe pescado')return {symbol:'🐟'};
  if(/saco de dormir/.test(key))return {symbol:'🛏️'};
  if(/comunicador|scanner/.test(key))return {symbol:'📟'};
  if(/kit|ferramenta/.test(key))return {symbol:'🧰'};
@@ -958,13 +990,14 @@ function renderCharacterEquipment(ent){
      if(hasVehicleStorage(ent))details.append(characterActionButton('Guardar no veículo / nave',()=>store('veiculo')));
    }
    if(item?.use&&(!item.slot||slot))details.append(action(
-     item.use==='light'?(equipmentLightOn(ent,slot)?'Apagar':'Acender'):'Usar','use'));
+     item.use==='light'?(equipmentLightOn(ent,slot)?'Apagar':'Acender'):item.use==='food'?sessionLabel('Comer','吃掉'):'Usar','use'));
  };
  const cellButton=(index,label,slot,storedName)=>{
    const button=document.createElement('button');button.type='button';button.className='inventory-cell';
    const name=storedName||ent.inventory[index];
    if(slot)button.dataset.slot=slot;
-   const {art,symbol}=name?inventoryIcon(name):{symbol:equipmentSlotIcons[slot]};
+   const {art,symbol}=name?inventoryIcon(name):{};
+   if(!name&&slot)button.append(emptyEquipmentIcon(slot));
    if(art||symbol){
      const icon=document.createElement(art?'img':'span');
      icon.className='inventory-icon';
@@ -1022,6 +1055,24 @@ function renderCharacterEquipment(ent){
      return button;
    }
    const button=cellButton(equipped.get(slot),slotLabel,slot);
+   if(slot==='head'){
+     const previousClick=button.onclick;
+     const lightAction=button.oncontextmenu;
+     const headItems=[...new Set(ent.inventory)].filter(name=>canEquipInSlot(name,'head')&&name!==ent.equipment?.head);
+     const actions=headItems.map(name=>[
+       sessionLabel('Equipar ','穿戴：')+characterItemName(name),
+       ()=>characterItemAction(ent,name,'equip','head')
+     ]);
+     if(ent.equipment?.head)actions.unshift([sessionLabel('Tirar capacete ou chapéu','摘下头盔或帽子'),
+       ()=>characterItemAction(ent,ent.equipment.head,'remove','head')]);
+     if(suit&&ent.armorHelmetOff===suit)actions.unshift([armorHelmetActionLabel(true),()=>setArmorHelmet(ent,true)]);
+     if(lightAction)actions.push([sessionLabel('Ligar ou desligar a luz','切换照明'),()=>toggleEquipmentLight(ent,'head')]);
+     if(actions.length){
+       button.onclick=previousClick||(()=>openEquipmentOptions(actions));
+       button.oncontextmenu=event=>{event.preventDefault();openEquipmentOptions(actions);};
+     }
+   }
+
    if(slot==='body'&&suit){
      button.replaceChildren(armorPieceIcon(suit,slot));
      button.oncontextmenu=event=>{

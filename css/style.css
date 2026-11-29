@@ -656,3 +656,15 @@ body:not(.personal-workshop) .workshop-share,
 }
 .audio-level input {width:100%;accent-color:#58cce8}
 .audio-level output {text-align:right;font-variant-numeric:tabular-nums}
+
+.empty-equipment-icon {
+  width:48%;
+  max-width:33px;
+  fill:none;
+  stroke:#8ca3bc;
+  stroke-width:1.15;
+  stroke-linejoin:round;
+  stroke-linecap:round;
+  opacity:.72;
+  pointer-events:none;
+}

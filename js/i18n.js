@@ -1,4 +1,6 @@
 const SITE_ZH = new Map(`
+Cardume colorido|彩色鱼群
+
 Chifres|龙角
 Voltados para trás|向后伸展
 Eretos|直立
