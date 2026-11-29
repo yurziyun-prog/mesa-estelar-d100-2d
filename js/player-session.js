@@ -20,6 +20,7 @@ function playerLink(){
 }
 function openPlayerSessionHost(){
  if(state.mode!=='gm')return;
+ if(cloudCampaignEnabled){openCloudCampaignHost();return;}
  if(!hostingPlayers){
   try{startNetworkHost();hostingPlayers=true;}catch(error){alert(error.message);return;}
  }
@@ -45,6 +46,7 @@ async function generatePlayerPassword(){
  dialog.querySelector('output').textContent=hostPeerId+'.'+password;
 }
 async function guestLogin(form){
+ if(cloudCampaignEnabled)return cloudCampaignGuestLogin(form);
  if(!guestPage||!playerBus||guestToken)return;
  const [host,password]=form.elements.password.value.trim().split('.');
  form.elements.password.value='';
@@ -61,10 +63,14 @@ async function guestLogin(form){
 }
 function guestCommand(action,data={}){
  if(!guestPage)return false;
+ if(cloudCampaignEnabled){
+  if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta campanha na nuvem sincroniza apenas movimento nesta versão.','当前云端战役仅支持同步移动。'));
+  return true;
+ }
  if(guestToken)playerBus.postMessage({type:'command',from:playerClientId,token:guestToken,action,data});
  return true;
 }
-function playerSnapshot(actor){
+function playerSnapshot(actor,{publicOnly=false}={}){
  const scene=structuredClone(state.scenes[actor.sceneId]);
  for(const floor of scene.floors){
   for(const lock of [...floor.doors,...floor.chests]){
@@ -74,7 +80,7 @@ function playerSnapshot(actor){
   for(const chest of floor.chests)chest.loot=[];
  }
  const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
- const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor?ent:
+ const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:
   Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])));
  return {scene,communicationContacts:communicationContacts(actor),activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
   worldDay:state.worldDay,worldCalendarEpoch:state.worldCalendarEpoch,daylightMinute:state.daylightMinute,timeOfDay:state.timeOfDay};
@@ -243,6 +249,7 @@ function sendPlayerSnapshot(peer,actor,request){
  playerBus.postMessage({type:request?'accepted':'state',to:peer.client,token:peer.token,request,actorId:actor.id,snapshot});
 }
 function tickPlayerSession(){
+ if(guestPage&&cloudCampaignEnabled)return;
  if(guestPage){
   if(guestToken)guestCommand('input',{keys:Object.fromEntries(playerControls.map(key=>[key,Boolean(keys[key]&&!document.querySelector('dialog[open]'))]))});
   if(guestLastUpdate&&Date.now()-guestLastUpdate>10000)sessionStatus(sessionLabel('Aba do Mestre desconectada.','主持人页面已断开。'));
@@ -265,6 +272,7 @@ function publishPlayerState(now){
  }
 }
 function initPlayerSession(){
+ initCloudCampaign();
  if(guestPage){
   document.body.classList.add('guest-player');
   const login=document.getElementById('playerSessionLogin');

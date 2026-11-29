@@ -390,7 +390,7 @@ function gameLoop(now) {
 }
 
 function updateSimulation(elapsed) {
-  if(guestPage)return;
+  if(guestPage){tickCloudCampaignMovement(elapsed);return;}
   if(document.querySelector('#characterEditor[open], #characterD100Sheet[open]'))return;
   state.entities.forEach(ent => {
     if (ent.speechTimer > 0) {
@@ -422,11 +422,11 @@ function updateSimulation(elapsed) {
     stepControlledActor(ent,elapsed,keys);
   }
 }
-function stepControlledActor(ent,elapsed,input){
+function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){
     if (ent.hp>0&&ent.sceneId === state.activeSceneId&&!actorIncapacitated(ent)) {
       // 攀爬期间锁定水平输入，动画逐帧运行，完成时才进入相邻楼层。
-      if(advanceStairClimb(ent))return;
-      if(trackHoverLift(ent))return;
+      if(!sameFloorOnly&&advanceStairClimb(ent))return;
+      if(!sameFloorOnly&&trackHoverLift(ent))return;
       let dx = 0, dy = 0;
       if (input['w'] || input['arrowup']) dy -= 1;
       if (input['s'] || input['arrowdown']) dy += 1;
@@ -451,7 +451,7 @@ function stepControlledActor(ent,elapsed,input){
         const vy = ent.facingY * distance / steps;
         const beforeX=ent.x,beforeY=ent.y;
         for(let step=0;step<steps;step++){
-          if(tryWalkingStair(ent,ent.facingX,ent.facingY))break;
+          if(!sameFloorOnly&&tryWalkingStair(ent,ent.facingX,ent.facingY))break;
           if(vx&&canWalkStep(ent,ent.x+vx,ent.y))ent.x+=vx;
           if(vy&&canWalkStep(ent,ent.x,ent.y+vy))ent.y+=vy;
         }
