@@ -1,6 +1,6 @@
 const cloudCampaign={
  connection:null, id:null, actorId:null, unsubscribe:null, active:false,
- committed:null, pending:false, nextWrite:0
+ committed:null, pending:false, nextWrite:0, stopEnvironment:null, clock:null
 };
 const cloudCampaignEnabled=Boolean(globalThis.mesa2dCampaignFirebase);
 const cloudPositionFields=['x','y','facingX','facingY'];
@@ -31,9 +31,89 @@ function applyCloudCampaignPosition(actor,position){
  for(const field of cloudPositionFields)actor[field]=position[field];
  if(moved)markEntityWalking(actor,1250);
 }
+// Environment uses a small document separate from the published map geometry.
+const cloudEnvironmentDoc='__ambiente__';
+let cloudEnvironmentCheck=0;
+let cloudEnvironmentLast=null;
+let cloudEnvironmentWriting=false;
+let cloudClockEdit=0;
+
+function tickCloudCampaignEnvironment(){
+ const now=performance.now();
+ if(!cloudCampaignEnabled||guestPage||state.mode!=='gm'||!cloudCampaign.id||
+   cloudEnvironmentWriting||now<cloudEnvironmentCheck)return;
+ cloudEnvironmentCheck=now+750;
+ const id=cloudCampaign.id;
+ const weather=Object.fromEntries(Object.entries(state.scenes).map(([sceneId,scene])=>[sceneId,scene.weather||null]));
+ const automatic=state.daylightAuto!==false,rate=state.daylightRate||1;
+ const signature=JSON.stringify([weather,automatic,rate,state.worldCalendarEpoch,state.windStrength,cloudClockEdit]);
+ const minute=worldClockStamp();
+ const previous=cloudEnvironmentLast;
+ if(previous?.id===id&&previous.signature===signature&&
+   (!automatic||minute===previous.minute||now-previous.sentAt<12000))return;
+ cloudEnvironmentWriting=true;
+ connectCloudCampaign().then(cloud=>{
+  if(cloud.auth.currentUser?.uid!==id||cloudCampaign.id!==id)return false;
+  return cloud.store.setDoc(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc),{
+   weather,minute,automatic,rate,calendarEpoch:state.worldCalendarEpoch??DEFAULT_WORLD_DATE,
+   windStrength:state.windStrength??.35,sentAt:cloud.store.serverTimestamp()
+  }).then(()=>true);
+ }).then(written=>{
+  if(written)cloudEnvironmentLast={id,signature,minute,sentAt:now};
+ }).catch(()=>{
+  cloudEnvironmentCheck=performance.now()+10000;
+ }).finally(()=>{cloudEnvironmentWriting=false;});
+}
+
+function applyCloudCampaignClock(now=Date.now()){
+ const clock=cloudCampaign.clock;
+ if(!clock)return;
+ const elapsed=clock.automatic?Math.max(0,now-clock.sentAt):0;
+ const stamp=clock.minute+Math.floor(elapsed*clock.rate/1000);
+ const day=Math.floor(stamp/DAY_MINUTES),minute=stamp-day*DAY_MINUTES;
+ if(state.worldDay===day&&daylightMinute()===minute&&state.worldCalendarEpoch===clock.calendarEpoch)return;
+ state.worldDay=day;
+ state.worldCalendarEpoch=clock.calendarEpoch;
+ setMapDaylight(minute,true);
+}
+
+function watchCloudCampaignEnvironment(cloud,id,sceneId){
+ cloudCampaign.stopEnvironment?.();
+ const ref=cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc);
+ cloudCampaign.stopEnvironment=cloud.store.onSnapshot(ref,snapshot=>{
+  if(cloudCampaign.id!==id||!snapshot.exists())return;
+  const environment=snapshot.data();
+  const scene=state.scenes[sceneId];
+  if(scene&&Object.hasOwn(environment.weather||{},sceneId)){
+   const weather=environment.weather[sceneId];
+   if(weather)scene.weather=weather;
+   else delete scene.weather;
+  }
+  if(Number.isFinite(environment.windStrength))state.windStrength=environment.windStrength;
+  if(!Number.isFinite(environment.minute)||!Number.isFinite(environment.calendarEpoch))return;
+  cloudCampaign.clock={
+   minute:environment.minute,calendarEpoch:environment.calendarEpoch,automatic:environment.automatic===true,
+   rate:Number.isFinite(environment.rate)?environment.rate:1,sentAt:environment.sentAt?.toMillis()??Date.now()
+  };
+  applyCloudCampaignClock();
+ },()=>{cloudCampaign.clock=null;});
+}
+
+function jumpCloudCampaignActor(){
+ const actor=activeActor();
+ if(!cloudCampaign.active||!actor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||liftRides.has(actor))return;
+ let dx=Number(Boolean(keys.d||keys.arrowright))-Number(Boolean(keys.a||keys.arrowleft));
+ let dy=Number(Boolean(keys.s||keys.arrowdown))-Number(Boolean(keys.w||keys.arrowup));
+ if(!dx&&!dy){dx=actor.facingX||0;dy=actor.facingY||Number(!dx);}
+ if(attemptJump(actor,dx,dy))cloudCampaign.nextWrite=0;
+}
+
 function stopCloudCampaign(){
  cloudCampaign.unsubscribe?.();
  cloudCampaign.unsubscribe=null;
+ cloudCampaign.stopEnvironment?.();
+ cloudCampaign.stopEnvironment=null;
+ cloudCampaign.clock=null;
  cloudCampaign.active=false;
  cloudCampaign.id=null;
  cloudCampaign.actorId=null;
@@ -102,6 +182,7 @@ async function cloudCampaignGuestLogin(form){
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
   watchCloudCampaignPositions(cloud,id);
+  watchCloudCampaignEnvironment(cloud,id,position.sceneId);
  }catch(error){
   stopCloudCampaign();
   guestToken=null;guestActorId=null;guestLastUpdate=0;
@@ -114,9 +195,10 @@ async function cloudCampaignGuestLogin(form){
 }
 function tickCloudCampaignMovement(elapsed){
  if(!cloudCampaign.active||!guestPage)return;
+ applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
- if(!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))stepControlledActor(actor,elapsed,keys,true);
+ if(!(actor.jumpUntil>performance.now())&&!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))stepControlledActor(actor,elapsed,keys,true);
  const now=performance.now();
  if(cloudCampaign.pending||now<cloudCampaign.nextWrite)return;
  const next=cloudCampaignPosition(actor);
@@ -201,7 +283,10 @@ async function publishCloudCampaign(cloud,output){
  }
  await batch.commit();
  cloudCampaign.id=id;
+ cloudEnvironmentCheck=0;
+ cloudEnvironmentLast=null;
  watchCloudCampaignPositions(cloud,id);
+ tickCloudCampaignEnvironment();
  output.textContent=cloudCampaignText(
   'Personagens publicados: '+actors.length+'. Sem vínculo: '+(candidates.length-actors.length)+'.',
   '已发布角色：'+actors.length+'。未关联角色：'+(candidates.length-actors.length)+'。');

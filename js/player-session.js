@@ -64,6 +64,7 @@ async function guestLogin(form){
 function guestCommand(action,data={}){
  if(!guestPage)return false;
  if(cloudCampaignEnabled){
+  if(action==='jump'){jumpCloudCampaignActor();return true;}
   if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta campanha na nuvem sincroniza apenas movimento nesta versão.','当前云端战役仅支持同步移动。'));
   return true;
  }
@@ -249,7 +250,10 @@ function sendPlayerSnapshot(peer,actor,request){
  playerBus.postMessage({type:request?'accepted':'state',to:peer.client,token:peer.token,request,actorId:actor.id,snapshot});
 }
 function tickPlayerSession(){
- if(guestPage&&cloudCampaignEnabled)return;
+ if(cloudCampaignEnabled){
+  if(guestPage)return;
+  tickCloudCampaignEnvironment();
+ }
  if(guestPage){
   if(guestToken)guestCommand('input',{keys:Object.fromEntries(playerControls.map(key=>[key,Boolean(keys[key]&&!document.querySelector('dialog[open]'))]))});
   if(guestLastUpdate&&Date.now()-guestLastUpdate>10000)sessionStatus(sessionLabel('Aba do Mestre desconectada.','主持人页面已断开。'));

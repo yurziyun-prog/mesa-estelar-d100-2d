@@ -238,7 +238,8 @@ function updateDaylightControls(){
  document.getElementById('timeOfDaySelect').value=state.timeOfDay||'day';
 }
 
-function setMapDaylight(minute){
+function setMapDaylight(minute,automatic=false){
+ if(!automatic&&!guestPage)cloudClockEdit++;
  state.daylightMinute=((minute%1440)+1440)%1440;
  const time=state.daylightMinute;
  state.timeOfDay=time<330||time>=1140?'night':time<435?'dawn':time>=1020?'dusk':'day';
@@ -254,7 +255,7 @@ function advanceMapDaylight(elapsed){
  const start=worldClockStamp();
  const save=advanceRestClock(start,minutes);
  state.worldDay=Math.floor((start+minutes)/DAY_MINUTES);
- setMapDaylight(start+minutes);
+ setMapDaylight(start+minutes,true);
  if(save)saveBank();
 }
 
