@@ -4,6 +4,7 @@ const playerClientId=crypto.randomUUID();
 const playerControls=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'];
 const playerGrants=new Map(),playerPeers=new Map();
 let hostingPlayers=false,guestToken=null,guestActorId=null,guestLastUpdate=0,guestRequest=null;
+let guestCommunicationContacts=[];
 let playerSaveTime=0,playerDirty=false,playerHostView=null;
 function sessionLabel(pt,zh){return siteLanguage==='zh-CN'?zh:pt;}
 function sessionStatus(message){
@@ -72,10 +73,10 @@ function playerSnapshot(actor){
   }
   for(const chest of floor.chests)chest.loot=[];
  }
- const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','seatPose','sleepPose','sleepBed','speech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
+ const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor?ent:
   Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])));
- return {scene,activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
+ return {scene,communicationContacts:communicationContacts(actor),activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
   worldDay:state.worldDay,worldCalendarEpoch:state.worldCalendarEpoch,daylightMinute:state.daylightMinute,timeOfDay:state.timeOfDay};
 }
 function installPlayerSnapshot(message){
@@ -84,9 +85,11 @@ function installPlayerSnapshot(message){
  const prior=guestLastUpdate&&getSelectedEntity();
  const actor=payload.entities.find(ent=>ent.id===guestActorId);
  if(!actor)return;
- const sheetChanged=!prior||JSON.stringify([prior.hp,prior.hunger,prior.credits,prior.inventory,prior.hen?.packed,prior.equipment,prior.communications])!==
-  JSON.stringify([actor.hp,actor.hunger,actor.credits,actor.inventory,actor.hen?.packed,actor.equipment,actor.communications]);
+ const sheetChanged=!prior||JSON.stringify([prior.hp,prior.hunger,prior.credits,prior.inventory,prior.hen?.packed,prior.equipment,prior.equipmentLights,prior.armorHelmetOff,prior.unreadCommunications,prior.communications])!==
+  JSON.stringify([actor.hp,actor.hunger,actor.credits,actor.inventory,actor.hen?.packed,actor.equipment,actor.equipmentLights,actor.armorHelmetOff,actor.unreadCommunications,actor.communications]);
  const changedPlace=!prior||prior.sceneId!==actor.sceneId||prior.floor!==actor.floor;
+ const contactsChanged=JSON.stringify(guestCommunicationContacts)!==JSON.stringify(payload.communicationContacts||[]);
+ guestCommunicationContacts=payload.communicationContacts||[];
  if(payload.scene)state.scenes={[payload.activeSceneId]:payload.scene};
  for(const field of ['activeSceneId','currentFloor','entities','selectedEntityId','worldDay','worldCalendarEpoch','daylightMinute','timeOfDay'])state[field]=payload[field];
  if(combatTarget){
@@ -100,6 +103,10 @@ function installPlayerSnapshot(message){
   if(changedPlace){updateFloorLabel();recenterView(true);}
   if(!changedPlace&&(actor.x!==prior.x||actor.y!==prior.y))markEntityWalking(actor,160);
   if(sheetChanged)updateUI();else{showFatigue(actor);refreshExertionStatus(actor);updateCharacterClock();}
+  if(document.getElementById('characterMessages').open&&(sheetChanged||contactsChanged))renderCharacterMessages();
+  if(document.getElementById('worldReminderDialog').open&&JSON.stringify(prior.worldReminders)!==JSON.stringify(actor.worldReminders)){
+   reminderActor=actor;renderWorldReminders();
+  }
   if(document.getElementById('characterMarket').open){
    marketActor=actor;
    if(sheetChanged)renderCharacterMarket();
@@ -135,6 +142,19 @@ function performPlayerCommand(peer,action,data){
    if(previous[0]!==actor.x||previous[1]!==actor.y||previous[2]!==actor.floor||previous[3]!==actor.fatigue)playerDirty=true;
   }
   publishPlayerState(performance.now());
+  return true;
+ }
+ if(['message','message-read','light','armor-helmet','reminder'].includes(action)){
+  inActorSession(actor,()=>{
+   if(action==='message')deliverCharacterMessage(actor,data);
+   if(action==='message-read')markCharacterMessagesRead(actor);
+   if(action==='light'&&['head','wrist','hand','leftHand'].includes(data.slot))toggleEquipmentLight(actor,data.slot);
+   if(action==='armor-helmet'&&typeof data.attach==='boolean')setArmorHelmet(actor,data.attach);
+   if(action==='reminder')changeWorldReminder(actor,data);
+  });
+  sendPlayerSnapshot(peer,actor);
+  if(document.getElementById('gmCommunications').open)renderGmCommunications();
+  updateUI();
   return true;
  }
  if(!['buy','interact','equip','shoot','push','inspect','trim','dig','jump','hen'].includes(action)||actor.hp<=0&&action!=='buy')return false;

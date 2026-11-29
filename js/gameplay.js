@@ -417,6 +417,7 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
 
 function say(entity, text) {
   entity.speech = text;
+  if(entity.type==='npc')entity.lastNpcSpeech=text;
   entity.speechTimer = 260;
 }
 

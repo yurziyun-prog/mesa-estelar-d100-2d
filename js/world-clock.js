@@ -59,7 +59,10 @@ function renderWorldReminders(){
   const date=new Date((state.worldCalendarEpoch??DEFAULT_WORLD_DATE)+Math.floor(reminder.at/DAY_MINUTES)*WORLD_DAY_MS);
   time.textContent=date.toISOString().slice(0,10)+' '+worldTimeLabel(reminder.at%DAY_MINUTES)+' · '+reminder.message+' ';
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent=clockLabel('Remover');
-  remove.onclick=()=>{reminderActor.worldReminders=reminderActor.worldReminders.filter(entry=>entry!==reminder);saveBank();renderWorldReminders();};
+  remove.onclick=()=>{
+   const data={remove:true,at:reminder.at,message:reminder.message};
+   if(!guestCommand('reminder',data)){changeWorldReminder(reminderActor,data);renderWorldReminders();}
+  };
   row.append(time,remove);return row;
  }));
 }
@@ -73,13 +76,28 @@ function nextWorldAlarm(time,date=''){
  return Number.isFinite(target)&&target>now?target:null;
 }
 function addWorldReminder(form){
- if(reminderActor!==activeActor()||!carriesClock(reminderActor))return;
- const data=new FormData(form), target=nextWorldAlarm(data.get('time'),data.get('date'));
- if(target===null){alert(siteLanguage.startsWith('zh')?'请选择未来的时间。':'Escolha um horário futuro.');return;}
- const message=String(data.get('message')).trim()||clockLabel('Alarme');
- (reminderActor.worldReminders??=[]).push({at:target,message});
- reminderActor.worldReminders.sort((a,b)=>a.at-b.at);
- saveBank();renderWorldReminders();
+ const actor=activeActor();
+ if(actor?.id!==reminderActor?.id||!carriesClock(actor))return;
+ const fields=new FormData(form),time=fields.get('time'),date=fields.get('date');
+ if(nextWorldAlarm(time,date)===null){alert(sessionLabel('Escolha um horário futuro.','请选择未来的时间。'));return;}
+ const data={time,date,message:fields.get('message')};
+ if(!guestCommand('reminder',data)){changeWorldReminder(actor,data);renderWorldReminders();}
+}
+function changeWorldReminder(actor,data){
+ if(!carriesClock(actor)||typeof data.message!=='string')return;
+ if(data.remove===true){
+  const index=actor.worldReminders?.findIndex(entry=>entry.at===data.at&&entry.message===data.message);
+  if(index===undefined||index<0)return;
+  actor.worldReminders.splice(index,1);
+ }else{
+  if(typeof data.time!=='string'||typeof data.date!=='string')return;
+  const at=nextWorldAlarm(data.time,data.date);
+  if(at===null)return;
+  const message=data.message.trim().slice(0,140)||clockLabel('Alarme');
+  (actor.worldReminders??=[]).push({at,message});
+  actor.worldReminders.sort((a,b)=>a.at-b.at);
+ }
+ saveBank(true);
 }
 function ringWorldAlarm(ent,message,personal=false){
  if(ent.sleepPose==='sleeping')awakenEntity(ent);

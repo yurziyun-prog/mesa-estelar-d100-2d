@@ -524,7 +524,7 @@ html .character-section-title, html[lang="zh-CN"] .character-section-title {
 }
 .inventory-cell[draggable="true"] { cursor:grab;background:#192538; }
 .inventory-cell:focus-visible,.inventory-cell.inventory-drop { outline:2px solid var(--gold);outline-offset:-2px; }
-.inventory-cell img.inventory-icon { width:88%;height:88%;object-fit:contain;pointer-events:none; }
+.inventory-cell :is(img,canvas).inventory-icon { width:88%;height:88%;object-fit:contain;pointer-events:none; }
 .inventory-cell span.inventory-icon { font-size:clamp(19px,2vw,28px);line-height:1;pointer-events:none; }
 .inventory-cell[data-slot]:not([draggable="true"]):not([data-armor-coverage]) .inventory-icon { opacity:.42; }
 #inventoryDetails:not(:empty) { margin-top:8px;display:grid;gap:5px;justify-items:start; }

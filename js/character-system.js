@@ -442,8 +442,10 @@ function drawCharacterAppearance(g,ent,stride=0){
    }
  }
  const helmet=characterItems[equipped.head];
- const headAppearance=helmet?.armor&&(suit||a.helmet==='none')?{...a,helmet:'visor',helmetColor:helmet.color}:a;
- drawAvatarHead(g,headAppearance,form,equipped.head,sex);
+ const cowboyHat=helmet?.data?.id==='chapeu_cauboi';
+ const headAppearance=helmet?.armor?{...a,helmet:'visor',helmetColor:helmet.color}:
+   cowboyHat||suit&&ent.armorHelmetOff===suit?{...a,helmet:'none'}:a;
+ drawAvatarHead(g,headAppearance,form,cowboyHat?null:equipped.head,sex);
  if(headAppearance.helmet==='none'){
    if(piloted){avatarShape(g,'#38606d',[[-7,-17],[-5,-22],[5,-22],[8,-16],[6,-10],[-6,-10]]);
      g.fillStyle='#8ed5df';g.fillRect(-4,-19,7,1.5);}
@@ -452,6 +454,7 @@ function drawCharacterAppearance(g,ent,stride=0){
      g.fillStyle='#dc6f58';g.fillRect(-5,-15.3,10,1.3);}
    if(species==='Humanoide parasitado')avatarShape(g,'#6d5463',[[0,-24],[9,-25],[12,-17],[8,-11],[4,-17]]);
  }
+ if(cowboyHat)drawCowboyHat(g);
  if(equipped.hand)drawCharacterHeldItem(g,equipped.hand,half+4,(form==='insect'?11:8)+stride);
  if(equipped.leftHand){
    g.save();g.scale(-1,1);drawCharacterHeldItem(g,equipped.leftHand,half+4,8-stride);g.restore();
@@ -622,7 +625,7 @@ function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
  const item=characterItems[name];
  if(!item)return;
  const slot=chosenSlot||item.slot;
- if(action==='equip'&&coveredArmorSlot(slot)&&fullBodyArmorName(ent)){
+ if(action==='equip'&&slot==='feet'&&armorCoversSlot(ent,slot)){
    worldNotice(siteLanguage==='zh-CN'?'请先脱下全身护甲。':'Retire a armadura de corpo inteiro primeiro.');return;
  }
  if(action==='equip'&&slot&&canEquipInSlot(name,slot)){
@@ -631,6 +634,7 @@ function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
  }else if(action==='remove'&&slot&&ent.equipment?.[slot]===name){
    beginEdit();
    delete ent.equipment[slot];
+   if(slot==='body')delete ent.armorHelmetOff;
    clearEquipmentLight(ent,slot);
  }else if(action==='use'&&item.use){
    if(item.use==='light'){toggleEquipmentLight(ent,slot);return;}
@@ -739,6 +743,7 @@ function moveBackpackItem(ent,index,cell,fromSlot){
  beginEdit();
  if(fromSlot){
    delete ent.equipment[fromSlot];
+   if(fromSlot==='body')delete ent.armorHelmetOff;
    clearEquipmentLight(ent,fromSlot);
  }
  if(occupant>=0)positions[occupant]=positions[index];
@@ -763,6 +768,41 @@ function characterItemDetails(name){
 }
 
 const equipmentSlotIcons={head:'⛑️',body:'🛡️',feet:'🥾',hand:'🤚',leftHand:'✋',wrist:'⌚',waist:'🪢',pack:'🎒'};
+function drawCowboyHat(g){
+ avatarShape(g,'#795439',[[-17,-19],[-15,-15],[-8,-15],[0,-17],[8,-15],[15,-15],[17,-19],[9,-20],[-9,-20]]);
+ avatarShape(g,'#9b6a3f',[[-9,-18],[-8,-26],[-4,-27],[0,-25],[5,-27],[8,-25],[9,-18]]);
+ g.fillStyle='#4d332b';g.fillRect(-8,-20,16,2);
+}
+function armorPieceIcon(name,slot){
+ const icon=document.createElement('canvas');
+ icon.width=icon.height=72;
+ icon.className='inventory-icon';
+ icon.setAttribute('aria-hidden','true');
+ const g=icon.getContext('2d'),color=characterItems[name].color;
+ g.translate(36,36);g.scale(1.8,1.8);
+ if(slot==='head'){
+  g.translate(0,14);
+  drawAvatarHead(g,{helmet:'visor',helmetColor:color,eyes:'#8b9eb0'});
+ }else if(slot==='body'){
+  for(const side of [-1,1]){
+   g.save();g.scale(side,1);
+   avatarShape(g,color,[[7,-11],[15,-11],[18,-5],[15,0],[10,-2]]);
+   avatarShape(g,color,[[13,-1],[17,0],[16,11],[12,12],[10,8]]);
+   g.restore();
+  }
+  avatarShape(g,color,[[-11,-11],[-5,-15],[5,-15],[11,-11],[10,5],[6,12],[-6,12],[-10,5]]);
+  avatarShape(g,'#2c3849',[[-9,3],[-5,6],[5,6],[9,3],[8,8],[-8,8]]);
+  g.fillStyle='#bb9f75';g.fillRect(-2,6,4,3);
+ }else{
+  for(const side of [-1,1]){
+   g.save();g.scale(side,1);
+   avatarShape(g,color,[[1,-13],[11,-13],[12,-2],[10,9],[14,12],[13,15],[3,15],[2,7],[3,-1]]);
+   avatarShape(g,'#313d51',[[3,0],[11,0],[10,5],[4,5]]);
+   g.restore();
+  }
+ }
+ return icon;
+}
 function inventoryIcon(name){
  const item=characterItems[name];
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -777,6 +817,7 @@ function inventoryIcon(name){
    [/miner|cristal/,'rpg_mineral'],[/moeda/,'rpg_coin']
  ].find(([pattern])=>pattern.test(key))?.[1];
  if(art)return {art};
+ if(/chapeu de cauboi/.test(key))return {symbol:'🤠'};
  if(/medic|socorro/.test(key))return {symbol:'🩹'};
  if(/bateria|celula/.test(key))return {symbol:'🔋'};
  if(/relogio|despertador/.test(key))return {symbol:'⌚'};
@@ -831,6 +872,12 @@ function renderCharacterEquipment(ent){
      showSelection();
    });
    if(slot)details.append(action('Tirar','remove'));
+   if(slot==='wrist'&&isCommunicator(name))details.append(characterActionButton(
+     sessionLabel('Ações do comunicador','通讯器功能'),()=>openCommunicatorOptions(ent)));
+   if(slot==='body'&&name===fullBodyArmorName(ent)){
+     const attach=!armorCoversSlot(ent,'head');
+     details.append(characterActionButton(armorHelmetActionLabel(attach),()=>setArmorHelmet(ent,attach)));
+   }
    else if(item?.slot){
      details.append(action('Equipar','equip'));
      if(canEquipInSlot(name,'leftHand'))details.append(action(siteLanguage==='zh-CN'?'装备到左手':'Equipar na mão esquerda','equip','leftHand'));
@@ -860,8 +907,11 @@ function renderCharacterEquipment(ent){
    button.setAttribute('aria-label',[label,name&&title].filter(Boolean).join(' · '));
    if(name||slot)button.title=[label,name&&title].filter(Boolean).join(' · ');
    if(name&&!storedName){
-     if(slot&&equipmentLightCapable(ent,slot)){
-       button.title+=' · '+(siteLanguage==='zh-CN'?'右键开关灯':'Botão direito: ligar ou desligar a luz');
+     if(slot==='wrist'&&isCommunicator(name)){
+       button.title+=' · '+sessionLabel('Botão direito: ações do comunicador','右键打开通讯器菜单');
+       button.oncontextmenu=event=>{event.preventDefault();openCommunicatorOptions(ent);};
+     }else if(slot&&equipmentLightCapable(ent,slot)){
+       button.title+=' · '+sessionLabel('Botão direito: ligar ou desligar a luz','右键开关灯');
        button.oncontextmenu=event=>{event.preventDefault();toggleEquipmentLight(ent,slot);};
      }
      button.draggable=true;
@@ -883,17 +933,33 @@ function renderCharacterEquipment(ent){
  slots.replaceChildren(...Object.entries(characterSlots).map(([slot,key])=>{
    const slotLabel=siteLanguage==='zh-CN'?({hand:'右手',leftHand:'左手',wrist:'手腕'}[slot]||translateSiteText(key)):translateSiteText(key);
    const suit=fullBodyArmorName(ent);
-   if(suit&&coveredArmorSlot(slot)){
+   if(armorCoversSlot(ent,slot)){
      const button=cellButton(equipped.get('body'),slotLabel,slot,suit);
      button.dataset.armorCoverage='true';
+     button.replaceChildren(armorPieceIcon(suit,slot));
      button.title+=' · '+(siteLanguage==='zh-CN'?'全身护甲的一部分':'Parte da armadura de corpo inteiro');
      button.onclick=()=>{
        const index=equipped.get('body');
        selectedInventoryItem={entity:ent,index,name:suit};showSelection();
      };
+     if(slot==='head'){
+       button.oncontextmenu=event=>{
+         event.preventDefault();openEquipmentOptions([[armorHelmetActionLabel(false),()=>setArmorHelmet(ent,false)]]);
+       };
+       setTarget(button,source=>canEquipInSlot(source.name,'head'),
+         source=>characterItemAction(ent,source.name,'equip','head',source.slot));
+     }
      return button;
    }
    const button=cellButton(equipped.get(slot),slotLabel,slot);
+   if(slot==='body'&&suit){
+     button.replaceChildren(armorPieceIcon(suit,slot));
+     button.oncontextmenu=event=>{
+       event.preventDefault();
+       const attach=!armorCoversSlot(ent,'head');
+       openEquipmentOptions([[armorHelmetActionLabel(attach),()=>setArmorHelmet(ent,attach)]]);
+     };
+   }
    if(slot==='leftHand'&&twoHandedItem(ent.equipment?.hand)){
      button.textContent='🔒';button.title=siteLanguage==='zh-CN'?'双手武器占用':'Ocupada por arma de duas mãos';button.setAttribute('aria-label',button.title);
    }

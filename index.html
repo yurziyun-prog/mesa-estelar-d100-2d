@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=full-body-armor" />
+  <link rel="stylesheet" href="css/style.css?v=armor-communicator" />
 </head>
 <body>
 
@@ -232,7 +232,7 @@
 
     <div id="gmTools" class="hidden">
       <div class="card"><button class="btn" type="button" onclick="openCharacterEditor()">Novo personagem</button></div>
-      <div class="card"><button class="btn" type="button" onclick="openPlayerSessionHost()">Acesso de jogador</button></div>
+      <div class="card"><button class="btn" type="button" onclick="openPlayerSessionHost()">Acesso de jogador</button> <button class="btn" type="button" onclick="openGmCommunications()">Cópias das mensagens</button></div>
       <div class="card"><label><input type="checkbox" checked onchange="showGmBuildingRoofs=this.checked"> Mostrar tetos translúcidos</label></div><div class="card"><div class="section-title"><span>Estatísticas da sessão</span></div><div id="gmSessionStats" style="font-size:12px;line-height:1.8;color:var(--text-muted)"></div><div style="font-size:11px;color:var(--text-muted)">Tab: selecionar · Enter: controlar · Esc: liberar · Del: retirar do cenário</div>
        <button class="btn" style="margin-top:7px;width:100%" onclick="gmRemoveEntityFromScene()">📤 Remover selecionado do cenário</button></div>
       <div class="card" style="margin-bottom:10px;">
@@ -645,8 +645,8 @@
 <script src="js/kenney-extra.js?v=scifi-packs" defer></script>
 <script src="js/library.js?v=world-clock" defer></script>
 <script src="js/rest-system.js?v=winter-exposure" defer></script>
-<script src="js/world-clock.js?v=equipment-controls" defer></script>
-<script src="js/gameplay.js?v=winter-exposure" defer></script>
+<script src="js/world-clock.js?v=armor-communicator" defer></script>
+<script src="js/gameplay.js?v=armor-communicator" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -654,10 +654,10 @@
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
-<script src="js/i18n.js?v=weather-controls-puzzles" defer></script>
+<script src="js/i18n.js?v=armor-communicator" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=hen-companion" defer></script>
+<script src="js/player-session.js?v=armor-communicator" defer></script>
 <script src="js/control-settings.js?v=weather-controls-puzzles" defer></script>
 <script src="js/cloud-bank.js?v=player-session" defer></script>
 <script src="js/terrain-tools.js?v=winter-performance" defer></script>
@@ -673,11 +673,11 @@
 <script src="js/vertical-world.js?v=cave-joins-20261126" defer></script>
 <script src="js/material-damage.js?v=winter-exposure" defer></script>
 <script src="js/character-catalog.js?v=mesa-specialty-formulas" defer></script>
-<script src="js/item-catalog.js?v=winter-exposure" defer></script>
+<script src="js/item-catalog.js?v=armor-communicator" defer></script>
 <script src="js/mesa-creatures.js?v=locked-creature-targets" defer></script>
 <script src="js/mesa-character-import.js?v=mesa-specialty-formulas" defer></script>
-<script src="js/equipment-devices.js?v=full-body-armor" defer></script>
-<script src="js/character-system.js?v=hen-companion" defer></script>
+<script src="js/equipment-devices.js?v=armor-communicator" defer></script>
+<script src="js/character-system.js?v=armor-communicator" defer></script>
 <script src="js/creature-combat.js?v=winter-exposure" defer></script>
 <script src="js/game-audio.js?v=hen-companion" defer></script>
 <script src="js/weather.js?v=winter-exposure" defer></script>
@@ -762,12 +762,33 @@
 </dialog>
 <dialog id="characterMessages" class="lock-dialog">
   <h3>Comunicações</h3>
-  <div data-messages style="max-height:40vh;overflow:auto;overflow-wrap:anywhere"></div>
+  <div data-messages data-user-text style="max-height:40vh;overflow:auto;overflow-wrap:anywhere"></div>
   <form onsubmit="event.preventDefault();sendCharacterMessage(this)">
     <select class="ctrl" name="recipient" aria-label="Destinatário" required></select>
-    <input class="ctrl" name="message" maxlength="500" aria-label="Mensagem" required>
+    <textarea class="ctrl" name="message" maxlength="500" rows="3" aria-label="Mensagem" required></textarea>
     <button class="btn" type="submit">Enviar</button>
     <button class="btn" type="button" data-close onclick="this.closest('dialog').close()">Fechar</button>
+  </form>
+</dialog>
+<dialog id="gmCommunications" class="lock-dialog">
+  <h3></h3>
+  <div data-messages data-user-text style="max-height:50vh;overflow:auto;overflow-wrap:anywhere"></div>
+  <button class="btn" type="button" data-close onclick="this.closest('dialog').close()"></button>
+</dialog>
+<dialog id="equipmentOptions" class="lock-dialog">
+  <h3></h3>
+  <div class="row" data-actions></div>
+  <button class="btn" type="button" data-close onclick="this.closest('dialog').close()"></button>
+</dialog>
+<dialog id="communicatorTranslation" class="lock-dialog">
+  <h3></h3>
+  <form onsubmit="event.preventDefault();translateCommunicatorText(this)">
+    <select class="ctrl" name="speaker"></select>
+    <select class="ctrl" name="language"><option value=""></option></select>
+    <textarea class="ctrl" name="sourceText" maxlength="4000" rows="4" required></textarea>
+    <output data-user-text style="display:block;white-space:pre-wrap;overflow-wrap:anywhere"></output>
+    <button class="btn" type="submit"></button>
+    <button class="btn" type="button" data-close onclick="this.closest('dialog').close()"></button>
   </form>
 </dialog>
 <dialog id="worldReminderDialog" class="lock-dialog">

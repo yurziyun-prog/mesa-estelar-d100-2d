@@ -286,6 +286,8 @@ Meio-dia|正午
 Clima|天气
 Configurações|设置
 Acesso de jogador|玩家入口
+Cópias das mensagens|消息副本
+A chave dourada abre a porta da sala ao lado.|金钥匙可以打开隔壁房间的门。
 Gerar senha|生成密码
 Abrir página do jogador|打开玩家页面
 Entrar como jogador|玩家登录
