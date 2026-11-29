@@ -44,6 +44,7 @@ function connectMesaCloud() {
 }
 
 function openMesaCloud() {
+  if(personalWorkshop)return;
   if (!mesaCloudDialog.open) mesaCloudDialog.showModal();
   if (mesaCloud) return;
   setMesaCloudStatus('Conectando ao Mesa Estelar…');
@@ -146,6 +147,7 @@ async function unpackMesaCloudSnapshot(value) {
 }
 
 function runMesaCloudBank(action) {
+  if(personalWorkshop)return false;
   setMesaCloudStatus(action === 'save' ? 'Salvando no site…' : 'Buscando o banco salvo…');
   return mesaCloudAction(async ({auth, db, storeSdk:store}) => {
     const user = auth.currentUser;

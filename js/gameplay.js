@@ -47,6 +47,7 @@ function refreshGmFocus(){
 }
 function setMode(mode) {
   if(guestPage)mode='player';
+  else if(personalWorkshop)mode='architect';
   const priorMode=state.mode;
   if(mode!==priorMode){gmCreatureAttack=null;gmCreatureOrder=null;}
   if(priorMode==='gm'&&mode!=='gm'&&gmRestoreArmed)toggleGmRestore();

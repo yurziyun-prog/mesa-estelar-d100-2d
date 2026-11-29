@@ -87,6 +87,7 @@ function toggleGameSound(){
    playingSounds.clear();
  }
  refreshGameSoundButton();
+ updateGameMusic();
 }
 function playActorStep(ent){
  if(playerHostView||soundMuted||ent!==activeActor()||ent.sceneId!==state.activeSceneId||ent.floor!==state.currentFloor)return;

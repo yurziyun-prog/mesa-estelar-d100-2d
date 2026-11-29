@@ -628,3 +628,11 @@ html .character-section-title, html[lang="zh-CN"] .character-section-title {
   font-size: 13px;
 }
 #playerSessionLogin.mesa-account-login #playerSessionLoginStatus:empty {display:none;}
+
+.mesa-login-extras {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:13px}
+.mesa-login-extras a {color:#a9c7e9;font-size:13px}
+#gameMusicGm:not([hidden]) {display:grid;gap:7px}
+.personal-workshop [onclick^="openMesaCloud"],
+.personal-workshop .mode-switch,
+.personal-workshop #personalWorkshopLink {display:none!important}
+.credits-link {color:#a9bbd3;font-size:12px;padding:4px;text-underline-offset:3px}

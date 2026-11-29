@@ -1,5 +1,8 @@
 // The GM browser owns the campaign and runs every action.
-const guestPage=new URLSearchParams(location.search).has('jogador');
+const mesaPageParams=new URLSearchParams(location.search);
+const guestPage=mesaPageParams.has('jogador');
+const personalWorkshop=!guestPage&&mesaPageParams.has('oficina');
+const mesaLocalBankKey=personalWorkshop?'mesa_oficina_pessoal_v1':'rpg_vtt_aligned_v8';
 const playerClientId=crypto.randomUUID();
 const playerControls=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'];
 const playerGrants=new Map(),playerPeers=new Map();
@@ -285,6 +288,12 @@ function initPlayerSession(){
   login.addEventListener('cancel',event=>event.preventDefault());
   login.showModal();
  }
+ if(guestPage)document.getElementById('personalWorkshopLink').hidden=false;
+ if(personalWorkshop){
+  document.body.classList.add('personal-workshop');
+  document.querySelector('.brand').textContent=sessionLabel('Construção pessoal','个人建造区');
+ }
+ initGameMusic();
  setInterval(tickPlayerSession,50);
  window.addEventListener('pagehide',()=>{
   if(guestPage&&guestToken)guestCommand('input',{keys:{}});

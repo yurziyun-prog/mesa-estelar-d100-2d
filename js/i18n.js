@@ -1,4 +1,11 @@
 const SITE_ZH = new Map(`
+Música|音乐
+Créditos|鸣谢
+Construção pessoal|个人建造区
+Trilha do cenário|场景配乐
+Tocar música|播放音乐
+Pausar música|暂停音乐
+
 Empurrar|推
 Aponte para uma criatura, personagem ou objeto móvel.|点击怪物、角色或可移动物件。
 Aproxime-se do alvo para empurrar.|靠近目标再推。

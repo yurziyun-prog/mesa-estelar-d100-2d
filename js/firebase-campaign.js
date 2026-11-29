@@ -2,7 +2,7 @@ const cloudCampaign={
  connection:null, id:null, actorId:null, unsubscribe:null, active:false,
  committed:null, pending:false, nextWrite:0, stopEnvironment:null, clock:null, transition:null, stairs:null, stopScene:null, environment:null
 };
-const cloudCampaignEnabled=Boolean(globalThis.mesa2dCampaignFirebase);
+const cloudCampaignEnabled=Boolean(globalThis.mesa2dCampaignFirebase&&!personalWorkshop);
 const cloudPositionFields=['x','y','facingX','facingY'];
 function cloudCampaignText(pt,zh){return sessionLabel(pt,zh);}
 
@@ -46,7 +46,8 @@ function tickCloudCampaignEnvironment(){
  const id=cloudCampaign.id;
  const weather=Object.fromEntries(Object.entries(state.scenes).map(([sceneId,scene])=>[sceneId,scene.weather||null]));
  const automatic=state.daylightAuto!==false,rate=state.daylightRate||1;
- const signature=JSON.stringify([weather,automatic,rate,state.worldCalendarEpoch,state.windStrength,cloudClockEdit]);
+ const music=Object.fromEntries(sceneMusic);
+ const signature=JSON.stringify([weather,automatic,rate,state.worldCalendarEpoch,state.windStrength,cloudClockEdit,music]);
  const minute=worldClockStamp();
  const previous=cloudEnvironmentLast;
  if(previous?.id===id&&previous.signature===signature&&
@@ -55,7 +56,7 @@ function tickCloudCampaignEnvironment(){
  connectCloudCampaign().then(cloud=>{
   if(cloud.auth.currentUser?.uid!==id||cloudCampaign.id!==id)return false;
   return cloud.store.setDoc(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc),{
-   weather,minute,automatic,rate,calendarEpoch:state.worldCalendarEpoch??DEFAULT_WORLD_DATE,
+   weather,music,minute,automatic,rate,calendarEpoch:state.worldCalendarEpoch??DEFAULT_WORLD_DATE,
    windStrength:state.windStrength??.35,sentAt:cloud.store.serverTimestamp()
   }).then(()=>true);
  }).then(written=>{
@@ -118,6 +119,7 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
   if(cloudCampaign.id!==id||!snapshot.exists())return;
   const environment=snapshot.data();
   cloudCampaign.environment=environment.weather;
+  setOnlineMusic(environment.music?.[sceneId]);
   applyCloudCampaignWeather(state.scenes[sceneId],sceneId);
   if(Number.isFinite(environment.windStrength))state.windStrength=environment.windStrength;
   if(!Number.isFinite(environment.minute)||!Number.isFinite(environment.calendarEpoch))return;
@@ -229,6 +231,7 @@ function stopCloudCampaign(){
  cloudCampaign.liveScene=null;
  cloudCampaign.clock=null;
  cloudCampaign.environment=null;
+ if(guestPage)setOnlineMusic('');
  cloudCampaign.active=false;
  cloudCampaign.id=null;
  cloudCampaign.actorId=null;

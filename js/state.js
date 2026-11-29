@@ -191,9 +191,15 @@ function getScene() {
 }
 
 function init() {
-  const saved = guestPage?null:localStorage.getItem('rpg_vtt_aligned_v8');
+  const saved = guestPage?null:localStorage.getItem(mesaLocalBankKey);
   state = saved ? JSON.parse(saved) : createInitialState();
-  installVaelkorFacility();
+  if(personalWorkshop&&!saved){
+    const name=sessionLabel('Casa e jardim','房屋与花园');
+    state.scenes={scene_1:{name,style:'normal',floors:[createEmptyFloor('grass')]}};
+    state.entities=[];
+    state.selectedEntityId=null;
+  }
+  if(!personalWorkshop)installVaelkorFacility();
   migrateFixedTerrain();
   repairHouseChest();
   migrateBuildStyles();
@@ -261,7 +267,7 @@ function createNewSceneAsArchitect(terrain='grass', width=540, length=400, water
 }
 
 async function saveCurrentSceneToBank() {
-  if(!saveBank())return;
+  if(!saveBank()||personalWorkshop)return;
   if(!mesaCloud?.auth.currentUser){
     openMesaCloud();
     setMesaCloudStatus('Cópia local salva. Entre para salvar no site.');
@@ -383,7 +389,7 @@ function gmSwitchScene(targetId){
 function saveBank(quiet=false) {
   if(guestPage)return false;
   try{
-    localStorage.setItem('rpg_vtt_aligned_v8',snapshotState());
+    localStorage.setItem(mesaLocalBankKey,snapshotState());
     if(!quiet)logEvent('💾 Cenários salvos neste navegador.');
     return true;
   }catch(error){
@@ -412,7 +418,7 @@ function importJSON(e) {
       if(!data?.scenes||!Array.isArray(data.entities))throw new Error('Banco inválido.');
       beginEdit();
       state = data;
-      installVaelkorFacility();
+      if(!personalWorkshop)installVaelkorFacility();
       migrateFixedTerrain();
       repairHouseChest();
       migrateBuildStyles();
@@ -451,7 +457,7 @@ function finishEdit(){
 }
 function restoreState(serialized){
   state = JSON.parse(serialized);
-  installVaelkorFacility();
+  if(!personalWorkshop)installVaelkorFacility();
   migrateFixedTerrain();
   repairHouseChest();
   migrateBuildStyles();
