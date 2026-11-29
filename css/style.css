@@ -634,8 +634,7 @@ html .character-section-title, html[lang="zh-CN"] .character-section-title {
 .mesa-login-extras a {color:#a9c7e9;font-size:13px}
 #gameMusicGm:not([hidden]) {display:grid;gap:7px}
 .personal-workshop [onclick^="openMesaCloud"],
-.personal-workshop .mode-switch,
-.personal-workshop #personalWorkshopLink {display:none!important}
+.personal-workshop .mode-switch {display:none!important}
 .credits-link {color:#a9bbd3;font-size:12px;padding:4px;text-underline-offset:3px}
 
 body:not(.personal-workshop) .workshop-share,
@@ -668,3 +667,12 @@ body:not(.personal-workshop) .workshop-share,
   opacity:.72;
   pointer-events:none;
 }
+
+.mesa-auth-pending > header,
+.mesa-auth-pending > .workspace {visibility:hidden}
+
+.guest-player .player-mode-tabs:not([hidden]),
+.personal-workshop .player-mode-tabs:not([hidden]) {display:flex!important}
+.player-mode-tabs[hidden] {display:none!important}
+.player-mode-tabs .mode-btn {display:block!important;text-decoration:none}
+.player-mode-tabs .mode-btn[aria-current="page"] {background:#295480;color:#fff}

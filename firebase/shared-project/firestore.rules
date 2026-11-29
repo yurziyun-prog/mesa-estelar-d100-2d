@@ -316,6 +316,18 @@ service cloud.firestore {
         cor2d(a.helmetColor) && cor2d(a.hair) && cor2d(a.eyes) && cor2d(a.skin) && cor2d(a.clothing);
     }
 
+    match /mesa2dRegistrationRequests/{uid} {
+      allow get: if ehDono(uid) || ehMestre();
+      allow list: if ehMestre();
+      allow create: if ehDono(uid) &&
+        request.resource.data.keys().hasOnly(['status','email']) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.email == request.auth.token.email;
+      allow update: if ehMestre() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status == 'approved';
+    }
+
     match /mesa2dPlayerAccess/{uid} {
       allow get: if ehDono(uid) || ehMestre();
       allow list, write: if ehMestre();

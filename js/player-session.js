@@ -1,9 +1,10 @@
 // The GM browser owns the campaign and runs every action.
 const mesaPageParams=new URLSearchParams(location.search);
 const guestPage=mesaPageParams.has('jogador');
+const mesaPreviewActor=guestPage?mesaPageParams.get('previa'):null;
 const personalWorkshop=!guestPage&&mesaPageParams.has('oficina');
 const workshopPreview=personalWorkshop&&mesaPageParams.get('oficina')==='ver';
-const mesaLocalBankKey=personalWorkshop?'mesa_oficina_pessoal_v1':'rpg_vtt_aligned_v8';
+let mesaLocalBankKey=personalWorkshop?'mesa_oficina_pessoal_v1':'rpg_vtt_aligned_v8';
 const playerClientId=crypto.randomUUID();
 const playerControls=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'];
 const playerGrants=new Map(),playerPeers=new Map();
@@ -67,6 +68,7 @@ async function guestLogin(form){
 }
 function guestCommand(action,data={}){
  if(!guestPage)return false;
+ if(mesaPreviewActor)return true;
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
   if(action==='interact'&&interactCloudCampaignStair())return true;
@@ -110,6 +112,7 @@ function installPlayerSnapshot(message){
  }
  if(!guestLastUpdate){
   setMode('player');recenterView(true);
+  document.body.classList.remove('mesa-auth-pending');
   document.getElementById('playerSessionLogin').close();
   const map=document.getElementById('mapCanvas');
   map.tabIndex=-1;
@@ -292,7 +295,14 @@ function initPlayerSession(){
   login.addEventListener('cancel',event=>event.preventDefault());
   login.showModal();
  }
- if(guestPage)document.getElementById('personalWorkshopLink').hidden=false;
+ if(guestPage&&!mesaPreviewActor||personalWorkshop&&!workshopPreview){
+  document.getElementById('playerModeTabs').hidden=false;
+  document.getElementById(personalWorkshop?'personalWorkshopLink':'playerModeLink').setAttribute('aria-current','page');
+ }
+ if(guestPage&&!mesaPreviewActor&&mesaPageParams.has('retomar')){
+  cloudCampaignGuestLogin(document.querySelector('#playerSessionLogin form'),true);
+ }
+ if(mesaPreviewActor)resumeMesaMasterPreview();
  if(personalWorkshop){
   document.body.classList.add('personal-workshop');
   document.querySelector('.brand').textContent=workshopPreview?

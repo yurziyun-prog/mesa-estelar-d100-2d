@@ -17,6 +17,7 @@ Silenciar|静音
 Ativar som|取消静音
 Créditos|鸣谢
 Construção pessoal|个人建造区
+Arquiteto pessoal|个人建筑师
 Ver oficina recebida|查看收到的作品
 Baixar oficina para enviar|下载并分享作品
 Trilha do cenário|场景配乐

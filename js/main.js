@@ -574,13 +574,18 @@ function drawMapOverlays(sc,interior){
   }
 }
 
-initVisualCatalog();
-initMesaImports();
-initTerrainFinishes();
-initPlantCatalog();
-initGeologyCatalog();
-initSceneryCatalog();
-initVerticalWorld();
-initTerrainTools();
-init();
-initGameSound();
+async function startMesaGame(){
+ if(!await authorizeMesaEntry())return;
+ if(!guestPage)document.body.classList.remove('mesa-auth-pending');
+ initVisualCatalog();
+ initMesaImports();
+ initTerrainFinishes();
+ initPlantCatalog();
+ initGeologyCatalog();
+ initSceneryCatalog();
+ initVerticalWorld();
+ initTerrainTools();
+ init();
+ initGameSound();
+}
+startMesaGame();
