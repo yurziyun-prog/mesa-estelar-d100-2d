@@ -106,6 +106,7 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
    }).concat(actor);
    state.scenes[sceneId]=content.scene;
    applyCloudCampaignWeather(content.scene,sceneId);
+   if(cloudCampaign.liveScene)applyCloudLiveScene(sceneId,cloudCampaign.liveScene);
    updateUI();
   }catch{lastSnapshot=null;}
  },()=>{});
@@ -137,6 +138,85 @@ function jumpCloudCampaignActor(){
  if(attemptJump(actor,dx,dy))cloudCampaign.nextWrite=0;
 }
 
+const cloudLiveScenePrefix='__live__';
+let cloudLiveNext=0;
+let cloudLivePending=false;
+const cloudLiveSent=new Map();
+
+function cloudLiveSceneData(scene,sceneId){
+ const doors=scene.floors.map(floor=>floor.doors.map(door=>({
+  x:door.x,y:door.y,orient:door.orient||'',open:Boolean(door.open)
+ })));
+ const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
+  id:actor.id,...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor)}:{})
+ }));
+ return {doors,actors};
+}
+function tickCloudLiveScene(){
+ const now=performance.now();
+ if(guestPage||state.mode!=='gm'||!cloudCampaign.id||cloudLivePending||now<cloudLiveNext)return;
+ cloudLiveNext=now+1600;
+ const campaignId=cloudCampaign.id,sceneId=state.activeSceneId,scene=state.scenes[sceneId];
+ if(!scene)return;
+ const key=campaignId+'/'+sceneId,previous=cloudLiveSent.get(key);
+ const data=cloudLiveSceneData(scene,sceneId);
+ const signature=JSON.stringify(data);
+ if(previous?.signature===signature||previous?.retryAt>now)return;
+ cloudLivePending=true;
+ connectCloudCampaign().then(async cloud=>{
+  if(cloud.auth.currentUser?.uid!==campaignId)return;
+  const {store}=cloud;
+  if(!previous?.published){
+   const published=await store.getDocFromServer(cloudCampaignRef(cloud,campaignId,'scenes',sceneId));
+   if(!published.exists()){
+    cloudLiveSent.set(key,{retryAt:now+30000});
+    return;
+   }
+  }
+  await store.setDoc(cloudCampaignRef(cloud,campaignId,'scenes',cloudLiveScenePrefix+sceneId),data);
+  cloudLiveSent.set(key,{published:true,signature});
+ }).catch(()=>{cloudLiveNext=performance.now()+10000;})
+  .finally(()=>{cloudLivePending=false;});
+}
+function applyCloudLiveScene(sceneId,data){
+ const scene=state.scenes[sceneId];
+ if(!scene)return;
+ for(const [floorIndex,doors] of (data.doors||[]).entries()){
+  const floor=scene.floors[floorIndex];
+  if(!floor)continue;
+  const statusByLocation=new Map(doors.map(door=>[JSON.stringify([door.x,door.y,door.orient]),door.open]));
+  for(const door of floor.doors){
+   const open=statusByLocation.get(JSON.stringify([door.x,door.y,door.orient||'']));
+   if(typeof open==='boolean')door.open=open;
+  }
+ }
+ let sheetChanged=false;
+ const actors=new Map(state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>[actor.id,actor]));
+ for(const status of data.actors||[]){
+  const actor=actors.get(status.id);
+  if(!actor)continue;
+  if(Number.isFinite(status.hp)&&Number.isFinite(status.maxHp)){
+   if(actor.id===cloudCampaign.actorId&&(actor.hp!==status.hp||actor.maxHp!==status.maxHp))sheetChanged=true;
+   actor.hp=status.hp;actor.maxHp=status.maxHp;
+  }
+  if(actor.type==='npc'&&scene.floors[status.floor]){
+   actor.floor=status.floor;
+   applyCloudCampaignPosition(actor,status);
+  }
+ }
+ if(sheetChanged)updateUI();
+}
+function watchCloudLiveScene(cloud,id,sceneId){
+ cloudCampaign.stopLive?.();
+ const ref=cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId);
+ cloudCampaign.stopLive=cloud.store.onSnapshot(ref,snapshot=>{
+  if(cloudCampaign.id!==id||!snapshot.exists())return;
+  cloudCampaign.liveScene=snapshot.data();
+  applyCloudLiveScene(sceneId,cloudCampaign.liveScene);
+ },()=>{});
+}
+
 function stopCloudCampaign(){
  cloudCampaign.unsubscribe?.();
  cloudCampaign.unsubscribe=null;
@@ -144,6 +224,9 @@ function stopCloudCampaign(){
  cloudCampaign.stopEnvironment=null;
  cloudCampaign.stopScene?.();
  cloudCampaign.stopScene=null;
+ cloudCampaign.stopLive?.();
+ cloudCampaign.stopLive=null;
+ cloudCampaign.liveScene=null;
  cloudCampaign.clock=null;
  cloudCampaign.environment=null;
  cloudCampaign.active=false;
@@ -240,6 +323,7 @@ async function cloudCampaignGuestLogin(form){
   watchCloudCampaignPositions(cloud,id);
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);
   watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
+  watchCloudLiveScene(cloud,id,position.sceneId);
  }catch(error){
   stopCloudCampaign();
   form.elements.actor.hidden=true;
@@ -401,6 +485,8 @@ async function publishCloudCampaign(cloud,output){
  }
  await batch.commit();
  cloudCampaign.id=id;
+ cloudLiveSent.clear();
+ cloudLiveNext=0;
  cloudEnvironmentCheck=0;
  cloudEnvironmentLast=null;
  watchCloudCampaignPositions(cloud,id);

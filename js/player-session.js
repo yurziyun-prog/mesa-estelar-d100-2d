@@ -254,6 +254,7 @@ function tickPlayerSession(){
  if(cloudCampaignEnabled){
   if(guestPage)return;
   tickCloudCampaignEnvironment();
+  tickCloudLiveScene();
  }
  if(guestPage){
   if(guestToken)guestCommand('input',{keys:Object.fromEntries(playerControls.map(key=>[key,Boolean(keys[key]&&!document.querySelector('dialog[open]'))]))});
