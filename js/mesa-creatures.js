@@ -15,8 +15,10 @@ function mesaCreatureDesign(sheet,seed){
 function drawMesaCreature(g,design,stride,key,time=null){
  const {form,scale,seed,color}=design;
  const ellipse=(x,y,rx,ry,fill,angle=0)=>{
-   g.fillStyle=fill;g.strokeStyle='#212b32';g.lineWidth=.9;
-   g.beginPath();g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);g.fill();g.stroke();
+   g.strokeStyle='#212b32';g.lineWidth=.9;
+   g.beginPath();g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
+   avatarShading(g,fill,x-rx-ry,y-rx-ry,2*(rx+ry),2*(rx+ry));
+   g.stroke();
  };
  const limb=(points,width=3)=>{
    g.strokeStyle='#27353c';g.lineWidth=width+1;g.lineCap='round';g.lineJoin='round';
@@ -24,7 +26,10 @@ function drawMesaCreature(g,design,stride,key,time=null){
    g.strokeStyle=color;g.lineWidth=width;g.stroke();
  };
  const sway=(phase,amount)=>time===null?0:Math.sin(time/880+seed%19+phase)*amount;
- const eye=(x,y)=>ellipse(x,y,1.45,1.6,'#ffd27f');
+ const eye=(x,y)=>{
+   ellipse(x,y,1.6,1.5,'#ffd27f');
+   g.fillStyle='#272626';g.fillRect(x-.32,y-.8,.64,1.65);
+ };
  g.save();
  g.scale(scale,scale);
  if(key==='cila'){
@@ -42,6 +47,7 @@ function drawMesaCreature(g,design,stride,key,time=null){
    ellipse(-2,-2,5.6,4,'#b48a74');
    for(const [x,y] of [[-4,-2],[0,-4],[3,0],[-1,3]])ellipse(x,y,1.05,.75,'#77554e');
  }else if(form==='slime'){
+   ellipse(-10,9,8,4,color);ellipse(11,10,7,3.5,color);
    ellipse(0,5,16,9,color);
    ellipse(-5,0,7,5,color);ellipse(6,2,7,6,color);
    ellipse(-5,0,2,1,'#b6dcc599');ellipse(5,5,3,2,'#b6dcc599');
@@ -91,6 +97,9 @@ function drawMesaCreature(g,design,stride,key,time=null){
    eye(-2.5,-13);eye(2.5,-13);
  }else if(form==='rock'){
    for(let i=-2;i<=2;i++)avatarShape(g,color,[[i*5-5,10],[i*6-1,-3-Math.abs(i-1)*3],[i*6+4,-6],[i*6+6,8],[i*5+3,14]]);
+   for(const side of [-1,1]){
+     avatarShape(g,shadeAvatarColor(color,255,.17),[[side*3,-8],[side*9,-13],[side*14,-5],[side*9,0]]);
+   }
    eye(0,3);eye(5,3);
  }else{
    if(form==='winged')for(const side of [-1,1]){

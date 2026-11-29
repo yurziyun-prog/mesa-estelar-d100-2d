@@ -25,7 +25,7 @@ function characterItemName(name){
  return siteLanguage==='zh-CN'&&characterItems[name]?.data?.nome_zh||translateSiteText(name);
 }
 
-const avatarDefaults={body:'balanced',helmet:'none',helmetColor:'#4f6075',hairStyle:'short',hair:'#62442a',eyes:'#292229',skin:'#e6b48d',clothing:'#688aab'};
+const avatarDefaults={hornStyle:'swept',body:'balanced',helmet:'none',helmetColor:'#4f6075',hairStyle:'short',hair:'#62442a',eyes:'#292229',skin:'#e6b48d',clothing:'#688aab'};
 let editedCharacterId=null;
 let characterEditorMap=null;
 
@@ -117,6 +117,32 @@ function avatarShading(g,color,x,y,w,h){
  g.restore();
 }
 
+function shadeAvatarColor(color,target,amount){
+ const value=parseInt(/^#[0-9a-f]{6}$/i.test(color)?color.slice(1):'a47953',16);
+ return '#'+[16,8,0].map(shift=>{
+  const channel=(value>>shift)&255;
+  return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
+ }).join('');
+}
+const dragonHornProfiles={
+ swept:[[4,-20],[7,-25],[15,-31],[12,-24],[11,-19],[8,-17]],
+ upright:[[4,-20],[4,-25],[8,-33],[11,-35],[9,-28],[11,-21],[8,-17]],
+ curved:[[5,-20],[11,-22],[16,-27],[16,-32],[19,-29],[19,-24],[14,-18],[8,-17]],
+ short:[[5,-19],[7,-23],[12,-26],[11,-20],[9,-17]],
+ none:[]
+};
+function drawDragonHorns(g,style){
+ const points=Object.hasOwn(dragonHornProfiles,style)?dragonHornProfiles[style]:dragonHornProfiles.swept;
+ if(!points.length)return;
+ for(const side of [-1,1]){
+  g.save();g.scale(side,1);
+  const ivory=g.createLinearGradient(6,-18,14,-32);
+  ivory.addColorStop(0,'#806951');ivory.addColorStop(.53,'#c7aa85');ivory.addColorStop(1,'#f7e6bb');
+  avatarShape(g,ivory,points);
+  g.restore();
+ }
+}
+
 function drawScaledAvatarHead(g,a,form,cap,sex){
  const crocodile=form==='crocodile';
  const female=sex==='Feminino';
@@ -134,8 +160,8 @@ function drawScaledAvatarHead(g,a,form,cap,sex){
  }else{
    // Os chifres seguem para trás. O focinho tem dois planos de escamas, sem linha escura sob o queixo.
    const width=female?8:10;
+   drawDragonHorns(g,a.hornStyle);
    for(const side of [-1,1]){
-     avatarShape(g,'#b9a383',[[side*5,-20],[side*8,-25],[side*15,-28],[side*11,-22],[side*width,-17]]);
      avatarShape(g,a.skin,[[side*(width-1),-17],[side*(width+5),-20],[side*(width+2),-12],[side*(width-1),-10]]);
    }
    avatarShape(g,a.skin,[[-width,-17],[-5,-23],[3,-23],[width,-19],[width+1,-14],[7,-9],[4,-5],[-2,-5],[-7,-9]]);
@@ -157,7 +183,7 @@ function drawScaledAvatarHead(g,a,form,cap,sex){
  if(cap)avatarShape(g,'#6b513b',[[-11,-20],[-7,-23],[-5,-25],[5,-25],[8,-22],[12,-20],[7,-19],[-9,-19]]);
 }
 
-function drawScaledAvatarBack(g,a,form,cloth){
+function drawScaledAvatarBack(g,a,form){
  const crocodile=form==='crocodile';
  avatarShape(g,a.skin,crocodile?[[4,6],[14,9],[21,14],[26,13],[23,18],[16,19],[6,15]]
    :[[4,8],[12,12],[21,16],[25,12],[23,18],[15,20],[5,14]]);
@@ -167,15 +193,24 @@ function drawScaledAvatarBack(g,a,form,cloth){
    avatarShape(g,'#47514b',[[x-2,y+1],[x,y-2],[x+2,y+2]]);
  }
  if(form==='dragon')for(const side of [-1,1]){
-   const wing=[[side*5,4],[side*10,-10],[side*21,-21],[side*25,-15],[side*22,1],
-     [side*20,10],[side*17,4],[side*12,8],[side*10,3]];
-   avatarShape(g,cloth,wing);
-   g.strokeStyle='#26343c';g.lineWidth=1.15;g.beginPath();
-   g.moveTo(side*6,3);g.lineTo(side*21,-20);g.lineTo(side*20,9);
-   g.stroke();
-   g.strokeStyle='#ffffff40';g.beginPath();
-   g.moveTo(side*11,-7);g.lineTo(side*21,-19);
-   g.moveTo(side*19,-16);g.lineTo(side*12,7);g.stroke();
+   g.save();g.scale(side,1);
+   const rim=shadeAvatarColor(a.skin,12,.46);
+   const membrane=g.createLinearGradient(8,6,24,-23);
+   membrane.addColorStop(0,shadeAvatarColor(a.skin,12,.24));
+   membrane.addColorStop(.54,shadeAvatarColor(a.skin,255,.43));
+   membrane.addColorStop(1,shadeAvatarColor(a.skin,255,.24));
+   g.beginPath();
+   g.moveTo(6,5);g.quadraticCurveTo(9,-12,23,-23);
+   g.quadraticCurveTo(26,-17,26,-11);g.quadraticCurveTo(23,-1,24,10);
+   g.quadraticCurveTo(19,3,16,11);g.quadraticCurveTo(13,6,10,10);g.closePath();
+   g.fillStyle=membrane;g.fill();g.strokeStyle=rim;g.lineWidth=2;g.stroke();
+   g.beginPath();g.moveTo(7,5);g.quadraticCurveTo(14,-5,23,-22);
+   g.moveTo(8,6);g.quadraticCurveTo(16,-3,24,9);
+   g.moveTo(8,6);g.quadraticCurveTo(13,1,16,10);
+   g.strokeStyle=rim;g.lineWidth=.9;g.stroke();
+   g.beginPath();g.moveTo(12,-8);g.quadraticCurveTo(17,-17,22,-20);
+   g.strokeStyle='#fff7eb77';g.lineWidth=.8;g.stroke();
+   g.restore();
  }
 }
 
@@ -348,7 +383,7 @@ function drawCharacterAppearance(g,ent,stride=0){
  if(imperial)for(const side of [-1,1])avatarShape(g,'#a88a51',[[side*5,-11],[side*16,-13],[side*17,-5],[side*8,-3]]);
  if(form==='insect'&&species!=='Humanoide parasitado')drawInsectBody(g,a,ent,half,hips,cloth,stride);
  else{
- if(form==='dragon'||form==='crocodile')drawScaledAvatarBack(g,a,form,cloth);
+ if(form==='dragon'||form==='crocodile')drawScaledAvatarBack(g,a,form);
  else if(form==='reptilian'){
    g.strokeStyle=a.skin;g.lineWidth=4;g.lineCap='round';g.beginPath();
    g.moveTo(7,10);g.quadraticCurveTo(19,23,23,14);g.stroke();
@@ -422,8 +457,16 @@ function drawCharacterAppearance(g,ent,stride=0){
    }
  }
  if(mechanical){
-   avatarShape(g,'#566d80',[[-6,-6],[6,-6],[5,0],[0,3],[-5,0]]);
+   const metal=g.createLinearGradient(-10,-8,8,8);
+   metal.addColorStop(0,'#b5c9d7');metal.addColorStop(.42,'#586e83');metal.addColorStop(1,'#2e4254');
+   for(const side of [-1,1]){
+     avatarShape(g,metal,[[side*5,-8],[side*(half+4),-8],[side*(half+5),-4],[side*(half+2),-1],[side*6,-3]]);
+   }
+   avatarShape(g,metal,[[-8,-7],[8,-7],[7,1],[3,5],[-3,5],[-7,1]]);
+   avatarShape(g,'#293c4b',[[-3,-5],[3,-5],[4,-1],[0,2],[-4,-1]]);
    g.fillStyle='#87ddd7';g.fillRect(-2,-3,4,1.5);
+   g.fillStyle='#151f2c';
+   for(const side of [-1,1])for(let slat=0;slat<3;slat++)g.fillRect(side*5-1,2+slat*1.3,2,.6);
  }
  g.strokeStyle='rgba(232,217,204,.35)';g.lineWidth=1;
  g.beginPath();g.moveTo(-4,-7);g.quadraticCurveTo(0,-3,4,-7);g.stroke();
@@ -532,23 +575,27 @@ function setCharacterChoices(select,entries,current,placeholder=null){
 }
 
 function openCharacterEditor(ent=null){
- if(!['gm','player'].includes(state.mode))return;
+ if(!['gm','player'].includes(state.mode)||guestPage&&(!ent||ent!==activeActor()||!guestAppearanceKey))return;
  const dialog=document.getElementById('characterEditor'),form=dialog.querySelector('form');
  editedCharacterId=ent?.id||null;
  characterEditorMap={scene:state.activeSceneId,floor:state.currentFloor,mode:state.mode};
  form.reset();
+ for(const field of ['name','sex','species','profession','type'])form.elements[field].disabled=guestPage;
  const identity=characterIdentity(ent||{});
  setCharacterChoices(form.elements.sex,[['Feminino'],['Masculino'],['Outro']],identity.sex,'Selecione');
  setCharacterChoices(form.elements.species,characterSpecies,identity.species);
  setCharacterChoices(form.elements.profession,characterProfessions,ent?.role||'','Sem profissão');
  const data={name:ent?.name||'',
    type:ent?.type||'pc',...characterAppearance(ent||{})};
- for(const [key,value] of Object.entries(data))form.elements[key].value=value;
+ for(const [key,value] of Object.entries(data))if(form.elements[key])form.elements[key].value=value;
  document.getElementById('characterEditorTitle').textContent=translateSiteText(ent?'Editar personagem':'Novo personagem');
  document.getElementById('characterTypeRow').hidden=Boolean(ent)||state.mode!=='gm';
- const preview=()=>drawCharacterPortrait('characterEditorPortrait',{
+ const preview=()=>{
+   document.getElementById('characterHornStyle').hidden=characterVisualForm(form.elements.species.value)!=='dragon';
+   drawCharacterPortrait('characterEditorPortrait',{
    appearance:characterInputAppearance(form),species:form.elements.species.value,sex:form.elements.sex.value,role:form.elements.profession.value,equipment:ent?.equipment
- });
+   });
+ };
  const palette={dragon:'#9c604b',crocodile:'#6c8b57',robot:'#8593a6',grey:'#929ba3',
    thalassian:'#5b8b94',insect:'#937754',arisian:'#ae8293'};
  let previousForm=characterVisualForm(form.elements.species.value);
@@ -585,6 +632,15 @@ function saveCharacterEditor(event){
  const name=String(data.get('name')||'').trim();
  const old=editedCharacterId?state.entities.find(e=>e.id===editedCharacterId):null;
  const status=document.getElementById('characterEditorStatus');
+ if(guestPage){
+   if(!old||old!==activeActor()||!guestAppearanceKey)return;
+   const appearance=characterInputAppearance(form);
+   try{localStorage.setItem(guestAppearanceKey,JSON.stringify(appearance));}
+   catch{status.textContent=translateSiteText('Não foi possível salvar a aparência neste navegador.');return;}
+   old.appearance=appearance;
+   dialog.close();updateUI();
+   return;
+ }
  if(!name){status.textContent=translateSiteText('Informe o nome do personagem.');return;}
  const contextChanged=!characterEditorMap||characterEditorMap.mode!==state.mode||
    (!old&&(characterEditorMap.scene!==state.activeSceneId||characterEditorMap.floor!==state.currentFloor));

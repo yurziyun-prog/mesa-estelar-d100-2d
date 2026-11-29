@@ -1,4 +1,12 @@
 const SITE_ZH = new Map(`
+Chifres|龙角
+Voltados para trás|向后伸展
+Eretos|直立
+Curvos|弯角
+Curtos|短角
+Sem chifres|无角
+Não foi possível salvar a aparência neste navegador.|无法在此浏览器保存外观。
+
 Música|音乐
 Som|声音
 Silenciar|静音

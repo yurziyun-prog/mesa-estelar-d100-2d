@@ -1,3 +1,4 @@
+let guestAppearanceKey=null;
 const cloudCampaign={
  connection:null, id:null, actorId:null, unsubscribe:null, active:false,
  committed:null, pending:false, nextWrite:0, stopEnvironment:null, clock:null, transition:null, stairs:null, stopScene:null, environment:null
@@ -220,6 +221,8 @@ function watchCloudLiveScene(cloud,id,sceneId){
 }
 
 function stopCloudCampaign(){
+ guestAppearanceKey=null;
+ document.body.classList.remove('guest-appearance');
  cloudCampaign.unsubscribe?.();
  cloudCampaign.unsubscribe=null;
  cloudCampaign.stopEnvironment?.();
@@ -339,6 +342,12 @@ async function cloudCampaignGuestLogin(form){
   snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,stairs:sceneData.stairs||null});
+  guestAppearanceKey='mesa2d-appearance:'+user.uid+':'+actorId;
+  try{
+   const localAppearance=JSON.parse(localStorage.getItem(guestAppearanceKey)||'null');
+   if(localAppearance)actor.appearance={...actor.appearance,...localAppearance};
+  }catch{}
+  document.body.classList.add('guest-appearance');
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
   watchCloudCampaignPositions(cloud,id);
