@@ -253,12 +253,12 @@ function canWalkStep(ent,x,y){
  }
  return false;
 }
-function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ignoredProp = null, walker = null) {
-  const source = getScene().floors[floorIdx];
+function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ignoredProp = null, walker = null, scene = getScene()) {
+  const source = scene.floors[floorIdx];
   const floor = source && ignoredProp ? {...source,props:source.props.filter(prop=>prop!==ignoredProp)} : source;
   if (!floor) return false;
   const r = 12;
-  if(chimneyBlocksMovement(getScene(),floorIdx,nx,ny,r))return false;
+  if(chimneyBlocksMovement(scene,floorIdx,nx,ny,r))return false;
   if(caveWallBlocks(floor,nx,ny)||buildingWallBlocks(floor,nx,ny,walker))return false;
 
   if(floor.walls.some(wall=>wallBlocksAtOpening(floor,wall,nx,ny,10,walker)))return false;
@@ -286,10 +286,10 @@ function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ig
     Math.abs(nx-o.x)<o.w/2+r&&Math.abs(ny-o.y)<o.h/2+r &&
     floor.areas.some(a=>a.roof&&roofPitchFor(a.mat,a.roofPitch)==='flat' &&
       nx>=a.x&&nx<=a.x+a.w&&ny>=a.y&&ny<=a.y+a.h)))return false;
-  const lift=[...floor.props.filter(p=>p.type==='hoverLift'),...remoteLifts(getScene(),floorIdx).map(x=>x.prop)]
+  const lift=[...floor.props.filter(p=>p.type==='hoverLift'),...remoteLifts(scene,floorIdx).map(x=>x.prop)]
     .some(p=>Math.hypot(p.x-nx,p.y-ny)<26*(p.scale||1));
   if (!(waterAccess||waterDepthAt(floor,nx,ny)==='shallow'||frozenWaterAt(floor,nx,ny))&&!walkableFloor(floor,nx,ny)&&!reliefAt(floor,nx,ny)&&
-      !onStructureTop(getScene(),floorIdx,nx,ny)&&!lift) return false;
+      !onStructureTop(scene,floorIdx,nx,ny)&&!lift) return false;
 
   return true;
 }

@@ -797,10 +797,16 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     if(chimney.source<level&&level<chimney.top.level)drawChimneySection(chimney.prop,false);
   }
 
-  state.entities.filter(e => e.sceneId === state.activeSceneId && e.floor === floorIdx).forEach(ent => {
-    drawSergioHen(ent);
-    drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));
-  });
+  const tokens=state.entities.filter(e=>e.sceneId===state.activeSceneId&&e.floor===floorIdx);
+  const actors=tokens.flatMap(ent=>[
+    {ent,y:ent.y,pet:false},
+    ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?
+      [{ent,y:ent.hen.y,pet:true}]:[])
+  ]);
+  for(const {ent,pet} of actors.sort((a,b)=>a.y-b.y)){
+    if(pet)drawSergioHen(ent);
+    else drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));
+  }
   // 镂空楼梯对下方人物显示台阶遮挡；攀爬时人物绘制在台阶上方。
   floor.stairs.filter(s=>s.dir!=='down'&&stairVisualShape(s.shape)==='open' &&
     !state.entities.some(e=>e.sceneId===state.activeSceneId&&e.floor===floorIdx&&e.stairClimb &&
