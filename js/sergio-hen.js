@@ -85,7 +85,7 @@ function henAction(owner,action,food){
  else if(!hen.packed&&hen.sceneId===owner.sceneId&&hen.floor===owner.floor&&Math.hypot(hen.x-owner.x,hen.y-owner.y)<=henReach){
   if(action==='pack')hen.packed=true;
   else if(action==='collect'&&hen.eggs>0){
-   if(!storeGatheredFood(owner,henEgg)){
+   if(!storeInBackpack(owner,henEgg)){
     worldNotice(henText('Sem espaço no inventário.','背包没有空位。'));return;
    }
    hen.eggs--;

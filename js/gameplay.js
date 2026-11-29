@@ -429,7 +429,7 @@ function collectMapFood(entity,floor){
   return true;
  }
  beginEdit();
- if(!storeGatheredFood(entity,fishing?'Peixe pescado':'Fruta colhida')){
+ if(!storeInBackpack(entity,fishing?'Peixe pescado':'Fruta colhida')){
   finishEdit();
   say(entity,sessionLabel('Sem espaço no inventário.','背包没有空位。'));
   return true;

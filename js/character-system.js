@@ -369,6 +369,7 @@ function drawCharacterAppearance(g,ent,stride=0){
  const cyborg=species==='Ciborgue';
  const imperial=species==='Robô imperial',piloted=species==='Robô pilotado';
  const cloth=characterItems[equipped.body]?.color||a.clothing;
+ const traveler=characterItems[equipped.body]?.data?.id==='roupa_viajante';
  const outfit=equipped.body?(characterItems[equipped.body]?.armor?'uniform':'travel'):professionOutfit(ent.role);
  g.save();
  g.translate(0,18*(1-height));g.scale(1,height);
@@ -450,7 +451,14 @@ function drawCharacterAppearance(g,ent,stride=0){
  }
  g.strokeStyle='rgba(236,220,201,.27)';g.lineWidth=.75;
  g.beginPath();g.moveTo(-hips+2,10.2);g.quadraticCurveTo(0,12,hips-2,10.2);g.stroke();
- drawProfessionDetails(g,outfit,half,hips);
+ if(traveler){
+   avatarShape(g,'#d8b48b',[[-5,-9],[0,-6],[5,-9],[3,-3],[-2,-3]]);
+   g.strokeStyle='#d9ac7c';g.lineWidth=.8;g.beginPath();
+   g.moveTo(-2,-3);g.lineTo(-2,7);g.moveTo(2,-3);g.lineTo(2,7);g.stroke();
+   for(const side of [-1,1]){
+    avatarShape(g,'#a77850',[[side*4,1],[side*8,1],[side*8,5],[side*4,5]]);
+   }
+ }else drawProfessionDetails(g,outfit,half,hips);
  if(equipped.body){
    g.strokeStyle='#e0d1b65e';g.lineWidth=.65;
    for(const side of [-1,1]){
@@ -747,12 +755,20 @@ function backpackLayout(ent){
  return positions;
 }
 
-function storeGatheredFood(actor,name){
- const layout=backpackLayout(actor),used=new Set(layout);
+function storeInBackpack(actor,name){
+ const layout=backpackLayout(actor);
+ const equipped=new Set(equippedInventoryIndices(actor).values());
+ const used=new Set(layout.filter((_,index)=>!equipped.has(index)));
  const limit=POCKET_CELLS+backpackCapacity(actor);
  const cells=Array.from({length:limit},(_,i)=>(i+POCKET_CELLS)%limit);
  const free=cells.find(cell=>!used.has(cell));
  if(free===undefined)return false;
+ const prior=layout.indexOf(free);
+ if(prior>=0){
+   let spare=limit;
+   while(layout.includes(spare))spare++;
+   layout[prior]=spare;
+ }
  actor.inventory.push(name);
  actor.inventoryCells=[...layout,free];
  return true;
@@ -903,6 +919,38 @@ function emptyEquipmentIcon(slot){
  if(slot==='leftHand')path.setAttribute('transform','translate(24 0) scale(-1 1)');
  svg.append(path);return svg;
 }
+const illustratedClothes=new Set(['roupa_viajante','capa_viajante','botas_couro','chapeu_cauboi']);
+function drawTravelerClothes(g,color){
+ avatarShape(g,color,[[-7,-12],[-15,-9],[-17,2],[-12,5],[-8,0],[-8,10],[8,10],[8,0],[12,5],[17,2],[15,-9],[7,-12]]);
+ avatarShape(g,'#d8b48b',[[-5,-12],[0,-8],[5,-12],[3,-4],[-2,-4]]);
+ g.strokeStyle='#d9ac7c';g.lineWidth=.8;g.beginPath();
+ g.moveTo(-2,-4);g.lineTo(-2,10);g.moveTo(2,-4);g.lineTo(2,10);g.stroke();
+ g.fillStyle='#4b352c';g.fillRect(-8,5,16,2.3);
+ g.fillStyle='#d9ab62';g.fillRect(-1.8,4.7,3.6,3);
+}
+function clothingInventoryIcon(name){
+ const item=characterItems[name],id=item?.data?.id;
+ if(!illustratedClothes.has(id))return null;
+ const icon=document.createElement('canvas');
+ icon.className='inventory-icon';icon.width=icon.height=64;icon.setAttribute('aria-hidden','true');
+ const g=icon.getContext('2d');
+ g.translate(32,32);g.scale(1.55,1.55);
+ if(id==='roupa_viajante'){
+  for(const side of [-1,1])avatarShape(g,'#55453a',[[side*2,8],[side*7,8],[side*7,17],[side*2,17]]);
+  drawTravelerClothes(g,item.color);
+ }else if(id==='capa_viajante'){
+  avatarShape(g,item.color,[[-5,-13],[5,-13],[10,-7],[17,13],[0,17],[-17,13],[-10,-7]]);
+  avatarShape(g,'#9f9470',[[-5,-13],[0,-9],[5,-13],[3,-6],[-3,-6]]);
+ }else if(id==='botas_couro'){
+  for(const x of [-9,4]){
+   avatarShape(g,'#87593e',[[x,-10],[x+7,-10],[x+6,5],[x+10,9],[x+10,12],[x-1,12]]);
+   g.fillStyle='#c99762';g.fillRect(x,0,7,1.4);
+  }
+ }else{
+  g.translate(0,20);drawCowboyHat(g);
+ }
+ return icon;
+}
 function inventoryIcon(name){
  const item=characterItems[name];
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -1001,7 +1049,9 @@ function renderCharacterEquipment(ent){
    const button=document.createElement('button');button.type='button';button.className='inventory-cell';
    const name=storedName||ent.inventory[index];
    if(slot)button.dataset.slot=slot;
-   const {art,symbol}=name?inventoryIcon(name):{};
+   const illustration=name?clothingInventoryIcon(name):null;
+   const {art,symbol}=name&&!illustration?inventoryIcon(name):{};
+   if(illustration)button.append(illustration);
    if(!name&&slot)button.append(emptyEquipmentIcon(slot));
    if(art||symbol){
      const icon=document.createElement(art?'img':'span');
@@ -1144,6 +1194,7 @@ const marketItems=[{id:'mochila_viagem',nome:'Mochila de Viagem',categoria:'Expl
  ...mesaItemCatalog.filter(item=>item.disponivelCampanha==='true'&&
  item.preco&&Number.isFinite(Number(item.preco))&&Number(item.preco)>=0)];
 let marketActor=null;
+let marketMode='buy';
 function creditLabel(amount){
  return Number(amount||0).toLocaleString(siteLanguage)+' '+translateSiteText('créditos');
 }
@@ -1155,6 +1206,7 @@ function openCharacterMarket(){
  const actor=getSelectedEntity();
  if(!canShop(actor))return;
  marketActor=actor;
+ marketMode='buy';
  document.getElementById('marketSearch').value='';
  document.getElementById('marketStatus').textContent='';
  renderCharacterMarket();
@@ -1169,11 +1221,15 @@ function buyCharacterMarketItem(id,actor=marketActor){
    return false;
  }
  beginEdit();
- const previousBalance=actor.credits;
+ const previousBalance=actor.credits,previousCells=actor.inventoryCells;
  actor.credits-=Number(item.preco);
- actor.inventory.push(item.nome);
+ const stored=storeInBackpack(actor,item.nome);
+ if(!stored&&characterItems[item.nome]?.slot==='pack')actor.inventory.push(item.nome);
+ else if(!stored){
+   actor.credits=previousBalance;finishEdit();return false;
+ }
  if(!saveBank()){
-   actor.inventory.pop();
+   actor.inventory.pop();actor.inventoryCells=previousCells;
    actor.credits=previousBalance;
    finishEdit();
    return false;
@@ -1182,12 +1238,62 @@ function buyCharacterMarketItem(id,actor=marketActor){
  updateUI();
  return true;
 }
+function setCharacterMarketMode(mode){
+ marketMode=mode;
+ document.getElementById('marketStatus').textContent='';
+ renderCharacterMarket();
+}
+function marketResalePrice(name){
+ const item=marketItems.find(entry=>entry.nome===name);
+ const price=Number(item?.preco);
+ return price>=2?Math.floor(price*.75):0;
+}
+function sellCharacterMarketItem(index,name,actor=marketActor){
+ if(guestPage||!canShop(actor)||actor.inventory[index]!==name||
+    [...equippedInventoryIndices(actor).values()].includes(index))return false;
+ const price=marketResalePrice(name);
+ if(price<=0)return false;
+ const cells=actor.inventoryCells?.slice(),previousBalance=actor.credits;
+ beginEdit();
+ actor.inventory.splice(index,1);actor.inventoryCells?.splice(index,1);
+ actor.credits+=price;
+ if(!saveBank()){
+  actor.inventory.splice(index,0,name);actor.inventoryCells=cells;actor.credits=previousBalance;
+  finishEdit();return false;
+ }
+ finishEdit();updateUI();return true;
+}
 function renderCharacterMarket(){
  if(!canShop(marketActor))return;
  const actor=marketActor;
  const search=document.getElementById('marketSearch').value.trim().toLocaleLowerCase(siteLanguage);
  document.getElementById('marketBalance').textContent=translateSiteText('Saldo')+' · '+creditLabel(actor.credits);
  const root=document.getElementById('marketItems');
+ document.getElementById('marketBuyMode').setAttribute('aria-pressed',String(marketMode==='buy'));
+ document.getElementById('marketSellMode').setAttribute('aria-pressed',String(marketMode==='sell'));
+ const sharedUnavailable=guestPage&&cloudCampaignEnabled;
+ if(sharedUnavailable)document.getElementById('marketStatus').textContent=
+   sessionLabel('Compras e vendas na campanha compartilhada ainda não estão disponíveis.','联机战役暂时无法在商城买卖。');
+ if(marketMode==='sell'){
+   const equipped=new Set(equippedInventoryIndices(actor).values());
+   const rows=actor.inventory.map((name,index)=>({name,index,price:marketResalePrice(name)}))
+    .filter(({name,index,price})=>price>0&&!equipped.has(index)&&characterItemName(name).toLocaleLowerCase(siteLanguage).includes(search))
+    .map(({name,index,price})=>{
+     const row=document.createElement('div');row.className='market-item row';
+     const label=document.createElement('span');label.textContent=characterItemName(name)+' · '+creditLabel(price);
+     const button=characterActionButton('Vender',()=>{
+      if(!sellCharacterMarketItem(index,name))return;
+      renderCharacterMarket();
+      document.getElementById('marketStatus').textContent=sessionLabel('Item vendido.','物品已售出。');
+     });
+     button.disabled=guestPage;
+     row.append(label,button);return row;
+    });
+   root.replaceChildren(...rows);
+   if(!rows.length)root.textContent=sessionLabel('Nenhum item disponível para venda.','没有可出售的物品。');
+   return;
+ }
+
  const matching=marketItems.filter(item=>
    [item.nome,characterItemName(item.nome),item.categoria,translateSiteText(item.categoria)]
      .some(value=>value.toLocaleLowerCase(siteLanguage).includes(search))
@@ -1208,7 +1314,7 @@ function renderCharacterMarket(){
      }
    });
    buy.dataset.price=item.preco;
-   buy.disabled=Number(item.preco)>actor.credits;
+   buy.disabled=sharedUnavailable||Number(item.preco)>actor.credits;
    row.append(summary,description,buy);
    return row;
  }));

@@ -1,4 +1,6 @@
 const SITE_ZH = new Map(`
+Vender|出售
+
 Cardume colorido|彩色鱼群
 
 Chifres|龙角

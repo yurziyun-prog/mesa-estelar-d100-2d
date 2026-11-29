@@ -651,7 +651,7 @@
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=winter-exposure" defer></script>
 <script src="js/world-clock.js?v=armor-communicator" defer></script>
-<script src="js/gameplay.js?v=grounded-player" defer></script>
+<script src="js/gameplay.js?v=travel-market" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -659,7 +659,7 @@
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
-<script src="js/i18n.js?v=harvest-gear" defer></script>
+<script src="js/i18n.js?v=travel-market" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
 <script src="js/player-session.js?v=online-spawn" defer></script>
@@ -681,16 +681,16 @@
 <script src="js/material-damage.js?v=winter-exposure" defer></script>
 <script src="js/character-catalog.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/item-catalog.js?v=armor-communicator" defer></script>
-<script src="js/mesa-creatures.js?v=dragon-avatars" defer></script>
+<script src="js/mesa-creatures.js?v=travel-market" defer></script>
 <script src="js/mesa-character-import.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/equipment-devices.js?v=helmet-lights-walking" defer></script>
-<script src="js/character-system.js?v=swimming-fish" defer></script>
+<script src="js/character-system.js?v=travel-market" defer></script>
 <script src="js/creature-combat.js?v=winter-exposure" defer></script>
 <script src="js/game-audio.js?v=sound-volume" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>
 <script src="js/vaelkor-facility.js?v=weather-controls-puzzles" defer></script>
 <script src="js/exposure.js?v=winter-exposure" defer></script>
-<script src="js/sergio-hen.js?v=harvest-gear" defer></script>
+<script src="js/sergio-hen.js?v=travel-market" defer></script>
 <script src="js/game-music.js?v=sound-volume" defer></script>
 <script src="js/main.js?v=grounded-player" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
@@ -759,6 +759,10 @@
     <form method="dialog"><button class="btn">Fechar</button></form>
   </div>
   <p id="marketBalance"></p>
+  <div class="row market-mode">
+    <button class="btn" id="marketBuyMode" aria-pressed="true" onclick="setCharacterMarketMode('buy')">Comprar</button>
+    <button class="btn" id="marketSellMode" aria-pressed="false" onclick="setCharacterMarketMode('sell')">Vender</button>
+  </div>
   <label for="marketSearch">Buscar itens</label>
   <input id="marketSearch" type="search" class="ctrl" placeholder="Nome ou categoria" oninput="renderCharacterMarket()">
   <p id="marketStatus" role="status"></p>
