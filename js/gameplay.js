@@ -152,11 +152,42 @@ const CLOSED_DOOR_RADIUS=24;
 function doorOccupants(entity){
  return state.entities.filter(other=>other.sceneId===entity.sceneId&&other.floor===entity.floor);
 }
-function doorClosingBlocked(door,entity){
- return doorOccupants(entity).some(other=>
-   Math.hypot(other.x-door.x,other.y-door.y)<CLOSED_DOOR_RADIUS||
-   openDoorPassageAt(door,other.x,other.y,0)
- );
+function clearDoorForClosing(door,entity,floor){
+ const occupants=doorOccupants(entity).filter(other=>
+  Math.hypot(other.x-door.x,other.y-door.y)<CLOSED_DOOR_RADIUS||
+  openDoorPassageAt(door,other.x,other.y));
+ if(!occupants.length)return true;
+ const vertical=door.orient==='v';
+ const point=(across,along)=>vertical?{x:door.x+across,y:door.y+along}:{x:door.x+along,y:door.y+across};
+ const indoors=({x,y})=>floor.areas.some(area=>isStructuralSlab(area)&&pointInArchitectArea(area,x,y))||
+  (floor.buildings||[]).some(room=>room.hasFloor&&buildingDistance(x,y,room)<0);
+ const positiveInside=indoors(point(40,0)),negativeInside=indoors(point(-40,0));
+ const moved=[];
+ const occupied=(actor,x,y)=>doorOccupants(entity).some(other=>other!==actor&&Math.hypot(x-other.x,y-other.y)<25);
+ for(const actor of occupants){
+  const across=vertical?actor.x-door.x:actor.y-door.y;
+  const along=vertical?actor.y-door.y:actor.x-door.x;
+  const preference=actor===entity&&positiveInside!==negativeInside?(positiveInside?-1:1):Math.sign(across)||1;
+  let landing=null;
+  for(const side of [preference,-preference]){
+   for(const distance of [30,38,46,54]){
+    const {x,y}=point(side*distance,along);
+    if(waterDepthAt(floor,x,y)==='deep'||occupied(actor,x,y)||crossesWall(floor,actor.x,actor.y,x,y))continue;
+    door.open=false;
+    let safe;
+    try{safe=canMoveTo(actor.floor,x,y);}finally{door.open=true;}
+    if(safe){landing={x,y};break;}
+   }
+   if(landing)break;
+  }
+  if(!landing){
+   for(const [other,x,y] of moved)Object.assign(other,{x,y});
+   return false;
+  }
+  moved.push([actor,actor.x,actor.y]);
+  Object.assign(actor,landing);
+ }
+ return true;
 }
 // Let old saves escape a closed door only by moving away on the same side.
 function escapingClosedDoor(door,x,y,walker){
@@ -341,8 +372,8 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
       say(entity,siteLanguage==='zh-CN'?'激光门已锁定，请找安保面板。':'Barreira laser ativa. Procure o painel de segurança.');return;
     }
     const wasOpen=door.open;
-    if(wasOpen&&doorClosingBlocked(door,entity)){
-      say(entity,siteLanguage==='zh-CN'?'门口有人，先让开再关门。':'A passagem está ocupada. Afaste-se da porta para fechar.');
+    if(wasOpen&&!clearDoorForClosing(door,entity,floor)){
+      say(entity,siteLanguage==='zh-CN'?'门边没有安全的落脚点，请先让开。':'Não há espaço seguro ao lado da porta. Afaste-se para fechar.');
       return;
     }
     if (door.lockCode && !door.open) {
