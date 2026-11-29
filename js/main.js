@@ -176,7 +176,7 @@ function setupInputs() {
         let dx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0);
         let dy=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
         if(!dx&&!dy) {dx=ent.facingX||0;dy=ent.facingY||1;}
-        if(!attemptJump(ent,dx,dy))tryJumpDownFromUnfinishedFloor(ent,dx,dy);
+        if(!correctLocalUnsupportedFloor(ent)&&!attemptJump(ent,dx,dy))tryJumpDownFromUnfinishedFloor(ent,dx,dy);
       }
       return;
     }
@@ -424,6 +424,7 @@ function updateSimulation(elapsed) {
 }
 function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){
     if (ent.hp>0&&ent.sceneId === state.activeSceneId&&!actorIncapacitated(ent)) {
+      if(!guestPage&&correctLocalUnsupportedFloor(ent))return;
       // 攀爬期间锁定水平输入，动画逐帧运行，完成时才进入相邻楼层。
       if(!sameFloorOnly&&advanceStairClimb(ent))return;
       if(!sameFloorOnly&&trackHoverLift(ent))return;

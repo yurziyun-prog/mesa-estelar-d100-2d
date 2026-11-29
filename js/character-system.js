@@ -933,6 +933,12 @@ function inventoryIcon(name){
  return {art:'rpg_chest'};
 }
 
+function suitHelmetActions(ent){
+ const attach=!armorCoversSlot(ent,'head');
+ const actions=[[armorHelmetActionLabel(attach),()=>setArmorHelmet(ent,attach)]];
+ if(!attach&&equipmentLightCapable(ent,'head'))actions.unshift(equipmentLightAction(ent,'head'));
+ return actions;
+}
 let selectedInventoryItem=null;
 function renderCharacterEquipment(ent){
  renderHenPouch(ent);
@@ -977,8 +983,7 @@ function renderCharacterEquipment(ent){
    if(slot==='wrist'&&isCommunicator(name))details.append(characterActionButton(
      sessionLabel('Ações do comunicador','通讯器功能'),()=>openCommunicatorOptions(ent)));
    if(slot==='body'&&name===fullBodyArmorName(ent)){
-     const attach=!armorCoversSlot(ent,'head');
-     details.append(characterActionButton(armorHelmetActionLabel(attach),()=>setArmorHelmet(ent,attach)));
+     for(const [label,run] of suitHelmetActions(ent))details.append(characterActionButton(label,run));
    }
    else if(item?.slot){
      details.append(action('Equipar','equip'));
@@ -1048,9 +1053,7 @@ function renderCharacterEquipment(ent){
      if(slot==='head'){
        button.oncontextmenu=event=>{
          event.preventDefault();
-         const actions=[[armorHelmetActionLabel(false),()=>setArmorHelmet(ent,false)]];
-         if(equipmentLightCapable(ent,'head'))actions.unshift(equipmentLightAction(ent,'head'));
-         openEquipmentOptions(actions);
+         openEquipmentOptions(suitHelmetActions(ent));
        };
        setTarget(button,source=>canEquipInSlot(source.name,'head'),
          source=>characterItemAction(ent,source.name,'equip','head',source.slot));
@@ -1080,8 +1083,7 @@ function renderCharacterEquipment(ent){
      button.replaceChildren(armorPieceIcon(suit,slot));
      button.oncontextmenu=event=>{
        event.preventDefault();
-       const attach=!armorCoversSlot(ent,'head');
-       openEquipmentOptions([[armorHelmetActionLabel(attach),()=>setArmorHelmet(ent,attach)]]);
+       openEquipmentOptions(suitHelmetActions(ent));
      };
    }
    if(slot==='leftHand'&&twoHandedItem(ent.equipment?.hand)){

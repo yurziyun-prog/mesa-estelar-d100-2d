@@ -285,6 +285,36 @@ function canWalkStep(ent,x,y){
  }
  return false;
 }
+function findUnsupportedFloorCorrection(actor,scene){
+ const floor=scene?.floors[actor.floor];
+ if(!floor||actor.stairClimb||actor.sleepPose||actor.seatPose||liftRides.has(actor))return null;
+ const {x,y}=actor;
+ const level=floorLevel(scene,actor.floor);
+ if(level<=0||floor.stairs.some(stair=>Math.hypot(x-stair.x,y-stair.y)<72)||
+    hasBuiltFloorAt(floor,x,y)||onStructureTop(scene,actor.floor,x,y)||
+    canMoveTo(actor.floor,x,y,false,waterDepthAt(floor,x,y),null,actor,scene))return null;
+ const lower=scene.floors.map((_,index)=>index)
+  .filter(index=>floorLevel(scene,index)<level)
+  .sort((a,b)=>floorLevel(scene,b)-floorLevel(scene,a));
+ for(const index of lower){
+  const candidate=scene.floors[index];
+  if(canMoveTo(index,x,y,false,waterDepthAt(candidate,x,y),null,actor,scene))return index;
+ }
+ return null;
+}
+function correctLocalUnsupportedFloor(actor){
+ if(guestPage)return false;
+ const scene=state.scenes[actor.sceneId];
+ const target=findUnsupportedFloorCorrection(actor,scene);
+ if(target===null)return false;
+ actor.floor=target;
+ if(actor===activeActor()){
+  state.currentFloor=target;updateFloorLabel();
+ }
+ saveBank(true);
+ return true;
+}
+
 const walkingRecoveryAt=new WeakMap();
 function recoverBlockedWalkingStart(actor){
  const floor=getScene().floors[actor.floor];
@@ -581,6 +611,7 @@ function selectPlayerChar(id) {
   if(!candidate || candidate.type!=='pc')return;
   if(candidate.sceneId==null||candidate.floor<0){logEvent('📍 Esse personagem está na reserva. O Mestre deve colocá-lo no mapa primeiro.');return;}
   state.selectedEntityId = id;
+  correctLocalUnsupportedFloor(candidate);
   const ent = getSelectedEntity();
   if (ent) {
     state.activeSceneId = ent.sceneId;
@@ -752,6 +783,7 @@ function createGmNpc(){
 
 // 从无楼板的楼梯顶端向下跳：只有下层存在真实、无碰撞的落脚处才允许。
 function tryJumpDownFromUnfinishedFloor(ent,dx,dy){
+ if(correctLocalUnsupportedFloor(ent))return true;
  const scene=getScene(),floor=scene.floors[ent.floor];
  if(!floor||ent.stairClimb||performance.now()<(ent.stairCooldown||0))return false;
  const level=floorLevel(scene,ent.floor);

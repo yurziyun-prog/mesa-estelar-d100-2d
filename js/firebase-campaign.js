@@ -150,6 +150,10 @@ function jumpCloudCampaignActor(){
  let dx=Number(Boolean(keys.d||keys.arrowright))-Number(Boolean(keys.a||keys.arrowleft));
  let dy=Number(Boolean(keys.s||keys.arrowdown))-Number(Boolean(keys.w||keys.arrowup));
  if(!dx&&!dy){dx=actor.facingX||0;dy=actor.facingY||Number(!dx);}
+ if(findUnsupportedFloorCorrection(actor,getScene())!==null){
+  worldNotice(sessionLabel('A posição está num andar sem piso. Aguardando o Mestre sincronizar o andar correto.','当前位置所在楼层没有地板，正在等待主持人同步正确楼层。'));
+  return;
+ }
  const floor=actor.floor;
  if(attemptJump(actor,dx,dy)&&actor.floor===floor)cloudCampaign.nextWrite=0;
 }
@@ -284,6 +288,17 @@ function hydrateCloudSceneActors(actors,sceneId,scene,ownId){
    ...(position.appearance?{appearance:position.appearance}:{})}];
  });
 }
+async function repairCloudUnsupportedFloor(cloud,id,actor,position){
+ const target=findUnsupportedFloorCorrection({...actor,...position},state.scenes[position.sceneId]);
+ if(target===null)return;
+ const ref=cloudCampaignRef(cloud,id,'positions',actor.id);
+ await cloud.store.runTransaction(cloud.db,async transaction=>{
+  const saved=(await transaction.get(ref)).data();
+  if(!saved||saved.revision!==position.revision||saved.floor!==position.floor||
+     saved.sceneId!==position.sceneId||saved.x!==position.x||saved.y!==position.y)return;
+  transaction.update(ref,{floor:target,revision:saved.revision+1});
+ });
+}
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
@@ -294,6 +309,7 @@ function watchCloudCampaignPositions(cloud,id){
    cloudKnownPositions.set(change.doc.id,position);
    const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId);
    if(actor)applyCloudAppearance(actor,position.appearance);
+   if(actor&&!guestPage)repairCloudUnsupportedFloor(cloud,id,actor,position).catch(()=>{});
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
     if(!cloudCampaign.transition&&actor.floor!==position.floor&&state.scenes[actor.sceneId]?.floors[position.floor]){
      actor.floor=position.floor;

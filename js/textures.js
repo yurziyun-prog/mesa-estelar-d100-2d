@@ -264,7 +264,9 @@ function drawUpperStairOpening(stair){
      if(insideCave(cave,stair.x,stair.y))drawCaveBase(cave);
    }
    for(const prop of lower.props||[]){
-     if(Math.hypot(prop.x-stair.x,prop.y-stair.y)<90)drawProp(prop);
+     if(Math.hypot(prop.x-stair.x,prop.y-stair.y)>=90)continue;
+     if(prop.type==='fishSchool')drawFishSchool(prop,lower);
+     else drawProp(prop);
    }
    for(const peer of lower.stairs||[]){
      if(peer.linkId&&peer.linkId===stair.linkId||(!peer.linkId&&Math.hypot(peer.x-stair.x,peer.y-stair.y)<3))
@@ -779,7 +781,8 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   for(const {prop} of remoteLifts(sc,floorIdx))drawProp({...prop,y:prop.y-liftOffset(prop)});
   [...floor.props].sort((a,b)=>(a.baseMetres||0)-(b.baseMetres||0)||reliefAt(floor,a.x,a.y)-reliefAt(floor,b.x,b.y)||(a.y-b.y)).forEach(p => {
     if(submergedRocks.has(p)||overheadDecorations.has(p.type))return;
-    if(plantTypes.has(p.type))drawPlantBase(p);
+    if(p.type==='fishSchool')drawFishSchool(p,floor);
+    else if(plantTypes.has(p.type))drawPlantBase(p);
     else{drawProp({...p,y:p.y-(p.baseMetres||0)*7-liftOffset(p)});drawFireEffect(p);}
   });
   if(state.mode==='architect'&&!isBelow&&typeof selectedMapObject!=='undefined'&&selectedMapObject){
@@ -1149,19 +1152,62 @@ function drawSleepingFurniture(p){
   }
   ctx.restore();
 }
+const fishSchoolMotion=new WeakMap();
+const fishColors=['#ffad55','#6ed9d4','#ff7c95','#b6aaff','#ffdf78'];
+function swimFish(fish,school,elapsed,now,inWater){
+ const dx=school.x-fish.x,dy=school.y-fish.y;
+ const target=Math.atan2(dy,dx);
+ let turn=Math.sin(now/1500+fish.phase)*.7;
+ if(Math.hypot(dx,dy)>25)turn+=Math.atan2(Math.sin(target-fish.heading),Math.cos(target-fish.heading))*2.1;
+ const heading=fish.heading+turn*elapsed;
+ const travel=elapsed*fish.speed;
+ for(const offset of [0,.72,-.72,1.5,-1.5,Math.PI]){
+  const angle=heading+offset,c=Math.cos(angle),s=Math.sin(angle);
+  const x=fish.x+c*travel,y=fish.y+s*travel;
+  if(Math.hypot(x-school.x,y-school.y)>37||
+    !inWater(x,y)||!inWater(x+c*5,y+s*5)||!inWater(x-c*5,y-s*5))continue;
+  Object.assign(fish,{x,y,heading:angle});
+  return;
+ }
+ fish.heading+=elapsed*2;
+}
+function drawFishSchool(school,floor){
+ const ice=iceProgress(getScene()?.weather);
+ const inWater=(x,y)=>{
+  const depth=liquidWaterDepthAt(floor,x,y);
+  return Boolean(depth&&!iceSupportsWalking(ice,depth));
+ };
+ if(!inWater(school.x,school.y))return;
+ const now=performance.now();
+ let motion=fishSchoolMotion.get(school);
+ if(!motion||motion.x!==school.x||motion.y!==school.y){
+  motion={x:school.x,y:school.y,last:now,fish:fishColors.map((color,i)=>{
+   const heading=i*2.399+.45;
+   const x=school.x+Math.cos(heading)*(7+i*3),y=school.y+Math.sin(heading)*(7+i*3);
+   return {...(inWater(x,y)?{x,y}:{x:school.x,y:school.y}),color,heading,phase:i*1.73,speed:12+i*2};
+  })};
+  fishSchoolMotion.set(school,motion);
+ }
+ const reduced=terrainMotionPreference.matches;
+ const elapsed=Math.max(0,Math.min(.065,(now-motion.last)/1000));
+ motion.last=now;
+ ctx.save();
+ for(const fish of motion.fish){
+  if(!inWater(fish.x,fish.y))Object.assign(fish,{x:school.x,y:school.y});
+  if(!reduced)swimFish(fish,school,elapsed,now,inWater);
+  const tail=reduced?0:Math.sin(now/76+fish.phase)*1.3;
+  ctx.save();ctx.translate(fish.x,fish.y);ctx.rotate(fish.heading);
+  ctx.globalAlpha*=.72;
+  ctx.fillStyle=fish.color;ctx.beginPath();ctx.ellipse(0,0,4.8,2,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(-7,-2.05+tail);ctx.lineTo(-6.2,tail);
+  ctx.lineTo(-7,2.05+tail);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#e5ffedbb';ctx.fillRect(-.4,-1.3,2.7,.5);
+  ctx.fillStyle='#143039';ctx.fillRect(2.2,-.7,.8,.8);
+  ctx.restore();
+ }
+ ctx.restore();
+}
 function drawProp(p) {
-  if(p.type==='fishSchool'){
-    ctx.save();ctx.translate(p.x,p.y);ctx.globalAlpha*=.78;
-    const palette=['#ffad55','#6ed9d4','#ff7c95','#b6aaff','#ffdf78'];
-    for(const [i,color] of palette.entries()){
-      ctx.save();ctx.translate((i%3-1)*13,(Math.floor(i/3)-.5)*15+(i%2)*4);
-      ctx.rotate((i%2?.9:-.7)+i*.22);
-      ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,0,5,2.2,0,0,Math.PI*2);ctx.fill();
-      ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(-8,-2.8);ctx.lineTo(-8,2.8);ctx.closePath();ctx.fill();
-      ctx.fillStyle='#123444';ctx.fillRect(2,-1,1,1);ctx.restore();
-    }
-    ctx.restore();return;
-  }
   if(p.type==='windowCurtain'){
     ctx.save();ctx.translate(p.x,p.y);drawWindowCurtain(54,{closed:true,color:p.color});ctx.restore();return;
   }
