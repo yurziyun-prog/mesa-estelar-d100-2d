@@ -25,9 +25,10 @@ let onlineMusic='';
 let currentGameTrack='';
 let gameMusicAllowed=localStorage.getItem('mesa_music_disabled')!=='true';
 function updateGameMusic(){
+ gameMusicAudio.volume=.38*audioLevels.master*audioLevels.music;
  const login=document.getElementById('playerSessionLogin').open;
  const track=login?'sonar-tuning':guestPage?onlineMusic:sceneMusic.get(state?.activeSceneId);
- const valid=(login||gameMusicAllowed&&!soundMuted)&&Object.hasOwn(gameTracks,track);
+ const valid=gameMusicAudio.volume>0&&(login||gameMusicAllowed&&!soundMuted)&&Object.hasOwn(gameTracks,track);
  if(!valid){gameMusicAudio.pause();return;}
  if(track!==currentGameTrack){
   currentGameTrack=track;

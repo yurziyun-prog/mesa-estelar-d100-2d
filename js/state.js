@@ -289,14 +289,15 @@ function playMapSavedSound(){
   // Só toca após um salvamento manual concluído, dentro do gesto do usuário.
   try{
     const Audio=window.AudioContext||window.webkitAudioContext;
-    if(!Audio)return;
+    const volume=.075*audioLevels.master*audioLevels.effects;
+    if(!Audio||soundMuted||volume<=.0001)return;
     const audio=new Audio(),now=audio.currentTime;
     for(const [index,note] of [523.25,659.25,783.99].entries()){
       const osc=audio.createOscillator(),gain=audio.createGain();
       const start=now+index*.075;
       osc.type='sine';osc.frequency.value=note;
       gain.gain.setValueAtTime(.0001,start);
-      gain.gain.exponentialRampToValueAtTime(.075,start+.012);
+      gain.gain.exponentialRampToValueAtTime(volume,start+.012);
       gain.gain.exponentialRampToValueAtTime(.0001,start+.18);
       osc.connect(gain);gain.connect(audio.destination);
       osc.start(start);osc.stop(start+.19);

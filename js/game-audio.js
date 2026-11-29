@@ -11,39 +11,59 @@ for(const surface of ['grass','dirt','stone','wood']){
  for(const gait of ['walk','run'])soundClips[surface+'-'+gait]=['a','b'].map(variant=>'step-wasd-'+surface+'-'+gait+'-'+variant);
 }
 const playingSounds=new Set();
+const voiceLevels=new WeakMap();
 const actorStepAt=new Map();
 const audioPreference='mesa2d-sound-muted';
 let soundMuted=localStorage.getItem(audioPreference)==='true';
 
-const audioLevels={steps:.60,weather:.75,effects:1};
+const audioLevels={master:1,music:1,steps:.60,weather:.75,effects:1};
 try{
  const saved=JSON.parse(localStorage.getItem('mesa-audio-levels')||'null');
  for(const key of Object.keys(audioLevels))if(Number.isFinite(saved?.[key]))audioLevels[key]=Math.max(0,Math.min(1,saved[key]));
 }catch{}
-function drawAudioSettings(){
+function drawAudioSettings(root=document.getElementById('audioSettings')){
  const zh=siteLanguage==='zh-CN';
- const root=document.getElementById('audioSettings');
- root.replaceChildren(...Object.entries({steps:['Passos','脚步声'],weather:['Clima','天气声'],effects:['Efeitos','其他音效']}).map(([key,names])=>{
+ root.replaceChildren(...Object.entries({master:['Volume geral','总音量'],music:['Música','音乐'],steps:['Passos','脚步声'],weather:['Clima','天气声'],effects:['Efeitos','其他音效']}).map(([key,names])=>{
   const label=document.createElement('label');
-  label.style.display='block';label.textContent=names[zh?1:0]+' ';
+  label.className='audio-level';label.textContent=names[zh?1:0];
   const range=document.createElement('input'),value=document.createElement('output');
   range.type='range';range.min=0;range.max=100;range.value=Math.round(audioLevels[key]*100);
   value.textContent=range.value+'%';
   range.oninput=()=>{
    audioLevels[key]=Number(range.value)/100;value.textContent=range.value+'%';
    localStorage.setItem('mesa-audio-levels',JSON.stringify(audioLevels));
+   applyAudioLevels();
+   refreshGameSoundButton();
   };
-  label.append(range,' ',value);
+  range.setAttribute('aria-label',names[zh?1:0]);
+  label.append(range,value);
   return label;
  }));
 }
-let stepAudioContext=null;
+function openGameSound(){
+ const dialog=document.getElementById('gameSoundDialog');
+ drawAudioSettings(document.getElementById('gameSoundLevels'));
+ refreshGameSoundButton();
+ dialog.showModal();
+}
+function applyAudioLevels(){
+ if(gameAudioOutput)gameAudioOutput.gain.value=soundMuted?0:audioLevels.master;
+ for(const voice of playingSounds){
+  const {volume,group}=voiceLevels.get(voice);
+  voice.volume=Math.min(1,volume*audioLevels[group]*audioLevels.master);
+ }
+ updateGameMusic();
+}
+let stepAudioContext=null,gameAudioOutput=null;
 const stepBuffers=new Map();
 function unlockGameAudio(){
  const AudioEngine=window.AudioContext||window.webkitAudioContext;
  if(!AudioEngine)return;
  if(!stepAudioContext){
   stepAudioContext=new AudioEngine();
+  gameAudioOutput=stepAudioContext.createGain();
+  gameAudioOutput.gain.value=soundMuted?0:audioLevels.master;
+  gameAudioOutput.connect(stepAudioContext.destination);
   for(const [kind,clips] of Object.entries(soundClips)){
    if(!kind.includes('-walk')&&!kind.includes('-run')&&kind!=='tallGrass'&&kind!=='water')continue;
    for(const clip of clips)fetch('assets/audio/'+clip+'.ogg')
@@ -54,19 +74,20 @@ function unlockGameAudio(){
  if(stepAudioContext.state!=='running')stepAudioContext.resume().catch(()=>{});
 }
 function playGameSound(kind,volume=.32,playbackRate=1,group='effects'){
- volume*=audioLevels[group];
- if(volume<=0)return;
+ const gainLevel=volume*audioLevels[group];
+ if(gainLevel<=0||audioLevels.master<=0)return;
  const clips=soundClips[kind];
  if(soundMuted||!clips||playingSounds.size>=8||document.hidden)return;
  const clip=clips[Math.floor(Math.random()*clips.length)];
  const buffer=stepBuffers.get(clip);
  if(buffer&&stepAudioContext?.state==='running'){
   const source=stepAudioContext.createBufferSource(),gain=stepAudioContext.createGain();
-  source.buffer=buffer;source.playbackRate.value=playbackRate;gain.gain.value=volume;
-  source.connect(gain).connect(stepAudioContext.destination);source.start();return;
+  source.buffer=buffer;source.playbackRate.value=playbackRate;gain.gain.value=gainLevel;
+  source.connect(gain).connect(gameAudioOutput);source.start();return;
  }
  const voice=new Audio('assets/audio/'+clip+'.ogg');
- voice.volume=volume;
+ voiceLevels.set(voice,{volume,group});
+ voice.volume=Math.min(1,gainLevel*audioLevels.master);
  voice.playbackRate=playbackRate;
  const release=()=>playingSounds.delete(voice);
  voice.addEventListener('ended',release,{once:true});
@@ -76,8 +97,10 @@ function playGameSound(kind,volume=.32,playbackRate=1,group='effects'){
 }
 function refreshGameSoundButton(){
  const button=document.getElementById('gameSoundButton');
- button.textContent=translateSiteText(soundMuted?'🔇 Som desligado':'🔊 Som ligado');
- button.setAttribute('aria-pressed',String(!soundMuted));
+ button.textContent=(soundMuted||audioLevels.master===0?'🔇 ':'🔊 ')+sessionLabel('Som','声音');
+ const mute=document.getElementById('gameSoundMute');
+ mute.textContent=soundMuted?sessionLabel('Ativar som','取消静音'):sessionLabel('Silenciar','静音');
+ mute.setAttribute('aria-pressed',String(soundMuted));
 }
 function toggleGameSound(){
  soundMuted=!soundMuted;
@@ -87,7 +110,7 @@ function toggleGameSound(){
    playingSounds.clear();
  }
  refreshGameSoundButton();
- updateGameMusic();
+ applyAudioLevels();
 }
 function playActorStep(ent){
  if(playerHostView||soundMuted||ent!==activeActor()||ent.sceneId!==state.activeSceneId||ent.floor!==state.currentFloor)return;

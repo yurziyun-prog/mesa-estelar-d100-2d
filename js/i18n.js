@@ -1,5 +1,8 @@
 const SITE_ZH = new Map(`
 Música|音乐
+Som|声音
+Silenciar|静音
+Ativar som|取消静音
 Créditos|鸣谢
 Construção pessoal|个人建造区
 Ver oficina recebida|查看收到的作品

@@ -154,7 +154,7 @@ function sceneWeatherAudio(kind,sheltered){
    const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
    source.buffer=weatherNoise.get(sound);source.loop=true;
    filter.type=sound==='rain'?'highpass':'lowpass';filter.frequency.value=sound==='rain'?500:420;
-   source.connect(filter).connect(gain).connect(audio.destination);gain.gain.value=0;source.start();
+   source.connect(filter).connect(gain).connect(gameAudioOutput);gain.gain.value=0;source.start();
    activeWeatherSound={kind,source,gain};
   }
  }
@@ -171,7 +171,7 @@ function playWeatherThunder(sheltered){
  const volume=(sheltered?.05:.16)*audioLevels.weather;
  if(volume<=.001)return;
  gain.gain.setValueAtTime(volume,at);gain.gain.exponentialRampToValueAtTime(.001,at+3.3);
- gain.connect(audio.destination);
+ gain.connect(gameAudioOutput);
  const source=audio.createBufferSource(),filter=audio.createBiquadFilter();
  source.buffer=weatherNoise.get('rain');if(!source.buffer)return;
  source.loop=true;filter.type='lowpass';filter.frequency.setValueAtTime(sheltered?380:2400,at);

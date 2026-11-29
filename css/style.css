@@ -644,3 +644,14 @@ body:not(.personal-workshop) .workshop-share,
 .personal-workshop #newSceneName,
 .personal-workshop [onclick^="openTerrainDialog(Boolean"],
 .workshop-preview .workshop-share {display:none!important}
+
+#gameSoundButton {white-space:nowrap}
+.audio-level {
+  display:grid;
+  grid-template-columns:85px minmax(80px,1fr) 3.2em;
+  align-items:center;
+  gap:.6em;
+  margin:12px 0;
+}
+.audio-level input {width:100%;accent-color:#58cce8}
+.audio-level output {text-align:right;font-variant-numeric:tabular-nums}
