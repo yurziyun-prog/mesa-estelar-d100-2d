@@ -557,3 +557,74 @@ html .character-section-title, html[lang="zh-CN"] .character-section-title {
 .guest-player [onclick^="openMesaCloud"],
 .guest-player [onclick^="exportJSON"],
 .guest-player [onclick*="importFile"] { display:none !important; }
+
+/* The campaign sign-in is a full entry screen; the game remains behind the modal. */
+#playerSessionLogin.mesa-account-login {
+  margin: auto;
+  width: min(430px, calc(100vw - 36px));
+  max-width: none;
+  padding: clamp(22px, 6vw, 42px);
+  border: 1px solid #7295bc70;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #24324a, #131c30 76%);
+  box-shadow: 0 24px 72px #030913cf, inset 0 1px 0 #afc8e52b;
+  color: #eff5ff;
+  text-align: center;
+}
+#playerSessionLogin.mesa-account-login::backdrop {
+  background:
+    radial-gradient(1px 1px at 31px 18px,#cfedff99 86%,transparent) 0 0 / 113px 137px,
+    radial-gradient(1px 1px at 69px 103px,#dbe9fb78 85%,transparent) 0 0 / 163px 181px,
+    radial-gradient(ellipse at 26% 23%, #373261 0, transparent 48%),
+    radial-gradient(ellipse at 78% 79%, #153e5e 0, transparent 41%),
+    #090f22;
+}
+#playerSessionLogin.mesa-account-login h3 {
+  margin: 18px 0 23px;
+  color: #f1f6ff;
+  font-size: clamp(24px, 6vw, 34px);
+  line-height: 1.15;
+}
+#playerSessionLogin.mesa-account-login form,
+#playerSessionLogin.mesa-account-login .mesa-login-fields {
+  display: grid;
+  gap: 12px;
+}
+#playerSessionLogin.mesa-account-login .mesa-login-language {
+  border-color: #7892b36e;
+  border-radius: 20px;
+  padding: 5px 12px;
+}
+#playerSessionLogin.mesa-account-login form .ctrl,
+#playerSessionLogin.mesa-account-login form .btn {
+  width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+#playerSessionLogin.mesa-account-login form .ctrl::placeholder {color:#a9bed9;}
+#playerSessionLogin.mesa-account-login form select[hidden],
+#playerSessionLogin.mesa-account-login form.choosing-character .mesa-login-fields,
+#playerSessionLogin.mesa-account-login form.choosing-character .mesa-login-reset {display:none;}
+#playerSessionLogin.mesa-account-login [type=submit] {
+  border-color: #65e4ff70;
+  background: linear-gradient(135deg, #39d7ff, #1395c4);
+  color: #082338;
+  font-weight: 750;
+}
+#playerSessionLogin.mesa-account-login .mesa-login-reset {
+  background: #202e47;
+  color: #d9e7fb;
+}
+#playerSessionLogin.mesa-account-login :focus-visible {
+  outline: 2px solid #80eaff;
+  outline-offset: 2px;
+}
+#playerSessionLogin.mesa-account-login #playerSessionLoginStatus {
+  margin: 14px 0 0;
+  color: #b9c9e2;
+  font-size: 13px;
+}
+#playerSessionLogin.mesa-account-login #playerSessionLoginStatus:empty {display:none;}

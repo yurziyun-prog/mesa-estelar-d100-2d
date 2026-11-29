@@ -295,6 +295,17 @@ service cloud.firestore {
         get(/databases/$(database)/documents/personagens/$(origem)).data.dono == request.auth.uid;
     }
 
+    function transicao2dPorEscada(campanha) {
+      let d = request.resource.data;
+      let anterior = resource.data;
+      let escada = get(/databases/$(database)/documents/mesa2dCampaigns/$(campanha)/scenes/$(anterior.sceneId)).data.stairs[d.stairLink];
+      return d.floor is int && d.floor >= 0 && escada.from == anterior.floor && escada.to == d.floor &&
+        anterior.x >= escada.x - 260 && anterior.x <= escada.x + 260 &&
+        anterior.y >= escada.y - 260 && anterior.y <= escada.y + 260 &&
+        d.x >= escada.arrivalX - 128 && d.x <= escada.arrivalX + 128 &&
+        d.y >= escada.arrivalY - 128 && d.y <= escada.arrivalY + 128;
+    }
+
     match /mesa2dPlayerAccess/{uid} {
       allow get: if ehDono(uid) || ehMestre();
       allow list, write: if ehMestre();
@@ -317,7 +328,10 @@ service cloud.firestore {
         allow read: if mestre2d(campanha) || temAcesso2d(campanha);
         allow write: if mestre2d(campanha);
         allow update: if autenticado() && personagem2dDoUsuario(campanha, ator) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','revision']) &&
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','revision']) ||
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','floor','stairLink','revision']) &&
+              request.resource.data.floor != resource.data.floor && request.resource.data.stairLink is string &&
+              transicao2dPorEscada(campanha))) &&
           request.resource.data.x is number && request.resource.data.x >= 0 && request.resource.data.x <= 100000 &&
           request.resource.data.y is number && request.resource.data.y >= 0 && request.resource.data.y <= 100000 &&
           request.resource.data.get('facingX',0) is number && request.resource.data.get('facingX',0) >= -1 && request.resource.data.get('facingX',0) <= 1 &&

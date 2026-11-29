@@ -65,6 +65,7 @@ function guestCommand(action,data={}){
  if(!guestPage)return false;
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
+  if(action==='interact'&&interactCloudCampaignStair())return true;
   if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta campanha na nuvem sincroniza apenas movimento nesta versão.','当前云端战役仅支持同步移动。'));
   return true;
  }

@@ -1,6 +1,6 @@
 const cloudCampaign={
  connection:null, id:null, actorId:null, unsubscribe:null, active:false,
- committed:null, pending:false, nextWrite:0, stopEnvironment:null, clock:null
+ committed:null, pending:false, nextWrite:0, stopEnvironment:null, clock:null, transition:null, stairs:null, stopScene:null, environment:null
 };
 const cloudCampaignEnabled=Boolean(globalThis.mesa2dCampaignFirebase);
 const cloudPositionFields=['x','y','facingX','facingY'];
@@ -77,18 +77,47 @@ function applyCloudCampaignClock(now=Date.now()){
  setMapDaylight(minute,true);
 }
 
+function applyCloudCampaignWeather(scene,sceneId){
+ const weather=cloudCampaign.environment;
+ if(!scene||!Object.hasOwn(weather||{},sceneId))return;
+ if(weather[sceneId])scene.weather=weather[sceneId];
+ else delete scene.weather;
+}
+function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
+ cloudCampaign.stopScene?.();
+ let lastSnapshot=initialSnapshot,sequence=0;
+ const ref=cloudCampaignRef(cloud,id,'scenes',sceneId);
+ cloudCampaign.stopScene=cloud.store.onSnapshot(ref,async document=>{
+  if(!document.exists()||cloudCampaign.id!==id)return;
+  const data=document.data();
+  cloudCampaign.stairs=data.stairs||null;
+  if(data.snapshot===lastSnapshot)return;
+  lastSnapshot=data.snapshot;
+  const update=++sequence;
+  try{
+   const content=JSON.parse(await unpackMesaCloudSnapshot(data.snapshot));
+   if(update!==sequence||!cloudCampaign.active||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
+   const actor=activeActor();
+   if(!actor||!content.scene?.floors[actor.floor])return;
+   const prior=new Map(state.entities.filter(ent=>ent.type==='pc').map(ent=>[ent.id,ent]));
+   state.entities=content.entities.filter(ent=>ent.id!==actor.id).map(ent=>{
+    const moved=prior.get(ent.id);
+    return moved&&ent.type==='pc'?{...ent,...cloudCampaignPosition(moved),floor:moved.floor}:ent;
+   }).concat(actor);
+   state.scenes[sceneId]=content.scene;
+   applyCloudCampaignWeather(content.scene,sceneId);
+   updateUI();
+  }catch{lastSnapshot=null;}
+ },()=>{});
+}
 function watchCloudCampaignEnvironment(cloud,id,sceneId){
  cloudCampaign.stopEnvironment?.();
  const ref=cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc);
  cloudCampaign.stopEnvironment=cloud.store.onSnapshot(ref,snapshot=>{
   if(cloudCampaign.id!==id||!snapshot.exists())return;
   const environment=snapshot.data();
-  const scene=state.scenes[sceneId];
-  if(scene&&Object.hasOwn(environment.weather||{},sceneId)){
-   const weather=environment.weather[sceneId];
-   if(weather)scene.weather=weather;
-   else delete scene.weather;
-  }
+  cloudCampaign.environment=environment.weather;
+  applyCloudCampaignWeather(state.scenes[sceneId],sceneId);
   if(Number.isFinite(environment.windStrength))state.windStrength=environment.windStrength;
   if(!Number.isFinite(environment.minute)||!Number.isFinite(environment.calendarEpoch))return;
   cloudCampaign.clock={
@@ -101,7 +130,7 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
 
 function jumpCloudCampaignActor(){
  const actor=activeActor();
- if(!cloudCampaign.active||!actor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||liftRides.has(actor))return;
+ if(!cloudCampaign.active||cloudCampaign.transition||!actor||actor.stairClimb||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||liftRides.has(actor))return;
  let dx=Number(Boolean(keys.d||keys.arrowright))-Number(Boolean(keys.a||keys.arrowleft));
  let dy=Number(Boolean(keys.s||keys.arrowdown))-Number(Boolean(keys.w||keys.arrowup));
  if(!dx&&!dy){dx=actor.facingX||0;dy=actor.facingY||Number(!dx);}
@@ -113,11 +142,16 @@ function stopCloudCampaign(){
  cloudCampaign.unsubscribe=null;
  cloudCampaign.stopEnvironment?.();
  cloudCampaign.stopEnvironment=null;
+ cloudCampaign.stopScene?.();
+ cloudCampaign.stopScene=null;
  cloudCampaign.clock=null;
+ cloudCampaign.environment=null;
  cloudCampaign.active=false;
  cloudCampaign.id=null;
  cloudCampaign.actorId=null;
  cloudCampaign.committed=null;
+ cloudCampaign.transition=null;
+ cloudCampaign.stairs=null;
 }
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
@@ -125,8 +159,28 @@ function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe=cloud.store.onSnapshot(collection,snapshot=>{
   for(const change of snapshot.docChanges()){
    const position=change.doc.data();
-   const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId&&ent.floor===position.floor);
-   if(actor&&(!guestPage||actor.id!==cloudCampaign.actorId))applyCloudCampaignPosition(actor,position);
+   const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId);
+   if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
+    if(!cloudCampaign.transition&&actor.floor!==position.floor&&state.scenes[actor.sceneId]?.floors[position.floor]){
+     actor.floor=position.floor;
+     delete actor.stairClimb;
+     delete actor.stairClimbProgress;
+     applyCloudCampaignPosition(actor,position);
+     cloudCampaign.committed={...cloudCampaignPosition(actor),floor:actor.floor};
+     state.currentFloor=actor.floor;
+     updateFloorLabel();recenterView(true);
+    }
+    continue;
+   }
+   if(actor){
+    const floorChanged=actor.floor!==position.floor;
+    if(floorChanged&&state.scenes[actor.sceneId]?.floors[position.floor]){
+     actor.floor=position.floor;
+     delete actor.stairClimb;
+     delete actor.stairClimbProgress;
+    }
+    applyCloudCampaignPosition(actor,position);
+   }
   }
  },()=>{
   stopCloudCampaign();
@@ -166,6 +220,7 @@ async function cloudCampaignGuestLogin(form){
   if(!actorId&&available.length>1){
    choices.replaceChildren(...available.map(({actorId,actor})=>new Option(actor.name,actorId)));
    choices.hidden=false;form.elements.email.disabled=true;form.elements.password.disabled=true;
+   form.classList.add('choosing-character');
    sessionStatus(cloudCampaignText('Escolha seu personagem.','请选择你的角色。'));
    return;
   }
@@ -174,17 +229,22 @@ async function cloudCampaignGuestLogin(form){
   if(!actor)throw Error('no-character');
   const position=(await store.getDocFromServer(cloudCampaignRef(cloud,id,'positions',actorId))).data();
   const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
-  const snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneDoc.data().snapshot));
+  const sceneData=sceneDoc.data();
+  const snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));
   Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
   snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
-  Object.assign(cloudCampaign,{active:true,id,actorId,committed:cloudCampaignPosition(actor),nextWrite:0});
+  Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,stairs:sceneData.stairs||null});
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
   watchCloudCampaignPositions(cloud,id);
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);
+  watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
  }catch(error){
   stopCloudCampaign();
+  form.elements.actor.hidden=true;
+  form.elements.email.disabled=false;form.elements.password.disabled=false;
+  form.classList.remove('choosing-character');
   guestToken=null;guestActorId=null;guestLastUpdate=0;
   sessionStatus(error.message==='no-character'||error.code==='permission-denied'?
    cloudCampaignText('Esta conta não tem um personagem publicado na campanha.','此账号没有已发布的战役角色。'):
@@ -193,16 +253,57 @@ async function cloudCampaignGuestLogin(form){
     cloudCampaignText('Não foi possível conectar à campanha.','无法连接到战役。'));
  }finally{cloudCampaign.pending=false;}
 }
+function cloudStairLinks(scene){
+ const links={};
+ for(const [floorIndex,floor] of scene.floors.entries()){
+  for(const [stairIndex,stair] of floor.stairs.entries()){
+   const other=findStairCounterpart(scene,floorIndex,stair);
+   if(other&&other.index!==floorIndex)links[floorIndex+'_'+stairIndex]={
+    from:floorIndex,to:other.index,x:stair.x,y:stair.y,arrivalX:other.stair.x,arrivalY:other.stair.y
+   };
+  }
+ }
+ return links;
+}
+function cloudStairKey(actor,stair){
+ return actor.floor+'_'+getScene().floors[actor.floor].stairs.indexOf(stair);
+}
+function cloudCanUseStair(actor,stair){
+ return !guestPage||!cloudCampaignEnabled||Boolean(cloudCampaign.stairs?.[cloudStairKey(actor,stair)]);
+}
+function recordCloudStairTransfer(actor,key,origin){
+ if(!guestPage||!cloudCampaignEnabled)return;
+ cloudCampaign.transition={key,origin};
+ cloudCampaign.nextWrite=0;
+}
+function interactCloudCampaignStair(){
+ const actor=activeActor();
+ if(!cloudCampaign.active||!actor||cloudCampaign.transition||actor.stairClimb||actor.hp<=0||
+   actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||liftRides.has(actor))return false;
+ const floor=getScene().floors[actor.floor];
+ const stair=floor?.stairs.find(candidate=>Math.hypot(candidate.x-actor.x,candidate.y-actor.y)<48);
+ if(!stair)return false;
+ if(!cloudCanUseStair(actor,stair)){
+  worldNotice(cloudCampaignText('O Mestre precisa publicar este mapa novamente para sincronizar a escada.','主持人需要重新发布地图才能同步这段楼梯。'));
+  return true;
+ }
+ transferOnStair(actor,stair);
+ return true;
+}
 function tickCloudCampaignMovement(elapsed){
  if(!cloudCampaign.active||!guestPage)return;
  applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
- if(!(actor.jumpUntil>performance.now())&&!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))stepControlledActor(actor,elapsed,keys,true);
+ if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
+   (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
+  stepControlledActor(actor,elapsed,keys,!cloudCampaign.stairs);
+ }
  const now=performance.now();
  if(cloudCampaign.pending||now<cloudCampaign.nextWrite)return;
- const next=cloudCampaignPosition(actor);
- if(cloudPositionFields.every(field=>next[field]===cloudCampaign.committed[field]))return;
+ const next={...cloudCampaignPosition(actor),floor:actor.floor};
+ const transition=cloudCampaign.transition;
+ if(!transition&&cloudPositionFields.every(field=>next[field]===cloudCampaign.committed[field]))return;
  cloudCampaign.pending=true;
  cloudCampaign.nextWrite=now+900;
  const id=cloudCampaign.id;
@@ -210,13 +311,27 @@ function tickCloudCampaignMovement(elapsed){
   const ref=cloudCampaignRef(cloud,id,'positions',actor.id);
   return cloud.store.runTransaction(cloud.db,async transaction=>{
    const previous=(await transaction.get(ref)).data();
-   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==actor.floor)throw Error('position-changed');
-   transaction.update(ref,{...next,revision:previous.revision+1});
+   const originFloor=transition?.origin.floor??next.floor;
+   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==originFloor)throw Error('position-changed');
+   const {floor,...coordinates}=next;
+   transaction.update(ref,{...coordinates,revision:previous.revision+1,
+    ...(transition?{floor,stairLink:transition.key}:{})});
   });
  }).then(()=>{
-  if(cloudCampaign.id===id)cloudCampaign.committed=next;
+  if(cloudCampaign.id===id){
+   cloudCampaign.committed=next;
+   if(cloudCampaign.transition===transition)cloudCampaign.transition=null;
+  }
  }).catch(error=>{
   if(cloudCampaign.id!==id)return;
+  if(transition&&error.code==='permission-denied'){
+   Object.assign(actor,transition.origin);
+   state.currentFloor=actor.floor;
+   updateFloorLabel();recenterView(true);
+   cloudCampaign.transition=null;
+   worldNotice(cloudCampaignText('A troca de andar não foi salva. Verifique as regras do Firestore e publique o mapa novamente.','楼层切换未保存。请检查 Firestore 规则并重新发布地图。'));
+   return;
+  }
   if(error.code==='permission-denied'||error.message==='position-changed'){
    stopCloudCampaign();guestToken=null;guestActorId=null;guestLastUpdate=0;
    const dialog=document.getElementById('playerSessionLogin');
@@ -253,7 +368,10 @@ async function publishCloudCampaign(cloud,output){
   if(!scenes.has(actor.sceneId)){
    const snapshot=playerSnapshot(actor,{publicOnly:true});
    snapshot.communicationContacts=[];
-   scenes.set(actor.sceneId,await packMesaCloudSnapshot(JSON.stringify(snapshot)));
+   scenes.set(actor.sceneId,{
+    snapshot:await packMesaCloudSnapshot(JSON.stringify(snapshot)),
+    stairs:cloudStairLinks(state.scenes[actor.sceneId])
+   });
   }
   const sheet=JSON.stringify(actor);
   if(new TextEncoder().encode(sheet).length>800000)throw Error('sheet-too-large');
@@ -264,7 +382,7 @@ async function publishCloudCampaign(cloud,output){
  const positions=new Map(savedPositions.docs.map(doc=>[doc.id,doc.data()]));
  const previousAccess=await store.getDocsFromServer(store.collection(db,'mesa2dPlayerAccess'));
  const batch=store.writeBatch(db);
- for(const [sceneId,snapshot] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot});
+ for(const [sceneId,data] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),data);
  for(const {actor,sourceId} of actors){
   batch.set(cloudCampaignRef(cloud,id,'actors',actor.id),{sheet:sheets.get(actor.id),sourceId});
   const previous=positions.get(actor.id);
@@ -303,18 +421,52 @@ function openCloudCampaignHost(){
 function initCloudCampaign(){
  if(!cloudCampaignEnabled)return;
  if(guestPage){
-  const form=document.querySelector('#playerSessionLogin form');
+  const dialog=document.getElementById('playerSessionLogin');
+  dialog.classList.add('mesa-account-login');
+  const form=dialog.querySelector('form');
+  const title=dialog.querySelector('h3');
+  const language=document.createElement('select');
+  language.className='ctrl mesa-login-language';
+  language.append(new Option('Português','pt-BR'),new Option('中文','zh-CN'));
+  language.value=siteLanguage;
+  title.before(language);
   const label=form.querySelector('label');
-  label.replaceChildren();
+  const fields=document.createElement('div');
+  label.replaceWith(fields);
+  fields.className='mesa-login-fields';
   const email=document.createElement('input');email.type='email';email.name='email';email.required=true;email.className='ctrl';
-  email.autocomplete='username';email.placeholder=cloudCampaignText('E-mail da Mesa Estelar','星际桌游账号邮箱');
-  email.setAttribute('aria-label',email.placeholder);
+  email.autocomplete='username';
   const password=document.createElement('input');password.type='password';password.name='password';password.required=true;password.className='ctrl';
-  password.autocomplete='current-password';password.placeholder=cloudCampaignText('Senha','密码');
-  password.setAttribute('aria-label',password.placeholder);
+  password.autocomplete='current-password';
   const select=document.createElement('select');select.name='actor';select.className='ctrl';select.hidden=true;
-  select.setAttribute('aria-label',cloudCampaignText('Personagem','角色'));
-  label.append(email,password,select);
+  fields.append(email,password);
+  fields.after(select);
+  const reset=document.createElement('button');reset.type='button';reset.className='btn mesa-login-reset';
+  form.append(reset);
+  const localize=()=>{
+   title.textContent=cloudCampaignText('D100 · Mesa Estelar','D100 · 星际桌游');
+   language.setAttribute('aria-label',cloudCampaignText('Idioma','语言'));
+   email.placeholder=cloudCampaignText('E-mail','邮箱');email.setAttribute('aria-label',email.placeholder);
+   password.placeholder=cloudCampaignText('Senha','密码');password.setAttribute('aria-label',password.placeholder);
+   select.setAttribute('aria-label',cloudCampaignText('Personagem','角色'));
+   form.querySelector('[type=submit]').textContent=cloudCampaignText('Entrar','登录');
+   reset.textContent=cloudCampaignText('Esqueci minha senha','忘记密码');
+  };
+  language.onchange=()=>{setSiteLanguage(language.value,false);localize();};
+  reset.onclick=async ()=>{
+   if(!email.value.trim()||!email.reportValidity()){email.focus();return;}
+   reset.disabled=true;
+   try{
+    const cloud=await connectCloudCampaign();
+    await cloud.authSdk.sendPasswordResetEmail(cloud.auth,email.value.trim());
+    sessionStatus(cloudCampaignText('Se a conta existir, você receberá um e-mail para trocar a senha.','如果该账号存在，你会收到重置密码的邮件。'));
+   }catch(error){
+    sessionStatus(error.code==='auth/user-not-found'?
+     cloudCampaignText('Se a conta existir, você receberá um e-mail para trocar a senha.','如果该账号存在，你会收到重置密码的邮件。'):
+     cloudCampaignText('Não foi possível enviar o e-mail agora.','暂时无法发送邮件。'));
+   }finally{reset.disabled=false;}
+  };
+  localize();
   return;
  }
  const dialog=document.getElementById('playerSessionHost');

@@ -251,6 +251,9 @@ function stairRoofHatchAccessible(floor,stair){
  return hatch;
 }
 function transferOnStair(ent,stair,automatic=false){
+ if(!cloudCanUseStair(ent,stair))return false;
+ const origin={...cloudCampaignPosition(ent),floor:ent.floor};
+ const key=cloudStairKey(ent,stair);
  const scene=getScene();
  const counterpart=findStairCounterpart(scene,ent.floor,stair);
  if(!counterpart)return false;
@@ -273,6 +276,7 @@ function transferOnStair(ent,stair,automatic=false){
  }
  const [arrivalX,arrivalY]=landing;
  ent.x=arrivalX;ent.y=arrivalY;
+ recordCloudStairTransfer(ent,key,origin);
  ent.stairCooldown=now+1050;
  ent.stairTransitionAt=now;
  state.currentFloor=target;updateFloorLabel();
@@ -321,6 +325,7 @@ function stairEntryAllowed(stair,ent,dx,dy){
  return localY>=22&&localY<=65&&movement.y<-.55;
 }
 function beginStairClimb(ent,stair,dx,dy){
+ if(!cloudCanUseStair(ent,stair))return false;
  if(ent.stairClimb||performance.now()<(ent.stairCooldown||0))return false;
  const scene=getScene(),counterpart=findStairCounterpart(scene,ent.floor,stair);
  if(!counterpart)return false;
