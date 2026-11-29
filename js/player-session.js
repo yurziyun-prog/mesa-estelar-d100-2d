@@ -2,6 +2,7 @@
 const mesaPageParams=new URLSearchParams(location.search);
 const guestPage=mesaPageParams.has('jogador');
 const personalWorkshop=!guestPage&&mesaPageParams.has('oficina');
+const workshopPreview=personalWorkshop&&mesaPageParams.get('oficina')==='ver';
 const mesaLocalBankKey=personalWorkshop?'mesa_oficina_pessoal_v1':'rpg_vtt_aligned_v8';
 const playerClientId=crypto.randomUUID();
 const playerControls=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'];
@@ -291,7 +292,9 @@ function initPlayerSession(){
  if(guestPage)document.getElementById('personalWorkshopLink').hidden=false;
  if(personalWorkshop){
   document.body.classList.add('personal-workshop');
-  document.querySelector('.brand').textContent=sessionLabel('Construção pessoal','个人建造区');
+  document.querySelector('.brand').textContent=workshopPreview?
+   sessionLabel('Visualização de oficina','查看玩家作品'):sessionLabel('Construção pessoal','个人建造区');
+  document.body.classList.toggle('workshop-preview',workshopPreview);
  }
  initGameMusic();
  setInterval(tickPlayerSession,50);

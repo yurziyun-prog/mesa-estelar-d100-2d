@@ -2,6 +2,8 @@ const SITE_ZH = new Map(`
 Música|音乐
 Créditos|鸣谢
 Construção pessoal|个人建造区
+Ver oficina recebida|查看收到的作品
+Baixar oficina para enviar|下载并分享作品
 Trilha do cenário|场景配乐
 Tocar música|播放音乐
 Pausar música|暂停音乐

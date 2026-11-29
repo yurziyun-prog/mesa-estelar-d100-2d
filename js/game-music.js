@@ -27,7 +27,7 @@ let gameMusicAllowed=localStorage.getItem('mesa_music_disabled')!=='true';
 function updateGameMusic(){
  const login=document.getElementById('playerSessionLogin').open;
  const track=login?'sonar-tuning':guestPage?onlineMusic:sceneMusic.get(state?.activeSceneId);
- const valid=gameMusicAllowed&&!soundMuted&&Object.hasOwn(gameTracks,track);
+ const valid=(login||gameMusicAllowed&&!soundMuted)&&Object.hasOwn(gameTracks,track);
  if(!valid){gameMusicAudio.pause();return;}
  if(track!==currentGameTrack){
   currentGameTrack=track;
@@ -76,6 +76,11 @@ function setSceneMusic(track){
 function initGameMusic(){
  const login=document.getElementById('playerSessionLogin');
  new MutationObserver(updateGameMusic).observe(login,{attributes:true,attributeFilter:['open']});
+ // A trusted interaction unlocks sound if the browser blocked the first play.
+ const unlock=()=>{if(login.open&&gameMusicAudio.paused)updateGameMusic();};
+ login.addEventListener('pointerdown',unlock);
+ login.addEventListener('click',unlock);
+ login.addEventListener('keydown',unlock);
  refreshGameMusicButtons();
  updateGameMusic();
 }

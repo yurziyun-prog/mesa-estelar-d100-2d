@@ -278,6 +278,23 @@ function watchCloudCampaignPositions(cloud,id){
   }
  });
 }
+async function enterCloudCampaignMaster(cloud,user,credentials){
+ const ownCampaign=await cloud.store.getDocFromServer(cloudCampaignRef(cloud,user.uid)).catch(error=>{
+  if(error.code==='permission-denied')return null;
+  throw error;
+ });
+ if(!ownCampaign||ownCampaign.exists()&&ownCampaign.data().ownerUid!==user.uid)return false;
+ // The existing Firestore rule grants the owner access to this path.
+ const master=await connectMesaCloud();
+ if(master.auth.currentUser?.uid!==user.uid){
+  await master.authSdk.signInWithEmailAndPassword(master.auth,...credentials);
+ }
+ const url=new URL(location.href);
+ url.search='';
+ url.searchParams.set('mestre','1');
+ location.replace(url);
+ return true;
+}
 async function cloudCampaignGuestLogin(form){
  if(cloudCampaign.pending||cloudCampaign.active)return;
  cloudCampaign.pending=true;
@@ -294,6 +311,7 @@ async function cloudCampaignGuestLogin(form){
    form.elements.password.value='';
   }
   const user=auth.currentUser;
+  if(!actorId&&await enterCloudCampaignMaster(cloud,user,credentials))return;
   const access=(await store.getDocFromServer(store.doc(db,'mesa2dPlayerAccess',user.uid))).data();
   if(!access?.actorIds?.length)throw Error('no-character');
   const id=access.campaignId;

@@ -191,7 +191,7 @@ function getScene() {
 }
 
 function init() {
-  const saved = guestPage?null:localStorage.getItem(mesaLocalBankKey);
+  const saved = guestPage||workshopPreview?null:localStorage.getItem(mesaLocalBankKey);
   state = saved ? JSON.parse(saved) : createInitialState();
   if(personalWorkshop&&!saved){
     const name=sessionLabel('Casa e jardim','房屋与花园');
@@ -210,7 +210,7 @@ function init() {
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   setupInputs();
-  setMode(state.mode || 'architect');
+  setMode(!guestPage&&!personalWorkshop&&mesaPageParams.has('mestre')?'gm':state.mode||'architect');
   logEvent(`Cenário ativo: ${getScene().name}.`);
   initPlayerSession();
   requestAnimationFrame(gameLoop);
@@ -245,6 +245,10 @@ function onSceneSelectChange(id) {
 }
 
 function createNewSceneAsArchitect(terrain='grass', width=540, length=400, water=null, requestedName=null) {
+  if(personalWorkshop){
+    worldNotice(sessionLabel('A oficina tem um mapa próprio. Edite o terreno desse mapa.','个人建造区只有一张地图，你可以编辑这张地图的地形。'));
+    return;
+  }
   const input = document.getElementById('newSceneName');
   const name = (requestedName ?? input.value.trim()) || `Cenário ${Object.keys(state.scenes).length + 1}`;
   beginEdit();
@@ -387,6 +391,7 @@ function gmSwitchScene(targetId){
   finishEdit();
 }
 function saveBank(quiet=false) {
+  if(workshopPreview)return true;
   if(guestPage)return false;
   try{
     localStorage.setItem(mesaLocalBankKey,snapshotState());
@@ -399,11 +404,27 @@ function saveBank(quiet=false) {
 }
 
 function exportJSON() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const data=personalWorkshop?{formato:'mesa-estelar-oficina',versao:1,cena:getScene()}:state;
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'banco_cenarios_rpg.json';
+  a.download = personalWorkshop?'oficina-mesa-estelar.json':'banco_cenarios_rpg.json';
   a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function importWorkshop(data){
+  const scene=data?.cena;
+  if(data?.formato!=='mesa-estelar-oficina'||data.versao!==1||
+     typeof scene?.name!=='string'||!Array.isArray(scene.floors)||!scene.floors.length||
+     !scene.floors.every(floor=>floor&&['areas','walls','doors','stairs','props','chests','windows'].every(key=>Array.isArray(floor[key])))){
+    throw new Error('Oficina inválida.');
+  }
+  const workspace={...createInitialState(),scenes:{scene_1:scene},entities:[],selectedEntityId:null};
+  if(!workshopPreview&&!confirm(sessionLabel('Substituir a oficina atual pelo arquivo?','用该文件替换当前的个人建造区吗？')))return;
+  beginEdit();
+  restoreState(JSON.stringify(workspace));
+  finishEdit();
+  if(!workshopPreview)saveBank();
 }
 
 function importJSON(e) {
@@ -414,6 +435,7 @@ function importJSON(e) {
   reader.onload = ev => {
     try {
       const data = JSON.parse(ev.target.result);
+      if(personalWorkshop){importWorkshop(data);return;}
       if(data?.formato==='mesa-estelar-fichas'){importMesaSheets(data);return;}
       if(!data?.scenes||!Array.isArray(data.entities))throw new Error('Banco inválido.');
       beginEdit();

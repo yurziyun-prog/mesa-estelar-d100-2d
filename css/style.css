@@ -636,3 +636,11 @@ html .character-section-title, html[lang="zh-CN"] .character-section-title {
 .personal-workshop .mode-switch,
 .personal-workshop #personalWorkshopLink {display:none!important}
 .credits-link {color:#a9bbd3;font-size:12px;padding:4px;text-underline-offset:3px}
+
+body:not(.personal-workshop) .workshop-share,
+.guest-player .workshop-review-link,
+.personal-workshop .campaign-export,
+.personal-workshop .workshop-review-link,
+.personal-workshop #newSceneName,
+.personal-workshop [onclick^="openTerrainDialog(Boolean"],
+.workshop-preview .workshop-share {display:none!important}

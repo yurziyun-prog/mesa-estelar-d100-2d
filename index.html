@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=scene-music" />
+  <link rel="stylesheet" href="css/style.css?v=master-workshop" />
 </head>
 <body>
 
@@ -40,7 +40,9 @@
     <a class="credits-link" href="credits.html" target="_blank" rel="noopener">Créditos</a>
     <button id="gameSoundButton" class="btn" type="button" aria-pressed="true" onclick="toggleGameSound()">🔊 Som ligado</button>
     <button id="mapPanButton" class="btn" type="button" aria-pressed="false" onclick="setMapPanTool(!mapPanTool)" title="Arraste para mover a câmera">Mover mapa</button>
-    <button class="btn" onclick="exportJSON()">⬇️ JSON</button>
+    <a class="btn workshop-review-link" href="?oficina=ver" target="_blank" rel="noopener">Ver oficina recebida</a>
+    <button class="btn campaign-export" onclick="exportJSON()">⬇️ JSON</button>
+    <button class="btn workshop-share" onclick="exportJSON()">Baixar oficina para enviar</button>
     <button class="btn" onclick="document.getElementById('importFile').click()">⬆️ Importar</button>
     <input type="file" id="importFile" accept=".json" class="hidden" onchange="importJSON(event)" />
   </div>
@@ -640,7 +642,7 @@
 </div>
 
 <script src="js/d100.js?v=kenney-audio" defer></script>
-<script src="js/state.js?v=scene-music" defer></script>
+<script src="js/state.js?v=master-workshop" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=mesa-login-floors" defer></script>
 <script src="js/editor.js?v=rest-house-keys" defer></script>
@@ -657,13 +659,13 @@
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
-<script src="js/i18n.js?v=scene-music" defer></script>
+<script src="js/i18n.js?v=master-workshop" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=scene-music" defer></script>
+<script src="js/player-session.js?v=master-workshop" defer></script>
 <script src="js/cloud-bank.js?v=scene-music" defer></script>
 <script src="firebase/campaign-config.js?v=mesa-account-login" defer></script>
-<script src="js/firebase-campaign.js?v=scene-music" defer></script>
+<script src="js/firebase-campaign.js?v=master-workshop" defer></script>
 <script src="js/control-settings.js?v=weather-controls-puzzles" defer></script>
 <script src="js/terrain-tools.js?v=winter-performance" defer></script>
 <script src="js/building.js?v=door-clearance" defer></script>
@@ -689,7 +691,7 @@
 <script src="js/vaelkor-facility.js?v=weather-controls-puzzles" defer></script>
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=hen-roaming" defer></script>
-<script src="js/game-music.js?v=scene-music" defer></script>
+<script src="js/game-music.js?v=master-workshop" defer></script>
 <script src="js/main.js?v=firebase-campaign" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
@@ -728,7 +730,6 @@
   </form>
   <p id="playerSessionLoginStatus" role="status"></p>
   <div class="mesa-login-extras">
-    <button class="btn" type="button" data-music-toggle onclick="toggleGameMusic()">Tocar música</button>
     <a href="credits.html" target="_blank" rel="noopener">Créditos</a>
   </div>
 </dialog>
