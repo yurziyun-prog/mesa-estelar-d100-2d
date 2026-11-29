@@ -111,6 +111,9 @@ function installPlayerSnapshot(message){
  if(!guestLastUpdate){
   setMode('player');recenterView(true);
   document.getElementById('playerSessionLogin').close();
+  const map=document.getElementById('mapCanvas');
+  map.tabIndex=-1;
+  map.focus({preventScroll:true});
  }else{
   if(changedPlace){updateFloorLabel();recenterView(true);}
   if(!changedPlace&&(actor.x!==prior.x||actor.y!==prior.y))markEntityWalking(actor,160);

@@ -1,4 +1,5 @@
 let guestAppearanceKey=null;
+const cloudKnownPositions=new Map();
 const cloudCampaign={
  connection:null, id:null, actorId:null, unsubscribe:null, active:false,
  committed:null, pending:false, nextWrite:0, stopEnvironment:null, clock:null, transition:null, stairs:null, stopScene:null, environment:null
@@ -101,11 +102,8 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
    if(update!==sequence||!cloudCampaign.active||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
    const actor=activeActor();
    if(!actor||!content.scene?.floors[actor.floor])return;
-   const prior=new Map(state.entities.filter(ent=>ent.type==='pc').map(ent=>[ent.id,ent]));
-   state.entities=content.entities.filter(ent=>ent.id!==actor.id).map(ent=>{
-    const moved=prior.get(ent.id);
-    return moved&&ent.type==='pc'?{...ent,...cloudCampaignPosition(moved),floor:moved.floor,appearance:moved.appearance}:ent;
-   }).concat(actor);
+   state.entities=hydrateCloudSceneActors(content.entities.filter(ent=>ent.id!==actor.id),
+    sceneId,content.scene,actor.id).concat(actor);
    state.scenes[sceneId]=content.scene;
    applyCloudCampaignWeather(content.scene,sceneId);
    if(cloudCampaign.liveScene)applyCloudLiveScene(sceneId,cloudCampaign.liveScene);
@@ -223,6 +221,7 @@ function watchCloudLiveScene(cloud,id,sceneId){
 
 function stopCloudCampaign(){
  guestAppearanceKey=null;
+ cloudKnownPositions.clear();
  document.body.classList.remove('guest-appearance');
  cloudCampaign.unsubscribe?.();
  cloudCampaign.unsubscribe=null;
@@ -260,12 +259,43 @@ function applyCloudAppearance(actor,appearance){
  actor.appearance=appearance;
  if(getSelectedEntity()===actor)updateUI();
 }
+function hydrateCloudSceneActors(actors,sceneId,scene,ownId){
+ return actors.flatMap(actor=>{
+  if(actor.id===ownId)return [actor];
+  const position=cloudKnownPositions.get(actor.id);
+  if(!position)return [actor];
+  if(position.sceneId!==sceneId||!scene.floors[position.floor])return [];
+  return [{...actor,...cloudCampaignPosition(position),floor:position.floor,
+   ...(position.appearance?{appearance:position.appearance}:{})}];
+ });
+}
+function ensureCloudSpawnWalkable(actor){
+ const floor=getScene().floors[actor.floor];
+ if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose)return;
+ const {x,y}=actor;
+ // Do not relocate an ordinary token, including one that can step away from overlap.
+ if(canMoveTo(actor.floor,x,y,false,waterDepthAt(floor,x,y),null,actor)||
+   [[4,0],[-4,0],[0,4],[0,-4]].some(([dx,dy])=>canWalkStep(actor,x+dx,y+dy)))return;
+ for(const radius of [8,16,24,32,42,54,68]){
+  for(let i=0;i<16;i++){
+   const angle=i*Math.PI/8,px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius;
+   if(!canWalkStep(actor,px,py)||waterDepthAt(floor,px,py)==='deep')continue;
+   // Disallow crossing a wall after leaving the blocked start.
+   if(crossesWall(floor,(x+px)/2,(y+py)/2,px,py))continue;
+   Object.assign(actor,{x:px,y:py});
+   cloudCampaign.nextWrite=0;
+   return;
+  }
+ }
+}
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
  cloudCampaign.unsubscribe=cloud.store.onSnapshot(collection,snapshot=>{
   for(const change of snapshot.docChanges()){
    const position=change.doc.data();
+   if(change.type==='removed'){cloudKnownPositions.delete(change.doc.id);continue;}
+   cloudKnownPositions.set(change.doc.id,position);
    const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId);
    if(actor)applyCloudAppearance(actor,position.appearance);
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
@@ -353,12 +383,18 @@ async function cloudCampaignGuestLogin(form){
   actorId=actorId||available[0].actorId;
   const actor=available.find(entry=>entry.actorId===actorId)?.actor;
   if(!actor)throw Error('no-character');
-  const position=(await store.getDocFromServer(cloudCampaignRef(cloud,id,'positions',actorId))).data();
+  const positions=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions'));
+  cloudKnownPositions.clear();
+  for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
+  const position=cloudKnownPositions.get(actorId);
+  if(!position)throw Error('no-character');
   const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
   const sceneData=sceneDoc.data();
   const snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));
-  Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
   snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
+  clearTransientStairClimbs(snapshot.entities);
+  Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
+  snapshot.entities=hydrateCloudSceneActors(snapshot.entities,position.sceneId,snapshot.scene,actorId);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,stairs:sceneData.stairs||null});
   guestAppearanceKey='mesa2d-appearance:'+user.uid+':'+actorId;
@@ -370,6 +406,8 @@ async function cloudCampaignGuestLogin(form){
   document.body.classList.add('guest-appearance');
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
+  ensureCloudSpawnWalkable(actor);
+  recenterView(true);
   watchCloudCampaignPositions(cloud,id);
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);
   watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
