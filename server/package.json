@@ -1,0 +1,12 @@
+{
+  "name": "mesa-estelar-campaign-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node http.mjs",
+    "test": "node --test campaign.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.62.1"
+  }
+}

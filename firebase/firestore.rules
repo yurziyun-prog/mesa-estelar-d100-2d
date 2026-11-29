@@ -1,0 +1,98 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function registeredAccount() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function campaignPath(id) {
+      return /databases/$(database)/documents/mesa2dCampaigns/$(id);
+    }
+    function invitePath(proof) {
+      return /databases/$(database)/documents/mesa2dInvites/$(proof);
+    }
+    function memberPath(id, uid) {
+      return /databases/$(database)/documents/mesa2dCampaigns/$(id)/members/$(uid);
+    }
+    function ownsCampaign(id) {
+      return signedIn() && get(campaignPath(id)).data.ownerUid == request.auth.uid;
+    }
+    function inviteAllows(id, actor, proof) {
+      let invite = get(invitePath(proof)).data;
+      return invite.campaignId == id && invite.actorId == actor &&
+        invite.enabled == true && invite.expiresAt > request.time &&
+        get(/databases/$(database)/documents/mesa2dCampaigns/$(id)/actors/$(actor)).data.activeInvite == proof;
+    }
+    function activeMember(id) {
+      let member = get(memberPath(id, request.auth.uid)).data;
+      return inviteAllows(id, member.actorId, member.proof);
+    }
+    function canReadCampaign(id) {
+      return signedIn() && (ownsCampaign(id) || activeMember(id));
+    }
+
+    match /mesa2dInvites/{proof} {
+      // The ID is the SHA-256 digest of an unguessable, randomly generated code.
+      // Invitations can be looked up individually but cannot be enumerated.
+      allow get: if signedIn() && (ownsCampaign(resource.data.campaignId) ||
+        (resource.data.enabled == true && resource.data.expiresAt > request.time));
+      allow list: if false;
+      allow create: if proof.matches('^[a-f0-9]{64}$') &&
+        request.resource.data.keys().hasOnly(['campaignId','actorId','enabled','expiresAt']) &&
+        request.resource.data.campaignId is string && request.resource.data.actorId is string &&
+        request.resource.data.enabled == true && request.resource.data.expiresAt is timestamp &&
+        request.resource.data.expiresAt > request.time && ownsCampaign(request.resource.data.campaignId) &&
+        get(/databases/$(database)/documents/mesa2dCampaigns/$(request.resource.data.campaignId)/positions/$(request.resource.data.actorId)).data.type == 'pc';
+      allow update: if ownsCampaign(resource.data.campaignId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled']) &&
+        request.resource.data.enabled == false;
+      allow delete: if ownsCampaign(resource.data.campaignId);
+    }
+
+    match /mesa2dCampaigns/{id} {
+      allow get: if canReadCampaign(id);
+      allow list: if false;
+      allow create: if registeredAccount() && request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['ownerUid','name']) && request.resource.data.name is string;
+      allow update: if ownsCampaign(id) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']) &&
+        request.resource.data.name is string;
+
+      match /members/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || ownsCampaign(id));
+        allow list, delete: if ownsCampaign(id);
+        allow create, update: if signedIn() && request.auth.uid == uid &&
+          request.resource.data.keys().hasOnly(['actorId','proof']) &&
+          request.resource.data.actorId is string &&
+          request.resource.data.proof.matches('^[a-f0-9]{64}$') &&
+          inviteAllows(id, request.resource.data.actorId, request.resource.data.proof);
+      }
+
+      match /scenes/{sceneId} {
+        allow get: if canReadCampaign(id);
+        allow write: if ownsCampaign(id);
+      }
+
+      match /actors/{actorId} {
+        allow get: if signedIn() && (ownsCampaign(id) || (activeMember(id) &&
+          get(memberPath(id, request.auth.uid)).data.actorId == actorId));
+        allow write: if ownsCampaign(id);
+      }
+
+      match /positions/{actorId} {
+        allow read: if canReadCampaign(id);
+        allow write: if ownsCampaign(id);
+        allow update: if signedIn() && activeMember(id) &&
+          get(memberPath(id, request.auth.uid)).data.actorId == actorId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','revision']) &&
+          request.resource.data.x is number && request.resource.data.x >= 0 && request.resource.data.x <= 100000 &&
+          request.resource.data.y is number && request.resource.data.y >= 0 && request.resource.data.y <= 100000 &&
+          request.resource.data.get('facingX',0) is number && request.resource.data.get('facingX',0) >= -1 && request.resource.data.get('facingX',0) <= 1 &&
+          request.resource.data.get('facingY',0) is number && request.resource.data.get('facingY',0) >= -1 && request.resource.data.get('facingY',0) <= 1 &&
+          request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1;
+      }
+    }
+  }
+}
