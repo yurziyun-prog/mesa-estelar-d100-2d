@@ -53,40 +53,47 @@ function watchCloudCampaignPositions(cloud,id){
    guestToken=null;guestActorId=null;guestLastUpdate=0;
    const dialog=document.getElementById('playerSessionLogin');
    if(!dialog.open)dialog.showModal();
-   sessionStatus(cloudCampaignText('Sincronização interrompida. Confira a conexão ou entre com um novo código.','同步已中断。请检查连接或输入新邀请码。'));
+   sessionStatus(cloudCampaignText('Sincronização interrompida. Confira a conexão e entre novamente.','同步已中断。请检查连接后重新登录。'));
   }
  });
 }
 async function cloudCampaignGuestLogin(form){
  if(cloudCampaign.pending||cloudCampaign.active)return;
- const code=form.elements.password.value.trim();
- if(!/^[a-f0-9]{48}$/.test(code)){
-  sessionStatus(cloudCampaignText('Digite o código de jogador da campanha na nuvem.','请输入云端战役邀请码。'));
-  return;
- }
  cloudCampaign.pending=true;
  sessionStatus(cloudCampaignText('Entrando na campanha…','正在进入战役…'));
  try{
   const cloud=await connectCloudCampaign();
   const {store,db,auth,authSdk}=cloud;
-  if(!auth.currentUser?.isAnonymous){
-   if(auth.currentUser)await authSdk.signOut(auth);
+  const credentials=[form.elements.email.value.trim(),form.elements.password.value];
+  const choices=form.elements.actor;
+  let actorId=choices.hidden?'':choices.value;
+  if(!actorId){
    await authSdk.setPersistence(auth,authSdk.browserSessionPersistence);
-   await authSdk.signInAnonymously(auth);
+   await authSdk.signInWithEmailAndPassword(auth,...credentials);
+   form.elements.password.value='';
   }
-  const proof=await passwordDigest(code);
-  const inviteDoc=await store.getDocFromServer(store.doc(db,'mesa2dInvites',proof));
-  if(!inviteDoc.exists())throw Error('invalid-invite');
-  const {campaignId:id,actorId}=inviteDoc.data();
-  await store.setDoc(cloudCampaignRef(cloud,id,'members',auth.currentUser.uid),{actorId,proof});
-  const positionRef=cloudCampaignRef(cloud,id,'positions',actorId);
-  const position=(await store.getDocFromServer(positionRef)).data();
-  const [actorDoc,sceneDoc]=await Promise.all([
-   store.getDocFromServer(cloudCampaignRef(cloud,id,'actors',actorId)),
-   store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId))
-  ]);
+  const user=auth.currentUser;
+  const access=(await store.getDocFromServer(store.doc(db,'mesa2dPlayerAccess',user.uid))).data();
+  if(!access?.actorIds?.length)throw Error('no-character');
+  const id=access.campaignId;
+  const sheets=await Promise.allSettled(access.actorIds.map(async actorId=>{
+   const doc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'actors',actorId));
+   return {actorId,actor:JSON.parse(doc.data().sheet)};
+  }));
+  const available=sheets.filter(result=>result.status==='fulfilled').map(result=>result.value);
+  if(!available.length)throw Error('no-character');
+  if(!actorId&&available.length>1){
+   choices.replaceChildren(...available.map(({actorId,actor})=>new Option(actor.name,actorId)));
+   choices.hidden=false;form.elements.email.disabled=true;form.elements.password.disabled=true;
+   sessionStatus(cloudCampaignText('Escolha seu personagem.','请选择你的角色。'));
+   return;
+  }
+  actorId=actorId||available[0].actorId;
+  const actor=available.find(entry=>entry.actorId===actorId)?.actor;
+  if(!actor)throw Error('no-character');
+  const position=(await store.getDocFromServer(cloudCampaignRef(cloud,id,'positions',actorId))).data();
+  const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
   const snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneDoc.data().snapshot));
-  const actor=JSON.parse(actorDoc.data().sheet);
   Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
   snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
@@ -94,13 +101,14 @@ async function cloudCampaignGuestLogin(form){
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
   watchCloudCampaignPositions(cloud,id);
-  form.elements.password.value='';
  }catch(error){
   stopCloudCampaign();
   guestToken=null;guestActorId=null;guestLastUpdate=0;
-  sessionStatus(error.code==='permission-denied'||error.message==='invalid-invite'?
-   cloudCampaignText('Código inválido, expirado ou revogado.','邀请码无效、已过期或已撤销。'):
-   cloudCampaignText('Não foi possível conectar à campanha.','无法连接到战役。'));
+  sessionStatus(error.message==='no-character'||error.code==='permission-denied'?
+   cloudCampaignText('Esta conta não tem um personagem publicado na campanha.','此账号没有已发布的战役角色。'):
+   error.code==='auth/invalid-credential'?
+    cloudCampaignText('E-mail ou senha incorretos.','邮箱或密码错误。'):
+    cloudCampaignText('Não foi possível conectar à campanha.','无法连接到战役。'));
  }finally{cloudCampaign.pending=false;}
 }
 function tickCloudCampaignMovement(elapsed){
@@ -140,10 +148,25 @@ async function publishCloudCampaign(cloud,output){
  const id=owner.uid;
  const {store,db}=cloud;
  const campaign=cloudCampaignRef(cloud,id);
- const actors=state.entities.filter(ent=>ent.type==='pc'&&state.scenes[ent.sceneId]?.floors[ent.floor]);
+ const candidates=state.entities.filter(ent=>ent.type==='pc'&&state.scenes[ent.sceneId]?.floors[ent.floor]);
+ const linked=await Promise.all(candidates.map(async actor=>{
+  const sourceId=actor.id.startsWith('mesa-pc-')?actor.id.slice('mesa-pc-'.length):null;
+  if(!sourceId||sourceId.includes('/'))return null;
+  const original=await store.getDocFromServer(store.doc(db,'personagens',sourceId));
+  const ownerUid=original.data()?.dono;
+  return typeof ownerUid==='string'&&ownerUid?{actor,sourceId,ownerUid}:null;
+ }));
+ const actors=linked.filter(Boolean);
+ if(!actors.length){
+  output.textContent=cloudCampaignText('Importe fichas da Mesa original e coloque-as no mapa.','请导入原版角色卡并将角色放在地图上。');
+  return;
+ }
+ const accessByOwner=new Map();
  const scenes=new Map();
  const sheets=new Map();
- for(const actor of actors){
+ for(const {actor,ownerUid} of actors){
+  const actorIds=accessByOwner.get(ownerUid)||[];
+  actorIds.push(actor.id);accessByOwner.set(ownerUid,actorIds);
   if(!scenes.has(actor.sceneId)){
    const snapshot=playerSnapshot(actor,{publicOnly:true});
    snapshot.communicationContacts=[];
@@ -156,10 +179,11 @@ async function publishCloudCampaign(cloud,output){
  await store.setDoc(campaign,{ownerUid:id,name:state.scenes[state.activeSceneId].name});
  const savedPositions=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions'));
  const positions=new Map(savedPositions.docs.map(doc=>[doc.id,doc.data()]));
+ const previousAccess=await store.getDocsFromServer(store.collection(db,'mesa2dPlayerAccess'));
  const batch=store.writeBatch(db);
  for(const [sceneId,snapshot] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot});
- for(const actor of actors){
-  batch.set(cloudCampaignRef(cloud,id,'actors',actor.id),{sheet:sheets.get(actor.id)},{merge:true});
+ for(const {actor,sourceId} of actors){
+  batch.set(cloudCampaignRef(cloud,id,'actors',actor.id),{sheet:sheets.get(actor.id),sourceId});
   const previous=positions.get(actor.id);
   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==actor.floor){
    batch.set(cloudCampaignRef(cloud,id,'positions',actor.id),{type:'pc',sceneId:actor.sceneId,floor:actor.floor,
@@ -168,24 +192,18 @@ async function publishCloudCampaign(cloud,output){
   positions.delete(actor.id);
  }
  for(const actorId of positions.keys())batch.delete(cloudCampaignRef(cloud,id,'positions',actorId));
+ for(const doc of previousAccess.docs){
+  if(doc.data().campaignId===id&&!accessByOwner.has(doc.id))batch.delete(doc.ref);
+ }
+ for(const [ownerUid,actorIds] of accessByOwner){
+  batch.set(store.doc(db,'mesa2dPlayerAccess',ownerUid),{campaignId:id,actorIds});
+ }
  await batch.commit();
  cloudCampaign.id=id;
  watchCloudCampaignPositions(cloud,id);
- output.textContent=cloudCampaignText('Campanha publicada. Gere um código para cada jogador.','战役已发布。请为每位玩家生成邀请码。');
-}
-async function inviteCloudCampaignActor(cloud,actorId){
- const owner=cloud.auth.currentUser;
- if(!owner||owner.isAnonymous||!actorId)throw Error('owner-required');
- const {store,db}=cloud,id=owner.uid;
- const code=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
- const proof=await passwordDigest(code);
- const batch=store.writeBatch(db);
- batch.set(store.doc(db,'mesa2dInvites',proof),{
-  campaignId:id,actorId,enabled:true,expiresAt:store.Timestamp.fromMillis(Date.now()+7*86400000)
- });
- batch.update(cloudCampaignRef(cloud,id,'actors',actorId),{activeInvite:proof});
- await batch.commit();
- return code;
+ output.textContent=cloudCampaignText(
+  'Personagens publicados: '+actors.length+'. Sem vínculo: '+(candidates.length-actors.length)+'.',
+  '已发布角色：'+actors.length+'。未关联角色：'+(candidates.length-actors.length)+'。');
 }
 function openCloudCampaignHost(){
  const dialog=document.getElementById('playerSessionHost');
@@ -197,7 +215,22 @@ function openCloudCampaignHost(){
  dialog.showModal();
 }
 function initCloudCampaign(){
- if(!cloudCampaignEnabled||guestPage)return;
+ if(!cloudCampaignEnabled)return;
+ if(guestPage){
+  const form=document.querySelector('#playerSessionLogin form');
+  const label=form.querySelector('label');
+  label.replaceChildren();
+  const email=document.createElement('input');email.type='email';email.name='email';email.required=true;email.className='ctrl';
+  email.autocomplete='username';email.placeholder=cloudCampaignText('E-mail da Mesa Estelar','星际桌游账号邮箱');
+  email.setAttribute('aria-label',email.placeholder);
+  const password=document.createElement('input');password.type='password';password.name='password';password.required=true;password.className='ctrl';
+  password.autocomplete='current-password';password.placeholder=cloudCampaignText('Senha','密码');
+  password.setAttribute('aria-label',password.placeholder);
+  const select=document.createElement('select');select.name='actor';select.className='ctrl';select.hidden=true;
+  select.setAttribute('aria-label',cloudCampaignText('Personagem','角色'));
+  label.append(email,password,select);
+  return;
+ }
  const dialog=document.getElementById('playerSessionHost');
  const output=dialog.querySelector('output');
  const form=document.createElement('form');
@@ -229,8 +262,10 @@ function initCloudCampaign(){
   run(cloud=>publishCloudCampaign(cloud,output));
  });
  const invite=dialog.querySelector('[onclick="generatePlayerPassword()"]');
- invite.onclick=()=>run(async cloud=>{output.textContent=await inviteCloudCampaignActor(cloud,dialog.querySelector('select').value);});
- dialog.querySelector('p').textContent=cloudCampaignText('O código permite entrar mesmo com a aba do Mestre fechada.','主持人关闭页面后，玩家仍可使用邀请码登录。');
+ invite.hidden=true;
+ dialog.querySelector('p').textContent=cloudCampaignText(
+  'Os jogadores entram com a conta da Mesa Estelar e acessam suas próprias fichas publicadas.',
+  '玩家使用原有账号登录，并访问已发布的本人角色卡。');
  invite.before(form,publish);
  connectCloudCampaign().then(cloud=>{
   if(cloud.auth.currentUser&&!cloud.auth.currentUser.isAnonymous){

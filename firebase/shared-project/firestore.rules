@@ -1,0 +1,331 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autenticado() { return request.auth != null; }
+    function ehMestre() {
+      return autenticado() && request.auth.token.email == 'yurziyun@gmail.com';
+    }
+    function ehDono(uid) { return autenticado() && request.auth.uid == uid; }
+    function donoDoPersonagem() {
+      return autenticado() && resource.data.dono == request.auth.uid;
+    }
+    function donoDoNovoPersonagem() {
+      return autenticado() && request.resource.data.dono == request.auth.uid;
+    }
+
+    match /usuarios/{userId} {
+      allow read: if ehDono(userId) || ehMestre();
+      allow create: if ehDono(userId) &&
+        ((ehMestre() && request.resource.data.role == 'mestre') ||
+         (!ehMestre() && request.resource.data.role == 'jogador'));
+      allow update: if (ehDono(userId) && request.resource.data.role == resource.data.role) || ehMestre();
+      allow delete: if ehMestre();
+    }
+
+    match /personagens/{personagemId} {
+      function alteracaoJogadorEmFichaAprovadaValida() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let estruturais = ['nome','raca','conceito','sexo','idade','origem','carreira','classeSocial','tipoCorporal','imagem','atributos','bonus','altura','peso','movimentoBase','fichaAprovada','fichaStatus','fichaAprovadaEm','fichaAprovadaPor','fichaReabertaEm','fichaReabertaPor','criacaoConcluida','criacaoConcluidaEm','ativoNaCampanha','ativoNaCampanhaAlteradoEm','ativoNaCampanhaAlteradoPor'];
+        let mudouPericias = changed.hasAny(['pericias','especializacoes']);
+        let xpValido = mudouPericias && changed.hasAny(['xpPendentes']) && changed.hasOnly(['pericias','especializacoes','xpPendentes']);
+        return !changed.hasAny(estruturais) && (!mudouPericias || xpValido);
+      }
+      allow read: if donoDoPersonagem() || ehMestre();
+      allow create: if donoDoNovoPersonagem() || ehMestre();
+      allow update: if ehMestre() || (
+        donoDoPersonagem() && request.resource.data.dono == resource.data.dono &&
+        (!resource.data.get('fichaAprovada', false) || alteracaoJogadorEmFichaAprovadaValida())
+      );
+      allow delete: if donoDoPersonagem() || ehMestre();
+    }
+
+    match /pericias/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /especializacoes/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /origens/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /carreiras/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /itens/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /especies/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /poderesPsi/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+    match /npcs/{documento} { allow read, write: if ehMestre(); }
+    match /criaturas/{documento} { allow read, write: if ehMestre(); }
+    match /companheiros/{documento} { allow read, write: if ehMestre(); }
+    match /veiculos/{documento} { allow read, write: if ehMestre(); }
+    match /veiculosPossuidos/{documento} {
+      allow read: if autenticado();
+      allow create, delete: if ehMestre();
+      allow update: if ehMestre() || (
+        autenticado() &&
+        resource.data.usuariosPermitidos is list &&
+        request.auth.uid in resource.data.usuariosPermitidos &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargaItens', 'atualizadoEm'])
+      );
+    }
+    match /naves/{documento} { allow read, write: if ehMestre(); }
+    match /navesPossuidas/{documento} {
+      // Leitura autenticada permite que instâncias antigas ainda sem
+      // usuariosPermitidos sejam descobertas e filtradas localmente pelo
+      // personagem vinculado. Escrita continua limitada à tripulação autorizada.
+      allow read: if autenticado();
+      allow create, delete: if ehMestre();
+      allow update: if ehMestre() || (
+        autenticado() &&
+        resource.data.usuariosPermitidos is list &&
+        request.auth.uid in resource.data.usuariosPermitidos &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargaItens', 'atualizadoEm'])
+      );
+    }
+    match /cenarios/{documento} { allow read, write: if ehMestre(); }
+    match /mapas/{documento} { allow read: if autenticado(); allow write: if ehMestre(); }
+
+    match /configuracoes/{documento} {
+      allow read: if autenticado() && documento != 'escudoMestre' && documento != 'roteirosV181' && documento != 'roteirosEstadoV181';
+      allow read: if (documento == 'escudoMestre' || documento == 'roteirosV181' || documento == 'roteirosEstadoV181') && ehMestre();
+      allow write: if ehMestre();
+    }
+
+    match /combatesAtivos/{combateId} {
+      allow read: if autenticado();
+      allow create, delete: if ehMestre();
+      allow update: if ehMestre();
+
+      // Cada comando usa um ID único de sessão, sem permitir que um jogador
+      // escreva em nome de outro personagem. O mestre processa e apaga a fila.
+      match /acoes/{acaoId} {
+        allow read: if ehMestre() ||
+          (autenticado() && resource.data.donoUid == request.auth.uid);
+        allow create: if ehMestre() || (
+          autenticado() &&
+          request.resource.data.donoUid == request.auth.uid &&
+          request.resource.data.personagemId is string
+        );
+        allow update: if ehMestre();
+        allow delete: if ehMestre();
+      }
+    }
+
+    // v205: sessões de TREINO (cópias de fichas usadas pelo duelo de treino). Só o mestre lê/escreve; nunca são fichas de verdade e o combate de partida não lê daqui.
+    match /treinoSessoes/{sessaoId} {
+      allow read, write: if ehMestre();
+      match /fichas/{fichaId} {
+        allow read, write: if ehMestre();
+      }
+    }
+
+    // Posições da aba independente. Não autoriza escrita no combate antigo.
+    match /combatesAtivos/mapaMesaSyncDireta/posicoes/{tokenId} {
+      function posicaoValida() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['nome','imagem','donoUid','x','y','revision','movementTurn','movementUsed','movementMax','teleportNonce','facing','camada','mapaId','diametroM','atributosIndividuo','spriteIdV199','atitudeV200','grupoV200','territorioMV200','casaV200','personalidadeV200','confiancaV200','ajudaV200','dietaV200','bonusAtaqueV200','bonusDefesaV200','arte3dV200','arte3dAjusteV203','visualV203','habitatV205','activeSkillId','activeWeaponId','activeDefenseId']) &&
+          d.get('diametroM',1) is number && d.get('diametroM',1) >= 0.2 && d.get('diametroM',1) <= 12 && d.get('atributosIndividuo',{}) is map &&
+          d.get('activeDefenseId','auto') in ['auto','esquiva','aparar'] && d.get('activeSkillId','') is string && d.get('activeSkillId','').size() <= 200 && d.get('activeWeaponId','') is string && d.get('activeWeaponId','').size() <= 200 &&
+          d.nome is string && d.imagem is string && d.donoUid is string && d.get('mapaId','') is string &&
+          d.get('spriteIdV199','') is string && d.get('atitudeV200','') is string && d.get('grupoV200','') is string && d.get('territorioMV200',0) is number && d.get('personalidadeV200','') is string && (d.get('confiancaV200','') is string || d.get('confiancaV200','') is number) && (d.get('ajudaV200','') is string || d.get('ajudaV200','') is number) && d.get('dietaV200','') is string && d.get('bonusAtaqueV200',0) is number && d.get('bonusDefesaV200',0) is number && d.get('arte3dV200','') is string && d.get('arte3dAjusteV203','') is string && d.get('arte3dAjusteV203','').size() <= 60 && d.get('visualV203','') is string && d.get('visualV203','').size() <= 160 && d.get('casaV200',{}) is map &&
+          d.x is number && d.y is number && d.revision is int &&
+          d.x >= 0 && d.x <= 28 && d.y >= 0 && d.y <= 14 && d.get('movementMax',6) is number && d.get('facing',0) is number &&
+          d.get('camada',3) is int && d.get('habitatV205',{}) is map;
+      }
+      function limiteMovimento(c, previous) {
+        let hp = /databases/$(database)/documents/combatesAtivos/mapaMesaSyncSaude;
+        let state = exists(hp) ? get(hp).data.get('actors', {}).get(tokenId, {}) : {};
+        let accelerated = state.get('psiEffects', {}).get('aceleracao', {}).get('untilRound', -1) > c.get('round', 0);
+        return accelerated ? 30 : previous.get('movementMax', 6);
+      }
+      function jogoEmPausaEmergencia() {
+        let rtPath = /databases/$(database)/documents/combatesAtivos/mesaTempoReal;
+        let rt = exists(rtPath) ? get(rtPath).data : {};
+        return rt.get('pausaEmergencia', false);
+      }
+      function movimentoPermitido() {
+        let path = /databases/$(database)/documents/combatesAtivos/mapaMesaSyncDireta;
+        let map = exists(path) ? get(path).data : {};
+        let c = map.get('combat', {});
+        let d = request.resource.data;
+        let previous = resource.data;
+        let spent = previous.get('movementTurn', '') == c.get('roundId', c.get('turnId', '')) ? previous.get('movementUsed', 0) : 0;
+        let delta = d.get('movementUsed', 0) - spent;
+        let dx = (d.x - previous.x) * map.get('larguraM', 28) / 28;
+        let dy = (d.y - previous.y) * map.get('alturaM', 14) / 14;
+        // v94: um combate só restringe quem está no mapa desse combate.
+        // Personagens em outros mapas continuam em exploração independente.
+        let combatHere = c.get('active', false) && previous.get('mapaId','') == map.get('mapId','');
+        return !jogoEmPausaEmergencia() && (!combatHere ?
+          d.diff(previous).affectedKeys().hasOnly(['x','y','revision','facing','mapaId']) &&
+          (d.get('mapaId','') == previous.get('mapaId','') || d.get('mapaId','') == get(/databases/$(database)/documents/personagens/$(tokenId)).data.get('localizacaoMapaId','')) :
+          (c.get('pendingAttack', null) == null && c.activeId == tokenId &&
+           d.get('movementTurn', '') == c.get('roundId', c.turnId) &&
+           d.get('movementUsed', -1) is number &&
+           d.movementUsed >= spent && d.movementUsed <= limiteMovimento(c, previous) &&
+           dx * dx + dy * dy <= delta * delta + 0.00000001));
+      }
+      allow read: if autenticado();
+      allow create: if posicaoValida() && request.resource.data.revision == 0 && (ehMestre() || (
+        ehDono(request.resource.data.donoUid) &&
+        get(/databases/$(database)/documents/personagens/$(tokenId)).data.dono == request.auth.uid &&
+        !(
+          get(/databases/$(database)/documents/combatesAtivos/mapaMesaSyncDireta).data.get('combat',{}).get('active',false) &&
+          request.resource.data.get('mapaId','') == get(/databases/$(database)/documents/combatesAtivos/mapaMesaSyncDireta).data.get('mapId','')
+        ) &&
+        request.resource.data.keys().hasOnly(['nome','imagem','donoUid','x','y','revision','facing','camada','mapaId']) &&
+        request.resource.data.get('mapaId','') == get(/databases/$(database)/documents/personagens/$(tokenId)).data.get('localizacaoMapaId','') &&
+        request.resource.data.camada == 3
+      ));
+      // O mestre resolve movimento, teletransporte e preparação numa transação.
+      // Validar o mesmo documento uma única vez evita multiplicar o custo das regras
+      // para cada participante ao iniciar o combate.
+      allow update: if ehMestre() && posicaoValida() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome','imagem','donoUid','x','y','revision','movementTurn','movementUsed','movementMax','facing','teleportNonce','camada','mapaId','diametroM','atributosIndividuo','spriteIdV199','atitudeV200','grupoV200','territorioMV200','casaV200','personalidadeV200','confiancaV200','ajudaV200','dietaV200','bonusAtaqueV200','bonusDefesaV200','arte3dV200','arte3dAjusteV203','visualV203','activeSkillId','activeWeaponId','activeDefenseId','habitatV205']) &&
+        request.resource.data.revision == resource.data.revision + 1 &&
+        request.resource.data.get('teleportNonce','') is string;
+      // v216: o dono seleciona apenas a arma/perícia ativa; não altera ficha, dano, dono ou posição.
+      allow update: if !ehMestre() && ehDono(resource.data.donoUid) && posicaoValida() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeSkillId','activeWeaponId','activeDefenseId','revision']) &&
+        request.resource.data.revision == resource.data.revision + 1;
+      // v203: o jogador muda só o visual do próprio personagem (cores, cabelo, capa) e se usa o desenho de cima ou a imagem original
+      allow update: if !ehMestre() && ehDono(resource.data.donoUid) &&
+        posicaoValida() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visualV203','arte3dV200','revision']) &&
+        request.resource.data.revision == resource.data.revision + 1;
+      allow update: if !ehMestre() && ehDono(resource.data.donoUid) &&
+        posicaoValida() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','revision','movementTurn','movementUsed','facing','mapaId']) &&
+        request.resource.data.revision == resource.data.revision + 1 &&
+        movimentoPermitido();
+      // v105: o dono pode trocar só a imagem (miniatura) do próprio token.
+      allow update: if !ehMestre() && ehDono(resource.data.donoUid) &&
+        posicaoValida() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['imagem','revision']) &&
+        request.resource.data.revision == resource.data.revision + 1 &&
+        request.resource.data.imagem.size() < 2000;
+      allow delete: if ehMestre();
+    }
+
+    // A oportunidade avança na transação do próprio ator, sem fila do mestre.
+    match /combatesAtivos/mapaMesaSyncDireta {
+      function controlaAtor(c) {
+        return ehDono(c.rolls[c.activeId].owner) ||
+          (ehMestre() && c.rolls[c.activeId].owner == '');
+      }
+      function filaDepois(c, action) {
+        let tail = c.queue.removeAll([c.activeId]);
+        return action == 'pass' ?
+          (c.actors[c.activeId].passes == 0 ? tail.concat([c.activeId]) : tail) :
+          (c.actors[c.activeId].remaining == 1 ? tail : c.queue);
+      }
+      function atorAlterado(c, n) {
+        let a = c.actors[c.activeId];
+        let b = n.actors[c.activeId];
+        return n.actors.diff(c.actors).affectedKeys().hasOnly([c.activeId]) &&
+          b.keys().hasOnly(['remaining','passes']) &&
+          (n.lastAction == 'spend' ?
+           (b.remaining == a.remaining - 1 && b.passes == a.passes) :
+           (b.remaining == a.remaining && b.passes == a.passes + 1));
+      }
+      function fluxoValido(c, n) {
+        let queue = filaDepois(c, n.lastAction);
+        let renewed = queue.size() == 0;
+        return n.queue == (renewed ? c.order : queue) &&
+          n.activeId == n.queue[0] &&
+          n.round == c.round + (renewed ? 1 : 0) &&
+          n.roundId == (renewed ? c.session + ':' + string(n.round) : c.roundId) &&
+          (renewed ? n.actors == c.initial : atorAlterado(c, n));
+      }
+      function acaoValida() {
+        let c = resource.data.combat;
+        let n = request.resource.data.combat;
+        return autenticado() && c.schema == 2 && c.active && c.get('pendingAttack', null) == null && (controlaAtor(c) || ehMestre()) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['combat']) &&
+          n.diff(c).affectedKeys().hasOnly(['queue','actors','activeId','round','roundId','sequence','turnId','lastAction']) &&
+          n.lastAction in ['pass','spend'] &&
+          c.actors[c.activeId].remaining > 0 && c.actors[c.activeId].passes < 2 &&
+          n.sequence == c.sequence + 1 &&
+          n.turnId == c.session + ':' + string(n.sequence) &&
+          fluxoValido(c,n);
+      }
+      allow update: if !ehMestre() && acaoValida();
+      // A autorização do mestre já está no bloco geral de combatesAtivos.
+      // Antes do combate, cada jogador pode marcar o próprio personagem
+      // como participante ou ausente da sessão que o mestre iniciará.
+      function alterarParticipacaoPropria(){
+        let changed = request.resource.data.get('joined',{}).diff(resource.data.get('joined',{})).affectedKeys();
+        let actor = request.resource.data.get('joiningActorId','');
+        return !resource.data.get('combat',{}).get('active',false) && changed.size() == 1 && changed.hasOnly([actor]) &&
+          getAfter(/databases/$(database)/documents/combatesAtivos/mapaMesaSyncDireta/posicoes/$(actor)).data.donoUid == request.auth.uid &&
+          request.resource.data.joined[actor] is bool;
+      }
+      allow update: if autenticado() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joined','joiningActorId']) && alterarParticipacaoPropria();
+    }
+
+    // v102: desenhos colaborativos do Mapa da Mesa. Cada usuário só altera
+    // o próprio documento; todos autenticados no mapa podem enxergar os traços.
+    match /mapaDesenhos/{mapaId}/usuarios/{userId} {
+      allow read: if autenticado();
+      allow create, update: if ehMestre() || (ehDono(userId) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.mapaId == mapaId &&
+        request.resource.data.keys().hasOnly(['uid','mapaId','strokes','revision','atualizadoEm']) &&
+        request.resource.data.strokes is list &&
+        request.resource.data.revision is int);
+      allow delete: if ehMestre() || ehDono(userId);
+    }
+
+    // v204: backups da reforma do mapa de teste (só o mestre; o texto vai em partes na subcoleção)
+    match /backupsMapa/{backupId} {
+      allow read, write: if ehMestre();
+      match /partes/{parteId} { allow read, write: if ehMestre(); }
+    }
+
+    // Mesa Estelar 2D. As fichas antigas continuam sendo a fonte de propriedade.
+    function acesso2d(uid) {
+      return /databases/$(database)/documents/mesa2dPlayerAccess/$(uid);
+    }
+    function ficha2d(campanha, ator) {
+      return /databases/$(database)/documents/mesa2dCampaigns/$(campanha)/actors/$(ator);
+    }
+    function mestre2d(campanha) {
+      return ehMestre() && request.auth.uid == campanha;
+    }
+    function temAcesso2d(campanha) {
+      return autenticado() && get(acesso2d(request.auth.uid)).data.campaignId == campanha;
+    }
+    function personagem2dDoUsuario(campanha, ator) {
+      let origem = get(ficha2d(campanha, ator)).data.sourceId;
+      return temAcesso2d(campanha) && ator in get(acesso2d(request.auth.uid)).data.actorIds &&
+        get(/databases/$(database)/documents/personagens/$(origem)).data.dono == request.auth.uid;
+    }
+
+    match /mesa2dPlayerAccess/{uid} {
+      allow get: if ehDono(uid) || ehMestre();
+      allow list, write: if ehMestre();
+    }
+    match /mesa2dCampaigns/{campanha} {
+      allow get: if mestre2d(campanha) || temAcesso2d(campanha);
+      allow create, update: if mestre2d(campanha) &&
+        request.resource.data.keys().hasOnly(['ownerUid','name']) &&
+        request.resource.data.ownerUid == request.auth.uid && request.resource.data.name is string;
+
+      match /scenes/{sceneId} {
+        allow get: if mestre2d(campanha) || temAcesso2d(campanha);
+        allow write: if mestre2d(campanha);
+      }
+      match /actors/{ator} {
+        allow get: if mestre2d(campanha) || (autenticado() && personagem2dDoUsuario(campanha, ator));
+        allow write: if mestre2d(campanha);
+      }
+      match /positions/{ator} {
+        allow read: if mestre2d(campanha) || temAcesso2d(campanha);
+        allow write: if mestre2d(campanha);
+        allow update: if autenticado() && personagem2dDoUsuario(campanha, ator) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','revision']) &&
+          request.resource.data.x is number && request.resource.data.x >= 0 && request.resource.data.x <= 100000 &&
+          request.resource.data.y is number && request.resource.data.y >= 0 && request.resource.data.y <= 100000 &&
+          request.resource.data.get('facingX',0) is number && request.resource.data.get('facingX',0) >= -1 && request.resource.data.get('facingX',0) <= 1 &&
+          request.resource.data.get('facingY',0) is number && request.resource.data.get('facingY',0) >= -1 && request.resource.data.get('facingY',0) <= 1 &&
+          request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1;
+      }
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
