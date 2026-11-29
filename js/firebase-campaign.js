@@ -104,7 +104,7 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
    const prior=new Map(state.entities.filter(ent=>ent.type==='pc').map(ent=>[ent.id,ent]));
    state.entities=content.entities.filter(ent=>ent.id!==actor.id).map(ent=>{
     const moved=prior.get(ent.id);
-    return moved&&ent.type==='pc'?{...ent,...cloudCampaignPosition(moved),floor:moved.floor}:ent;
+    return moved&&ent.type==='pc'?{...ent,...cloudCampaignPosition(moved),floor:moved.floor,appearance:moved.appearance}:ent;
    }).concat(actor);
    state.scenes[sceneId]=content.scene;
    applyCloudCampaignWeather(content.scene,sceneId);
@@ -152,7 +152,7 @@ function cloudLiveSceneData(scene,sceneId){
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
   id:actor.id,...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
-  ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor)}:{})
+  ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{})}:{})
  }));
  return {doors,actors};
 }
@@ -203,6 +203,7 @@ function applyCloudLiveScene(sceneId,data){
    if(actor.id===cloudCampaign.actorId&&(actor.hp!==status.hp||actor.maxHp!==status.maxHp))sheetChanged=true;
    actor.hp=status.hp;actor.maxHp=status.maxHp;
   }
+  if(actor.type==='npc')applyCloudAppearance(actor,status.appearance);
   if(actor.type==='npc'&&scene.floors[status.floor]){
    actor.floor=status.floor;
    applyCloudCampaignPosition(actor,status);
@@ -242,6 +243,23 @@ function stopCloudCampaign(){
  cloudCampaign.transition=null;
  cloudCampaign.stairs=null;
 }
+async function saveCloudAppearance(actor,appearance){
+ const id=cloudCampaign.id;
+ if(!id||guestPage&&(!cloudCampaign.active||actor.id!==cloudCampaign.actorId))return false;
+ const cloud=await connectCloudCampaign();
+ const ref=cloudCampaignRef(cloud,id,'positions',actor.id);
+ return cloud.store.runTransaction(cloud.db,async transaction=>{
+  const position=await transaction.get(ref);
+  if(!position.exists())return false;
+  transaction.update(ref,{appearance,revision:position.data().revision+1});
+  return true;
+ });
+}
+function applyCloudAppearance(actor,appearance){
+ if(!appearance||JSON.stringify(actor.appearance)===JSON.stringify(appearance))return;
+ actor.appearance=appearance;
+ if(getSelectedEntity()===actor)updateUI();
+}
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
@@ -249,6 +267,7 @@ function watchCloudCampaignPositions(cloud,id){
   for(const change of snapshot.docChanges()){
    const position=change.doc.data();
    const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId);
+   if(actor)applyCloudAppearance(actor,position.appearance);
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
     if(!cloudCampaign.transition&&actor.floor!==position.floor&&state.scenes[actor.sceneId]?.floors[position.floor]){
      actor.floor=position.floor;
@@ -345,8 +364,9 @@ async function cloudCampaignGuestLogin(form){
   guestAppearanceKey='mesa2d-appearance:'+user.uid+':'+actorId;
   try{
    const localAppearance=JSON.parse(localStorage.getItem(guestAppearanceKey)||'null');
-   if(localAppearance)actor.appearance={...actor.appearance,...localAppearance};
+   if(!position.appearance&&localAppearance)actor.appearance={...actor.appearance,...localAppearance};
   }catch{}
+  if(position.appearance)actor.appearance=position.appearance;
   document.body.classList.add('guest-appearance');
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
@@ -502,7 +522,7 @@ async function publishCloudCampaign(cloud,output){
   const previous=positions.get(actor.id);
   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==actor.floor){
    batch.set(cloudCampaignRef(cloud,id,'positions',actor.id),{type:'pc',sceneId:actor.sceneId,floor:actor.floor,
-    ...cloudCampaignPosition(actor),revision:(previous?.revision??-1)+1});
+    ...cloudCampaignPosition(actor),...(previous?.appearance?{appearance:previous.appearance}:{}),revision:(previous?.revision??-1)+1});
   }
   positions.delete(actor.id);
  }

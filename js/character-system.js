@@ -626,7 +626,7 @@ function characterSpawnPoint(floor){
    !state.entities.some(e=>e.sceneId===state.activeSceneId&&e.floor===state.currentFloor&&Math.hypot(e.x-px,e.y-py)<28));
 }
 
-function saveCharacterEditor(event){
+async function saveCharacterEditor(event){
  event.preventDefault();
  const dialog=document.getElementById('characterEditor'),form=event.currentTarget,data=new FormData(form);
  const name=String(data.get('name')||'').trim();
@@ -635,10 +635,18 @@ function saveCharacterEditor(event){
  if(guestPage){
    if(!old||old!==activeActor()||!guestAppearanceKey)return;
    const appearance=characterInputAppearance(form);
-   try{localStorage.setItem(guestAppearanceKey,JSON.stringify(appearance));}
-   catch{status.textContent=translateSiteText('Não foi possível salvar a aparência neste navegador.');return;}
-   old.appearance=appearance;
-   dialog.close();updateUI();
+   const button=form.querySelector('[type=submit]');
+   if(button.disabled)return;
+   button.disabled=true;
+   try{
+    if(!await saveCloudAppearance(old,appearance))throw Error('unpublished');
+    old.appearance=appearance;
+    dialog.close();updateUI();
+   }catch(error){
+    status.textContent=error.code==='permission-denied'?
+     sessionLabel('O Mestre precisa atualizar as regras para compartilhar a aparência.','主持人需要更新规则，才能共享角色外观。'):
+     sessionLabel('Não foi possível salvar a aparência na nuvem.','无法将角色外观保存到云端。');
+   }finally{button.disabled=false;}
    return;
  }
  if(!name){status.textContent=translateSiteText('Informe o nome do personagem.');return;}
@@ -668,6 +676,10 @@ function saveCharacterEditor(event){
    editedCharacterId=ent.id;
    status.textContent=translateSiteText('O navegador não conseguiu salvar a ficha. Exporte um JSON para guardar as alterações.');
    return;
+ }
+ if(old?.type==='pc'&&cloudCampaign.id){
+   try{await saveCloudAppearance(old,appearance);}
+   catch{worldNotice(sessionLabel('A aparência foi salva aqui, mas a sincronização falhou.','外观已保存在本机，但同步失败。'));}
  }
  dialog.close();
  if(state.mode==='player')selectPlayerChar(ent.id);

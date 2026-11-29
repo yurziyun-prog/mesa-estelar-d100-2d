@@ -306,6 +306,16 @@ service cloud.firestore {
         d.y >= escada.arrivalY - 128 && d.y <= escada.arrivalY + 128;
     }
 
+    function cor2d(valor) {
+      return valor is string && valor.matches('^#[0-9a-fA-F]{6}$');
+    }
+    function aparencia2dValida(a) {
+      return a is map && a.keys().hasOnly(['body','helmet','helmetColor','hairStyle','hair','eyes','skin','clothing','hornStyle']) &&
+        a.body in ['balanced','slim','broad'] && a.helmet in ['none','closed','visor'] &&
+        a.hairStyle in ['short','long','shaved'] && a.hornStyle in ['swept','upright','curved','short','none'] &&
+        cor2d(a.helmetColor) && cor2d(a.hair) && cor2d(a.eyes) && cor2d(a.skin) && cor2d(a.clothing);
+    }
+
     match /mesa2dPlayerAccess/{uid} {
       allow get: if ehDono(uid) || ehMestre();
       allow list, write: if ehMestre();
@@ -327,6 +337,10 @@ service cloud.firestore {
       match /positions/{ator} {
         allow read: if mestre2d(campanha) || temAcesso2d(campanha);
         allow write: if mestre2d(campanha);
+        allow update: if autenticado() && personagem2dDoUsuario(campanha, ator) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appearance','revision']) &&
+          request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1 &&
+          aparencia2dValida(request.resource.data.appearance);
         allow update: if autenticado() && personagem2dDoUsuario(campanha, ator) &&
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','revision']) ||
             (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','floor','stairLink','revision']) &&
