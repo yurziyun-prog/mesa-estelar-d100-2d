@@ -130,13 +130,28 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
  },()=>{cloudCampaign.clock=null;});
 }
 
+function canEditCloudLoadout(actor){
+ return guestPage&&cloudCampaign.active&&actor===activeActor()&&Boolean(guestAppearanceKey);
+}
+function saveCloudLocalLoadout(actor){
+ try{
+  localStorage.setItem(guestAppearanceKey+':equipment',JSON.stringify({
+   equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null
+  }));
+ }catch{
+  worldNotice(sessionLabel('Não foi possível salvar o equipamento neste navegador.','无法在此浏览器保存装备。'));
+ }
+ updateUI();
+}
+
 function jumpCloudCampaignActor(){
  const actor=activeActor();
  if(!cloudCampaign.active||cloudCampaign.transition||!actor||actor.stairClimb||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||liftRides.has(actor))return;
  let dx=Number(Boolean(keys.d||keys.arrowright))-Number(Boolean(keys.a||keys.arrowleft));
  let dy=Number(Boolean(keys.s||keys.arrowdown))-Number(Boolean(keys.w||keys.arrowup));
  if(!dx&&!dy){dx=actor.facingX||0;dy=actor.facingY||Number(!dx);}
- if(attemptJump(actor,dx,dy))cloudCampaign.nextWrite=0;
+ const floor=actor.floor;
+ if(attemptJump(actor,dx,dy)&&actor.floor===floor)cloudCampaign.nextWrite=0;
 }
 
 const cloudLiveScenePrefix='__live__';
@@ -274,8 +289,10 @@ function ensureCloudSpawnWalkable(actor){
  if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose)return;
  const {x,y}=actor;
  // Do not relocate an ordinary token, including one that can step away from overlap.
- if(canMoveTo(actor.floor,x,y,false,waterDepthAt(floor,x,y),null,actor)||
-   [[4,0],[-4,0],[0,4],[0,-4]].some(([dx,dy])=>canWalkStep(actor,x+dx,y+dy)))return;
+ const standable=canMoveTo(actor.floor,x,y,false,waterDepthAt(floor,x,y),null,actor);
+ const canLeave=[[4,0],[-4,0],[0,4],[0,-4],[3,3],[-3,3],[3,-3],[-3,-3]]
+  .some(([dx,dy])=>canWalkStep(actor,x+dx,y+dy));
+ if(canLeave||standable&&!tokenBlocksStep(actor,x,y))return;
  for(const radius of [8,16,24,32,42,54,68]){
   for(let i=0;i<16;i++){
    const angle=i*Math.PI/8,px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius;
@@ -403,6 +420,14 @@ async function cloudCampaignGuestLogin(form){
    if(!position.appearance&&localAppearance)actor.appearance={...actor.appearance,...localAppearance};
   }catch{}
   if(position.appearance)actor.appearance=position.appearance;
+  try{
+   const saved=JSON.parse(localStorage.getItem(guestAppearanceKey+':equipment')||'null');
+   if(saved?.equipment){
+    actor.equipment=Object.fromEntries(Object.entries(saved.equipment).filter(([slot,name])=>
+     Object.hasOwn(characterSlots,slot)&&actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
+    actor.armorHelmetOff=saved.armorHelmetOff===fullBodyArmorName(actor)?saved.armorHelmetOff:null;
+   }
+  }catch{}
   document.body.classList.add('guest-appearance');
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
@@ -467,6 +492,11 @@ function tickCloudCampaignMovement(elapsed){
  applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
+ if(actor.hp<=0||actorIncapacitated(actor)){
+  if(playerControls.slice(0,8).some(key=>keys[key]))worldNotice(actor.hp<=0?
+   sessionLabel('Personagem caído. O Mestre pode restaurar seus PV.','角色生命值已耗尽，请让主持人恢复。'):exertionMessage(actor));
+  return;
+ }
  if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
    (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
   stepControlledActor(actor,elapsed,keys,!cloudCampaign.stairs);

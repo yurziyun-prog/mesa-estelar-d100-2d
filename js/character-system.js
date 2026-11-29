@@ -688,7 +688,8 @@ async function saveCharacterEditor(event){
 }
 
 function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
- if(guestCommand('equip',{name,operation:action,slot:chosenSlot,fromSlot}))return;
+ const localLoadout=canEditCloudLoadout(ent)&&['equip','remove'].includes(action);
+ if(!localLoadout&&guestCommand('equip',{name,operation:action,slot:chosenSlot,fromSlot}))return;
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!ent.inventory.includes(name))return;
  const item=characterItems[name];
  if(!item)return;
@@ -697,24 +698,25 @@ function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
    worldNotice(siteLanguage==='zh-CN'?'请先脱下全身护甲。':'Retire a armadura de corpo inteiro primeiro.');return;
  }
  if(action==='equip'&&slot&&canEquipInSlot(name,slot)){
-   beginEdit();
+   if(!localLoadout)beginEdit();
    setEquippedItem(ent,name,slot,fromSlot);
  }else if(action==='remove'&&slot&&ent.equipment?.[slot]===name){
-   beginEdit();
+   if(!localLoadout)beginEdit();
    delete ent.equipment[slot];
    if(slot==='body')delete ent.armorHelmetOff;
    clearEquipmentLight(ent,slot);
  }else if(action==='use'&&item.use){
    if(item.use==='light'){toggleEquipmentLight(ent,slot);return;}
    if(item.use==='food'&&ent.hunger>=100||item.use==='heal'&&ent.hp>=ent.maxHp)return;
-   beginEdit();
+   if(!localLoadout)beginEdit();
    if(item.use==='food')ent.hunger=Math.min(100,ent.hunger+(item.nutrition??25));
    if(item.use==='heal')ent.hp=Math.min(ent.maxHp,ent.hp+5);
    const index=ent.inventory.indexOf(name);
    ent.inventory.splice(index,1);
    ent.inventoryCells?.splice(index,1);
  }else return;
- finishEdit();updateUI();saveBank();
+ if(localLoadout)saveCloudLocalLoadout(ent);
+ else{finishEdit();updateUI();saveBank();}
 }
 
 function characterActionButton(label,handler){

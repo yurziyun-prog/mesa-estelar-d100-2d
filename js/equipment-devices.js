@@ -24,12 +24,14 @@ function armorHelmetActionLabel(attach){
 function setArmorHelmet(ent,attach){
  const suit=fullBodyArmorName(ent);
  if(!suit||ent!==getSelectedEntity()||!['gm','player'].includes(state.mode))return;
- if(guestCommand('armor-helmet',{attach}))return;
- beginEdit();
+ const localLoadout=canEditCloudLoadout(ent);
+ if(!localLoadout&&guestCommand('armor-helmet',{attach}))return;
+ if(!localLoadout)beginEdit();
  if(attach)delete ent.armorHelmetOff;
  else ent.armorHelmetOff=suit;
  clearEquipmentLight(ent,'head');
- finishEdit();updateUI();saveBank();
+ if(localLoadout)saveCloudLocalLoadout(ent);
+ else{finishEdit();updateUI();saveBank();}
 }
 function effectiveWornEquipment(ent){
  const equipment=ent.equipment||{};
