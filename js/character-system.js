@@ -1047,7 +1047,10 @@ function renderCharacterEquipment(ent){
      };
      if(slot==='head'){
        button.oncontextmenu=event=>{
-         event.preventDefault();openEquipmentOptions([[armorHelmetActionLabel(false),()=>setArmorHelmet(ent,false)]]);
+         event.preventDefault();
+         const actions=[[armorHelmetActionLabel(false),()=>setArmorHelmet(ent,false)]];
+         if(equipmentLightCapable(ent,'head'))actions.unshift(equipmentLightAction(ent,'head'));
+         openEquipmentOptions(actions);
        };
        setTarget(button,source=>canEquipInSlot(source.name,'head'),
          source=>characterItemAction(ent,source.name,'equip','head',source.slot));
@@ -1066,7 +1069,7 @@ function renderCharacterEquipment(ent){
      if(ent.equipment?.head)actions.unshift([sessionLabel('Tirar capacete ou chapéu','摘下头盔或帽子'),
        ()=>characterItemAction(ent,ent.equipment.head,'remove','head')]);
      if(suit&&ent.armorHelmetOff===suit)actions.unshift([armorHelmetActionLabel(true),()=>setArmorHelmet(ent,true)]);
-     if(lightAction)actions.push([sessionLabel('Ligar ou desligar a luz','切换照明'),()=>toggleEquipmentLight(ent,'head')]);
+     if(lightAction)actions.push(equipmentLightAction(ent,'head'));
      if(actions.length){
        button.onclick=previousClick||(()=>openEquipmentOptions(actions));
        button.oncontextmenu=event=>{event.preventDefault();openEquipmentOptions(actions);};

@@ -285,6 +285,37 @@ function canWalkStep(ent,x,y){
  }
  return false;
 }
+const walkingRecoveryAt=new WeakMap();
+function recoverBlockedWalkingStart(actor){
+ const floor=getScene().floors[actor.floor];
+ if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb)return false;
+ const now=performance.now();
+ if(now<(walkingRecoveryAt.get(actor)||0))return false;
+ walkingRecoveryAt.set(actor,now+750);
+ const {x,y}=actor;
+ const depth=waterDepthAt(floor,x,y);
+ const standable=canMoveTo(actor.floor,x,y,false,depth,null,actor);
+ const height=reliefAt(floor,x,y);
+ const nearby=(dx,dy)=>{
+  const nx=x+dx,ny=y+dy;
+  return Math.abs(reliefAt(floor,nx,ny)-height)<=.25&&
+    (depth==='deep'||waterDepthAt(floor,nx,ny)!=='deep')&&
+    canMoveTo(actor.floor,nx,ny,false,waterDepthAt(floor,nx,ny),null,actor)&&!tokenBlocksStep(actor,nx,ny);
+ };
+ if([[4,0],[-4,0],[0,4],[0,-4],[3,3],[-3,3],[3,-3],[-3,-3]].some(([dx,dy])=>nearby(dx,dy)))return false;
+ for(const radius of [8,16,24,32,42,54]){
+  for(let i=0;i<16;i++){
+   const angle=i*Math.PI/8,dx=Math.cos(angle)*radius,dy=Math.sin(angle)*radius,nx=x+dx,ny=y+dy;
+   if(!nearby(dx,dy)||waterDepthAt(floor,nx,ny)==='deep')continue;
+   if(crossesWall(floor,standable?x:x+dx/2,standable?y:y+dy/2,nx,ny))continue;
+   if(floor.doors.some(door=>!door.open&&distToSegment(door.x,door.y,x,y,nx,ny)<CLOSED_DOOR_RADIUS&&
+      Math.hypot(x-door.x,y-door.y)>=CLOSED_DOOR_RADIUS))continue;
+   Object.assign(actor,{x:nx,y:ny});
+   return true;
+  }
+ }
+ return false;
+}
 function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ignoredProp = null, walker = null, scene = getScene()) {
   const source = scene.floors[floorIdx];
   const floor = source && ignoredProp ? {...source,props:source.props.filter(prop=>prop!==ignoredProp)} : source;
@@ -560,6 +591,8 @@ function selectPlayerChar(id) {
     refreshSceneSelect();
   }
   updateUI();
+  canvas.tabIndex=-1;
+  canvas.focus({preventScroll:true});
 }
 
 function restoreControlledCharacter(){

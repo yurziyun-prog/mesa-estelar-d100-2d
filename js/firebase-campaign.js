@@ -136,7 +136,7 @@ function canEditCloudLoadout(actor){
 function saveCloudLocalLoadout(actor){
  try{
   localStorage.setItem(guestAppearanceKey+':equipment',JSON.stringify({
-   equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null
+   equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null,equipmentLights:actor.equipmentLights||{}
   }));
  }catch{
   worldNotice(sessionLabel('Não foi possível salvar o equipamento neste navegador.','无法在此浏览器保存装备。'));
@@ -284,27 +284,6 @@ function hydrateCloudSceneActors(actors,sceneId,scene,ownId){
    ...(position.appearance?{appearance:position.appearance}:{})}];
  });
 }
-function ensureCloudSpawnWalkable(actor){
- const floor=getScene().floors[actor.floor];
- if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose)return;
- const {x,y}=actor;
- // Do not relocate an ordinary token, including one that can step away from overlap.
- const standable=canMoveTo(actor.floor,x,y,false,waterDepthAt(floor,x,y),null,actor);
- const canLeave=[[4,0],[-4,0],[0,4],[0,-4],[3,3],[-3,3],[3,-3],[-3,-3]]
-  .some(([dx,dy])=>canWalkStep(actor,x+dx,y+dy));
- if(canLeave||standable&&!tokenBlocksStep(actor,x,y))return;
- for(const radius of [8,16,24,32,42,54,68]){
-  for(let i=0;i<16;i++){
-   const angle=i*Math.PI/8,px=x+Math.cos(angle)*radius,py=y+Math.sin(angle)*radius;
-   if(!canWalkStep(actor,px,py)||waterDepthAt(floor,px,py)==='deep')continue;
-   // Disallow crossing a wall after leaving the blocked start.
-   if(crossesWall(floor,(x+px)/2,(y+py)/2,px,py))continue;
-   Object.assign(actor,{x:px,y:py});
-   cloudCampaign.nextWrite=0;
-   return;
-  }
- }
-}
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
@@ -426,12 +405,14 @@ async function cloudCampaignGuestLogin(form){
     actor.equipment=Object.fromEntries(Object.entries(saved.equipment).filter(([slot,name])=>
      Object.hasOwn(characterSlots,slot)&&actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
     actor.armorHelmetOff=saved.armorHelmetOff===fullBodyArmorName(actor)?saved.armorHelmetOff:null;
+    if(saved.equipmentLights)actor.equipmentLights=Object.fromEntries(Object.entries(saved.equipmentLights).filter(([slot,name])=>
+     ['head','wrist','hand','leftHand'].includes(slot)&&equipmentLightCapable(actor,slot)&&equipmentLightItem(actor,slot)===name));
    }
   }catch{}
   document.body.classList.add('guest-appearance');
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
-  ensureCloudSpawnWalkable(actor);
+  if(recoverBlockedWalkingStart(actor))cloudCampaign.nextWrite=0;
   recenterView(true);
   watchCloudCampaignPositions(cloud,id);
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);

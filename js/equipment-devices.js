@@ -63,23 +63,36 @@ function migrateEquipmentSlots(ent){
  delete equipment.light;
  delete ent.lanternLit;
 }
+function equipmentLightItem(ent,slot){
+ if(slot==='head'&&armorCoversSlot(ent,'head'))return fullBodyArmorName(ent);
+ return ent.equipment?.[slot];
+}
 function equipmentLightCapable(ent,slot){
- const name=ent.equipment?.[slot];
- if(slot==='head')return !armorCoversSlot(ent,'head')&&Boolean(name&&/capacete/.test(normalizeEquipmentName(name)));
+ const name=equipmentLightItem(ent,slot);
+ if(slot==='head'){
+  const item=characterItems[name];
+  return Boolean(name&&(armorCoversSlot(ent,'head')||item?.armor||/capacete|helmet/.test(normalizeEquipmentName(name))));
+ }
  if(slot==='wrist')return isCommunicator(name)&&name!==TRANSLATOR_COMMUNICATOR;
  return characterItems[name]?.use==='light';
 }
 function equipmentLightOn(ent,slot){
- return Boolean(ent.equipmentLights?.[slot]&&ent.equipmentLights[slot]===ent.equipment?.[slot]&&equipmentLightCapable(ent,slot));
+ return Boolean(ent.equipmentLights?.[slot]&&ent.equipmentLights[slot]===equipmentLightItem(ent,slot)&&equipmentLightCapable(ent,slot));
 }
 function clearEquipmentLight(ent,slot){if(ent.equipmentLights)delete ent.equipmentLights[slot];}
+function equipmentLightAction(ent,slot){
+ return [equipmentLightOn(ent,slot)?sessionLabel('Apagar luz','关灯'):sessionLabel('Acender luz','开灯'),
+  ()=>toggleEquipmentLight(ent,slot)];
+}
 function toggleEquipmentLight(ent,slot){
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!equipmentLightCapable(ent,slot))return;
- if(guestCommand('light',{slot}))return;
- beginEdit();
+ const personal=canEditCloudLoadout(ent);
+ if(!personal&&guestCommand('light',{slot}))return;
+ if(!personal)beginEdit();
  if(equipmentLightOn(ent,slot))clearEquipmentLight(ent,slot);
- else (ent.equipmentLights??={})[slot]=ent.equipment[slot];
- finishEdit();updateUI();saveBank();
+ else (ent.equipmentLights??={})[slot]=equipmentLightItem(ent,slot);
+ if(personal)saveCloudLocalLoadout(ent);
+ else{finishEdit();updateUI();saveBank();}
 }
 function damageAfterArmor(target,damage,penetration=0){
  const equipment=effectiveWornEquipment(target);
