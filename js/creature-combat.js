@@ -167,6 +167,7 @@ function creatureSpeciesKey(ent){
 }
 
 function creatureIsOrganic(ent){
+ if(mesaCreatureProfiles[creatureArtKey(ent)]?.organic===false)return false;
  const species=creatureSpeciesKey(ent);
  return !/^(robo|maquina|sentinela|drone)/.test(species);
 }

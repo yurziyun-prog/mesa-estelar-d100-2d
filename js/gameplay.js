@@ -560,8 +560,13 @@ function updateUI() {
   if (!ent) return;
   document.getElementById('skillMapStatus').textContent='';
 
-  document.getElementById('charHeader').textContent = [ent.name,...[ent.species,ent.sex,ent.role].filter(Boolean).map(translateSiteText)].filter(Boolean).join(' · ');
-  document.getElementById('entityTypeBadge').textContent = ent.type === 'pc' ? 'PJ' : `NPC (${ent.attitude})`;
+  const creature=combatCreature(ent);
+  const identity=creature?[mesaCreatureSpecies(ent),ent.role]:[ent.species,ent.sex,ent.role];
+  document.getElementById('charHeader').textContent=[ent.name,...identity.filter(Boolean).map(translateSiteText)].join(' · ');
+  const description=document.getElementById('charCreatureDescription');
+  description.hidden=!creature;
+  description.textContent=creature?mesaCreatureDescription(ent):'';
+  document.getElementById('entityTypeBadge').textContent = ent.type==='pc'?'PJ':`${creature?sessionLabel('Criatura','生物'):'NPC'} (${translateSiteText(ent.attitude)})`;
   document.getElementById('characterDownNotice').hidden=ent.hp>0;
   document.getElementById('restoreControlledCharacter').hidden=ent.hp>=ent.maxHp;
   document.getElementById('hpText').textContent = `${ent.hp} / ${ent.maxHp}`;

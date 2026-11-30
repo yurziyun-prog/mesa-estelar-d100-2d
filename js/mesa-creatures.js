@@ -1,19 +1,76 @@
+const mesaCreatureProfiles={
+ predador_de_nevoa:{
+  species:['Fera da névoa','雾生兽'],attitude:'Hostil',form:'mist',color:'#526a7b',
+  description:['Quadrúpede de dorso arqueado, olhos turquesa e cauda longa. Rasteja rente ao solo e espreita na neblina antes da emboscada.',
+   '弓背、长尾的四足生物，眼睛泛着青光。它贴地潜行，在雾里等待伏击时机。']
+ },
+ cao_de_sucata:{
+  species:['Autômato quadrúpede','四足机械兽'],attitude:'Neutro',organic:false,
+  description:['Carcaça remendada com placas de sucata e um visor de luz fria. Vigia o entorno e reage quando provocado.',
+   '废金属拼成的四足机械兽，装有冷光面罩。它会巡视周围，受到挑衅时才会回击。']
+ },
+ predador_couracado:{
+  species:['Réptil couraçado','甲背爬兽'],attitude:'Neutro',
+  description:['Réptil robusto com placas sobre o dorso. Faminto, prefere presas pequenas ou um alvo isolado.',
+   '背部长着厚甲的健壮爬兽。饥饿时偏好小型猎物或落单目标。']
+ },
+ rato_gigante_de_esgoto:{
+  species:['Roedor gigante','巨型啮齿兽'],attitude:'Neutro',
+  description:['Roedor de cauda comprida e olhos atentos. Procura comida fácil e evita grupos.',
+   '长尾、警觉的大型啮齿兽，喜欢容易取得的食物，会避开人群。']
+ },
+ cila:{
+  species:['Criatura tentacular','多触须生物'],attitude:'Hostil',
+  description:['Um corpo central cercado de membros móveis, com olhos nas extremidades. Pode acompanhar presas em várias direções.',
+   '中央躯体周围伸出多条活动触肢，末端长着眼睛。它能同时观察多个方向的猎物。']
+ }
+};
+const creatureFormSpecies={
+ mist:['Fera da névoa','雾生兽'],beast:['Fera','野兽'],insect:['Artrópode','节肢生物'],
+ slime:['Organismo amorfo','无定形生物'],swarm:['Enxame','群生生物'],serpent:['Serpentiforme','蛇形生物'],
+ reptile:['Réptil','爬行生物'],winged:['Criatura alada','有翼生物'],rock:['Criatura mineral','矿质生物'],
+ humanoid:['Criatura humanoide','类人生物']
+};
+
+function mesaCreatureSpecies(ent){
+ const names=mesaCreatureProfiles[creatureArtKey(ent)]?.species;
+ if(names)return sessionLabel(...names);
+ const saved=ent.species;
+ if(saved&&!/^human[oa]?$/i.test(saved.trim()))return saved;
+ return sessionLabel(...(creatureFormSpecies[ent.creature?.form]||creatureFormSpecies.beast));
+}
+
+function mesaCreatureDescription(ent){
+ const profile=mesaCreatureProfiles[creatureArtKey(ent)];
+ const source=ent.mesaSourceSheet;
+ const description=profile?sessionLabel(...profile.description):
+  (typeof source?.descricao==='string'&&source.descricao.trim())||
+  (typeof source?.descricaoTexto==='string'&&source.descricaoTexto.trim())||'';
+ const behavior=ent.attitude==='Hostil'?sessionLabel('Ataca jogadores próximos quando está solta.','未被接管时会主动攻击附近的玩家。'):
+  ent.attitude==='Neutro'&&creatureIsOrganic(ent)?sessionLabel('Quando faminta, busca frutos, animais ou alvos isolados.','饥饿时会寻找水果、动物或落单的目标。'):
+  sessionLabel('Não caça jogadores. Pode reagir se for provocada.','不会主动猎杀玩家，受到挑衅时可能反击。');
+ return [description,behavior].filter(Boolean).join(' ');
+}
+
 // Silhuetas originais, compartilhadas pelo mapa e pelo retrato do Mestre.
 function mesaCreatureDesign(sheet,seed){
  const name=String(sheet.nome).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const species=String(sheet.especie||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const text=name+' '+species;
- const form=/enxame/.test(text)?'swarm':/limo|amorfo/.test(text)?'slime':
+ const profile=mesaCreatureProfiles[name.replace(/[^a-z0-9]+/g,'_')];
+ const form=profile?.form||(/enxame/.test(text)?'swarm':/limo|amorfo/.test(text)?'slime':
    /serpente|serpentiforme/.test(text)?'serpent':/macaco|carnical|parasitado|sentinela|pustulento/.test(text)?'humanoid':
    /mariposa|vespa|alado|pterodatil|galinha/.test(text)?'winged':
    /inset|artr|carrapato|hexapode|carapaca/.test(text)?'insect':
-   /cila|litofilo/.test(text)?'rock':/dragao|trombet|lagarto|reptil/.test(text)?'reptile':'beast';
+   /cila|litofilo/.test(text)?'rock':/dragao|trombet|lagarto|reptil/.test(text)?'reptile':'beast');
  const scale={'Minúsculo':.65,Pequeno:.82,Grande:1.16,Enorme:1.28,'Titânico':1.4}[sheet.tamanho]||1;
  const palette=['#6c825e','#587b87','#896b5b','#82748d','#a18452','#587268'];
- return {form,scale,seed,color:palette[seed%palette.length]};
+ return {form,scale,seed,color:profile?.color||palette[seed%palette.length]};
 }
 function drawMesaCreature(g,design,stride,key,time=null){
- const {form,scale,seed,color}=design;
+ const profile=mesaCreatureProfiles[key];
+ const {scale,seed}=design;
+ const form=profile?.form||design.form,color=profile?.color||design.color;
  const ellipse=(x,y,rx,ry,fill,angle=0)=>{
    g.strokeStyle='#212b32';g.lineWidth=.9;
    g.beginPath();g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
@@ -32,7 +89,31 @@ function drawMesaCreature(g,design,stride,key,time=null){
  };
  g.save();
  g.scale(scale,scale);
- if(key==='cila'){
+ if(form==='mist'){
+   g.save();
+   for(let i=0;i<3;i++){
+     const x=-9+i*9+sway(i,3),y=10+i*2;
+     const haze=g.createRadialGradient(x,y,1,x,y,14);
+     haze.addColorStop(0,'#83b8c650');haze.addColorStop(1,'#83b8c600');
+     g.fillStyle=haze;g.fillRect(x-14,y-14,28,28);
+   }
+   g.restore();
+   limb([[1,9],[7,13],[14,14+sway(1,2)],[20,10+sway(2,2)]],3.4);
+   for(const side of [-1,1]){
+     const step=side*stride;
+     limb([[side*5,4],[side*10,7],[side*14,13-step]],3.3);
+     limb([[side*5,-3],[side*10,-1],[side*15,4+step]],3.8);
+     ellipse(side*15,4+step,2.8,1.3,'#789aa5',side*.42);
+   }
+   ellipse(0,2,7.8,12,color);
+   avatarShape(g,'#87a7b5',[[-7,-3],[-2,-9],[4,-8],[7,-3],[4,3],[0,7],[-3,3]]);
+   avatarShape(g,'#344b5d',[[-7,-9],[-9,-17],[-3,-14],[3,-14],[9,-17],[7,-9],[4,-4],[-4,-4]]);
+   avatarShape(g,'#9ab2bb',[[-4,-7],[4,-7],[2,-3],[-2,-3]]);
+   g.save();g.shadowBlur=4;g.shadowColor='#5ffff5';
+   ellipse(-3,-10,1.5,.85,'#9affed',.22);
+   ellipse(3,-10,1.5,.85,'#9affed',-.22);
+   g.restore();
+ }else if(key==='cila'){
    for(let i=0;i<6;i++){
      g.save();g.rotate(i*Math.PI/3-.14);
      const tip=sway(i*1.65,1.6);
@@ -51,6 +132,7 @@ function drawMesaCreature(g,design,stride,key,time=null){
    ellipse(0,5,16,9,color);
    ellipse(-5,0,7,5,color);ellipse(6,2,7,6,color);
    ellipse(-5,0,2,1,'#b6dcc599');ellipse(5,5,3,2,'#b6dcc599');
+   for(let i=0;i<3;i++)ellipse(-7+i*6,5+sway(i,2),.8,.8,'#ddf7ac9c');
  }else if(form==='swarm'){
    for(let i=0;i<9;i++){
      const angle=i*2.4+seed%5;
@@ -123,6 +205,7 @@ function drawMesaCreature(g,design,stride,key,time=null){
    if(mechanical){
      avatarShape(g,'#7f9398',[[-6,1],[6,1],[7,8],[3,13],[-5,12]]);
      ellipse(0,6,2.4,1.5,'#7ed0c3');
+     ellipse(-3,-10,1.1,.6,'#a2fff1');ellipse(3,-10,1.1,.6,'#a2fff1');
    }else ellipse(-2,3,4,6,'#ffffff24',-.29);
    if(form==='insect'||form==='reptile')for(const y of [1,5,9]){
      g.strokeStyle='#26373a';g.beginPath();g.moveTo(-5,y);g.quadraticCurveTo(0,y+3,5,y);g.stroke();

@@ -37,15 +37,18 @@ function mesaImportedCharacter(sheet,kind){
  const hp=sheet.combate?.pvGlobalAtual;
  const role=kind==='monster'?sheet.especie||'':typeof sheet.carreira==='string'?sheet.carreira:'';
  const species={Jacaranás:'Crocodiliano',Draconiana:'Dracônico',Humana:'Humano'}[sheet.raca]||sheet.raca||'Humano';
+ const creature=kind==='monster'?mesaCreatureDesign(sheet,visualSeed):undefined;
+ const profile=creature?mesaCreatureProfiles[creatureArtKey({name:sheet.nome})]:null;
+ const speciesLabel=creature?profile?.species[0]||(!/^human[oa]?$/i.test(species)?species:creatureFormSpecies[creature.form][0]):species;
  const body={Leve:'slim',Pesado:'broad'}[sheet.tipoCorporal]||'balanced';
  const {dono,donoUid,fichaAprovadaPor,ativoNaCampanhaAlteradoPor,...sourceSheet}=sheet;
  return normalizeD100Character({
-   id,type:kind==='pc'?'pc':'npc',name:sheet.nome,role,species,sex:sheet.sexo,
+   id,type:kind==='pc'?'pc':'npc',name:sheet.nome,role,species:speciesLabel,sex:sheet.sexo,
    appearance:kind==='pc'?{body}:{body,clothing:['#526b79','#756647','#77566d','#4e7161','#875846'][visualSeed%5],
      hairStyle:['short','long','shaved'][visualSeed%3],hair:['#493626','#543e32','#38363e'][visualSeed%3]},
-   creature:kind==='monster'?mesaCreatureDesign(sheet,visualSeed):undefined,
+   creature,
    icon:kind==='monster'?'🐾':kind==='pc'?'🛡️':'🎭',
-   attitude:kind==='pc'?'Aliado':'Neutro',sceneId:null,floor:-1,x:0,y:0,
+   attitude:kind==='pc'?'Aliado':(['Aliado','Neutro','Hostil'].includes(sheet.atitude)?sheet.atitude:profile?.attitude||'Neutro'),sceneId:null,floor:-1,x:0,y:0,
    hp:Number.isFinite(hp)?Math.max(0,Math.min(maxHp,hp)):maxHp,maxHp,hunger:100,
    attrs,skillsD100,d100SheetConfigured:true,inventory,equipment,credits:sheet.recursos,
    mesaSourceSheet:sourceSheet
