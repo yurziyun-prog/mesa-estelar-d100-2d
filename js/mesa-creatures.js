@@ -887,14 +887,28 @@ function drawTrumpetFace(g,x,y,opening){
 }
 
 function drawReptileScales(g,rows,tint){
- g.strokeStyle=tint;g.lineWidth=.64;g.lineCap='round';
- for(const [x,y,count,lean] of rows){
+ g.strokeStyle=tint;g.lineWidth=.63;g.lineJoin='round';
+ for(const [x,y,count,lean,spacing=3.1] of rows){
    for(let i=0;i<count;i++){
-     const left=x+i*3.15,top=y+i*lean;
+     const top=y+i*lean,left=x+i*spacing;
+     const length=spacing*(.8+((i*3+count)%4)*.06);
+     const depth=length*.56;
      g.beginPath();g.moveTo(left,top);
-     g.quadraticCurveTo(left+1.55,top+1.95,left+2.75,top+.06);g.stroke();
+     g.quadraticCurveTo(left+length*.4,top+depth,left+length,top+lean*.7);g.stroke();
    }
  }
+}
+
+function drawDistantReptileLeg(g,root,foot,sole,color,edge){
+ g.beginPath();
+ g.moveTo(root-3,-2);g.quadraticCurveTo(root+3,-5,root+4,0);
+ g.quadraticCurveTo(root+3,sole-4,foot+2,sole-1.6);
+ g.quadraticCurveTo(foot+4,sole-.2,foot+2,sole+.75);
+ g.quadraticCurveTo(foot-1,sole+1.6,foot-3,sole+.15);
+ g.quadraticCurveTo(root-5,sole-6,root-3,-2);
+ g.closePath();g.fillStyle=color;g.fill();g.strokeStyle=edge;g.lineWidth=.9;g.stroke();
+ g.beginPath();g.moveTo(foot,sole-.15);g.lineTo(foot+2.25,sole-.28);
+ g.strokeStyle='#b9ac8b';g.lineWidth=.66;g.lineCap='round';g.stroke();
 }
 
 function drawTrumpetDragon(g,variant,stride,time,west,attacking){
@@ -918,47 +932,36 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
  const line=(color,width,path)=>{
    g.beginPath();path();g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.stroke();
  };
- const leg=(front,far)=>{
-   const x=front?9:-12;
-   const sole=flying?12:far?9:14;
-   const foot=x+(front?2:-4)+stride*(front===far?1:-1)+(front?reach:0);
-   shape(far?'#38483f':skin,()=>{
-     g.moveTo(x-4,-2);g.quadraticCurveTo(x+3,-7,x+5,0);
-     g.quadraticCurveTo(x+5,5,foot+2,sole-2);
-     g.quadraticCurveTo(foot+6,sole,foot+3,sole+1);
-     g.quadraticCurveTo(foot-2,sole+2,foot-4,sole-2);
-     g.quadraticCurveTo(x-5,5,x-4,-2);
-   });
-   if(!far)line('#d4bf91',.85,()=>{g.moveTo(foot+1,sole);g.lineTo(foot+4,sole);});
- };
  const wing=far=>{
    const tipX=flying?(far?-25:-32):-22;
    const tipY=flying?(far?-26:-30)+flap*(far?.7:1):-10;
-   const wristX=flying?-12:-5,wristY=flying?-19+flap*.5:-8;
+   const wristX=flying?-9:-2,wristY=flying?-19+flap*.5:-8;
    shape(far?'#785251':membrane,()=>{
-     g.moveTo(3,-5);g.quadraticCurveTo(wristX+4,wristY+2,wristX,wristY);
+     g.moveTo(9,-5);g.quadraticCurveTo(wristX+5,wristY+2,wristX,wristY);
      g.quadraticCurveTo(tipX+5,tipY-2,tipX,tipY);
      if(flying){
        g.quadraticCurveTo(tipX+8,tipY+9,tipX+4,tipY+17);
        g.quadraticCurveTo(-18,tipY+9,-13,tipY+20);
-       g.quadraticCurveTo(-9,tipY+14,-4,-4);
+       g.quadraticCurveTo(-5,tipY+14,6,-3);
      }else{
        g.quadraticCurveTo(-18,-5,-23,0);
        g.quadraticCurveTo(-14,-2,-12,3);
-       g.quadraticCurveTo(-7,0,-2,1);
+       g.quadraticCurveTo(-4,1,6,0);
      }
    });
    line(far?'#614345':'#684649',.95,()=>{
-     g.moveTo(1,-5);g.quadraticCurveTo(wristX+2,wristY+1,wristX,wristY);
+     g.moveTo(8,-5);g.quadraticCurveTo(wristX+2,wristY+1,wristX,wristY);
      g.lineTo(tipX,tipY);
      g.moveTo(wristX,wristY);g.quadraticCurveTo(-13,-7,flying?-13:-12,flying?tipY+20:2);
    });
  };
  g.save();
  if(west)g.scale(-1,1);
- leg(false,true);leg(true,true);
- const sole=flying?12:14;
- const fore=13-stride+reach, hind=-17+stride;
+ const sole=flying?13:14;
+ const fore=13-stride+reach,hind=-17+stride;
+ const distant=tame?'#3e5b4b':'#464d43';
+ drawDistantReptileLeg(g,-10,hind+10.5,sole-2.2,distant,ink);
+ drawDistantReptileLeg(g,15,fore+9.5,sole-2.7,distant,ink);
  if(winged&&flying)wing(true);
  shape(skin,()=>{
    g.moveTo(-34,9+breath);
@@ -986,7 +989,11 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
  for(const [x,y,w] of [[-19,-4,3],[-15,-7,4],[-10,-8,4],[-5,-9,4],[1,-8,4],[8,-10,3],[11,-15,3]]){
    shape(ridge,()=>{g.moveTo(x-2,y+1);g.lineTo(x-1,y-3);g.lineTo(x+w,y+.5);g.lineTo(x,y+2);});
  }
- drawReptileScales(g,[[-17,-2,7,-.2],[-14,1.5,6,-.12],[9,-8,4,-1.7],[10,1,2,1]],'#b9b99a86');
+ const marks=tame?'#b4bd9b85':'#c3b4a07d';
+ drawReptileScales(g,[[-25,3,3,-.88,2.4],[-15,-4,7,-.05],[-18,-.8,8,.03],[-14,2.2,6,-.1],
+   [9,-7,4,-1.65,2.2],[11,-4.2,3,-1.45,2.05],[11,1,2,1.25,2.3],
+   [fore-2,7.6,2,.75,2.05],[hind-1,8.2,2,-.55,2.1]],marks);
+ drawReptileScales(g,[[6,0,3,-1.1,2.7],[8,2.4,2,-1.35,2.8]],'#d9c9a678');
  line('#c7b591',.8,()=>{g.moveTo(fore+1,sole);g.lineTo(fore+4,sole);g.moveTo(hind,sole);g.lineTo(hind+2,sole);});
  if(winged)wing(false);
  shape(ridge,()=>{g.moveTo(12,-17);g.lineTo(10,-22);g.lineTo(17,-20);g.lineTo(21,-19);g.lineTo(16,-16);});
@@ -1024,20 +1031,9 @@ function drawHowlerOrLeech(g,leech,stride,time,west,attacking){
      stroke('#c48b82',.8,()=>{g.moveTo(x,y);g.quadraticCurveTo(x+dx*.5+1,y+dy*.4,x+dx,y+dy);});
    }
  }else{
-   const legs=far=>{
-     for(const front of [false,true]){
-       const x=front?11:-13,paw=x+(front?7+reach:-5)+stride*(front===far?1:-1),y=far?8:13;
-       shape(far?'#4a455e':tone,()=>{
-         g.moveTo(x-4,-2);g.quadraticCurveTo(x+4,-7,x+5,1);
-         g.quadraticCurveTo(x+4,y-3,paw+3,y-2);
-         g.quadraticCurveTo(paw+6,y,paw+2,y+1);
-         g.quadraticCurveTo(paw-5,y+2,x-4,3);
-       });
-       if(!far)stroke('#b8a6ae',.8,()=>{g.moveTo(paw+2,y-.5);g.lineTo(paw+4,y-.2);});
-     }
-   };
-   legs(true);
    const fore=18+reach-stride,hind=-18+stride;
+   drawDistantReptileLeg(g,-10,hind+11,11,'#51495f',edge);
+   drawDistantReptileLeg(g,13,fore+8.5,10.5,'#51495f',edge);
    shape(tone,()=>{
      g.moveTo(-36,8+motion);g.bezierCurveTo(-26,7,-22,-3,-15,-7);
      g.quadraticCurveTo(-6,-14,5,-8);g.quadraticCurveTo(10,-9,12,-14);
@@ -1052,7 +1048,8 @@ function drawHowlerOrLeech(g,leech,stride,time,west,attacking){
    for(const [x,y] of [[-17,-6],[-12,-9],[-7,-11],[-2,-11],[3,-9]]){
      shape('#a77b87',()=>{g.moveTo(x-2,y+1);g.lineTo(x-1,y-4);g.lineTo(x+3,y+1);});
    }
-   drawReptileScales(g,[[-17,-3,8,-.15],[-13,1,6,-.25],[9,-7,4,-1.65]],'#c8a9b583');
+   drawReptileScales(g,[[-27,4,4,-1.2,2.5],[-16,-4,7,-.03],[-19,-1,8,.05],[-14,2.4,7,-.1],
+     [9,-7,4,-1.65,2.25],[11,-4,3,-1.65,2.05],[hind-2,8.7,2,-.8,2.15],[fore-2,8,2,.45,2.1]],'#c8a9b583');
    drawTrumpetFace(g,23+reach,-13,attacking?1:.13+Math.max(0,motion)*.18);
    g.restore();
    return;
