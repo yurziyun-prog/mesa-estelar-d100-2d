@@ -353,9 +353,12 @@ function renderGmPullList() {
   box.replaceChildren();
   const query=document.getElementById('gmRosterSearch').value.trim().toLocaleLowerCase();
   const kind=document.getElementById('gmRosterKind').value;
+  const calico = state.entities.filter(ent=>!ent.spawnedFrom&&ent.creature&&creatureArtKey(ent)==='macaco_de_calico');
+  const calicoTemplate = calico.find(ent=>!ent.sceneId)||calico[0];
   // PJs ficam no começo.
   for(const ent of [...state.entities].sort((a,b)=>(a.type==='pc'?0:1)-(b.type==='pc'?0:1))){
     const monster=Boolean(ent.creature||['Monstro','Fera'].includes(ent.role));
+    if(calico.includes(ent)&&ent!==calicoTemplate)continue;
     if(ent.spawnedFrom||kind==='monster'&&!monster||query&&!ent.name.toLocaleLowerCase().includes(query))continue;
     const here=ent.sceneId===state.activeSceneId;
     const label=document.createElement('label');label.className='check-row';

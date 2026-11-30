@@ -1,4 +1,7 @@
 const mesaCreatureProfiles={
+ macaco_de_calico:{
+  species:['Primata de Calico','卡利科灵长类'],form:'humanoid',color:'#776858',attitude:'Neutro'
+ },
  predador_de_nevoa:{
   species:['Fera da névoa','雾生兽'],attitude:'Hostil',form:'mist',color:'#526a7b',
   description:['Quadrúpede de dorso arqueado, olhos turquesa e cauda longa. Rasteja rente ao solo e espreita na neblina antes da emboscada.',
@@ -53,7 +56,7 @@ function mesaCreatureDescription(ent){
  const trumpet=trumpetDragonVariant(creatureArtKey(ent));
  const description=trumpet?sessionLabel(
   'Dragão quadrúpede de cauda longa. Sob os chifres, seis lóbulos flexíveis se fecham num focinho estreito e se abrem como uma trombeta.',
-  '长尾四足龙。龙角下方的六片柔软触瓣收拢时形成窄吻，张开时像一只号角。'):profile?sessionLabel(...profile.description):
+  '长尾四足龙。龙角下方的六片柔软触瓣收拢时形成窄吻，张开时像一只号角。'):profile?.description?sessionLabel(...profile.description):
   (typeof source?.descricao==='string'&&source.descricao.trim())||
   (typeof source?.descricaoTexto==='string'&&source.descricaoTexto.trim())||'';
  const behavior=ent.attitude==='Hostil'?sessionLabel('Ataca jogadores próximos quando está solta.','未被接管时会主动攻击附近的玩家。'):
@@ -204,10 +207,54 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  g.restore();
 }
 
+function creatureIndividualSeed(id){
+ return Array.from(id).reduce((seed,char)=>(Math.imul(seed,31)+char.codePointAt(0))>>>0,0);
+}
+
+function drawCalicoPrimate(g,color,seed,stride,rear,sex){
+ const shadow=shadeAvatarColor(color,0,.34);
+ const fur=shadeAvatarColor(color,255,.23);
+ const elder=(seed>>>8)%5===0;
+ const muzzle=shadeAvatarColor(color,255,elder?.68:.44);
+ const width=(sex==='Feminino'?.97:1)+((seed>>>16)%5-2)*.035;
+ g.scale(width,1);
+ const limb=(points,thickness)=>{
+   g.beginPath();g.moveTo(...points[0]);
+   g.quadraticCurveTo(...points[1],...points[2]);
+   g.lineCap='round';g.lineWidth=thickness+1;g.strokeStyle=shadow;g.stroke();
+   g.lineWidth=thickness;g.strokeStyle=color;g.stroke();
+ };
+ const oval=(x,y,rx,ry,tint)=>{
+   g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+   avatarShading(g,tint,x-rx,y-ry,rx*2,ry*2);
+   g.strokeStyle=shadow;g.lineWidth=.75;g.stroke();
+ };
+ for(const side of [-1,1]){
+   const swing=side*stride;
+   limb([[side*5,4],[side*6,10],[side*8,16+swing]],5);
+   limb([[side*6,0],[side*10,3],[side*11,11+swing*.55]],4);
+   limb([[side*7,-6],[side*16,-3],[side*17,7-swing*.55]],5);
+ }
+ oval(0,0,8.8,10,color);
+ oval(0,rear?-2:0,rear?5.4:4.8,6.2,fur);
+ for(const side of [-1,1])oval(side*5.7,-11,2,2.6,color);
+ oval(0,-11,6.7,6.1,elder?shadeAvatarColor(color,255,.24):color);
+ if(!rear){
+   oval(0,-9.2,4.8,3.3,muzzle);
+   for(const side of [-1,1]){
+     oval(side*2.45,-11.4,1,.85,'#d8b978');
+     g.fillStyle='#272724';g.fillRect(side*2.45-.28,-11.9,.56,.95);
+   }
+   g.fillStyle=shadow;g.fillRect(-1,-8.9,2,.8);
+ }
+}
+
 function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=false,facingX=0){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
- const form=profile?.form||design.form,color=profile?.color||design.color;
+ const form=profile?.form||design.form,baseColor=profile?.color||design.color;
+ const tint=design.individualSeed;
+ const color=tint===undefined?baseColor:shadeAvatarColor(baseColor,tint%2?255:0,((tint>>>4)%6)*.023);
  const ellipse=(x,y,rx,ry,fill,angle=0)=>{
    g.strokeStyle='#212b32';g.lineWidth=.9;
    g.beginPath();g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);
@@ -239,6 +286,11 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  const shell=shadeAvatarColor(color,0,.2),edge=shadeAvatarColor(color,255,.37);
  g.save();
  g.scale(scale,scale);
+ if(key==='macaco_de_calico'){
+   drawCalicoPrimate(g,color,tint??seed,stride,rear,design.sex);
+   g.restore();
+   return;
+ }
  const trumpet=trumpetDragonVariant(key);
  if(trumpet||['beast','reptile','insect','winged','mist'].includes(form)&&key!=='cila'){
    drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,facingX<0||!facingX&&rear,attacking);
@@ -339,6 +391,10 @@ function creatureArtKey(ent){
 }
 
 function creatureRenderScale(ent){
+ if(creatureArtKey(ent)==='macaco_de_calico'){
+   const seed=ent.creature?.individualSeed??ent.creature?.seed??0;
+   return 1.13+((seed>>>12)%5)*.015;
+ }
  if(Number.isFinite(ent.publishedCreatureScale))return ent.publishedCreatureScale;
  const sheet=ent.mesaSourceSheet;
  const size=String(sheet?.tamanho||'').toLowerCase();

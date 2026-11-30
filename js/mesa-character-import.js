@@ -58,6 +58,7 @@ function mesaImportedCharacter(sheet,kind){
 function importMesaSheets(data){
  if(data.versao!==1||!Array.isArray(data.jogadores))throw new Error('Formato de fichas inválido.');
  const existing=new Set(state.entities.map(ent=>ent.id));
+ let hasCalico=state.entities.some(ent=>!ent.spawnedFrom&&ent.creature&&creatureArtKey(ent)==='macaco_de_calico');
  const additions=[];
  const groups=[
    ['pc',data.jogadores,'Personagens jogadores'],
@@ -73,6 +74,10 @@ function importMesaSheets(data){
      if(!name||name==='Novo Personagem'||typeof sheet.id!=='string'||!sheet.id||(kind==='pc'&&!sheet.atributos))continue;
      const id='mesa-'+kind+'-'+sheet.id;
      if(existing.has(id))continue;
+     if(kind==='monster'&&creatureArtKey({name})==='macaco_de_calico'){
+       if(hasCalico)continue;
+       hasCalico=true;
+     }
      existing.add(id);
      additions.push(mesaImportedCharacter({...sheet,nome:name},kind));
    }

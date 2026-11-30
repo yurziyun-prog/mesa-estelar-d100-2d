@@ -747,6 +747,11 @@ function newCreatureInstance(source){
   const creature=structuredClone(source);
   creature.id='creature_'+crypto.randomUUID();
   creature.spawnedFrom=source.spawnedFrom||source.id;
+  if(creature.creature){
+    const seed=creatureIndividualSeed(creature.id);
+    creature.creature.individualSeed=seed;
+    if(creatureArtKey(creature)==='macaco_de_calico')creature.sex=seed%2?'Feminino':'Masculino';
+  }
   creature.hp=creature.maxHp;
   creature.speech='';creature.speechTimer=0;
   if(creature.ai){creature.ai.enabled=source.ai.enabled||source.hp<=0;creature.ai.state='vigiar';}
