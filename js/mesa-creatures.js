@@ -409,7 +409,7 @@ function drawGalleryLizard(g,stride,time,west,attacking){
  g.restore();
 }
 
-function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
+function drawMesaFieldSpecies(g,kind,stride,time,west,attacking,flying){
  const flap=time===null?0:Math.sin(time/115)*3;
  const jaw=attacking?3:0;
  const outline='#28343a';
@@ -462,21 +462,32 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
  }else if(kind==='pterosaur'){
    for(const side of [-1,1]){
      g.save();g.scale(side,1);
-     body(side<0?'#668184':'#86a09a',()=>{
-       g.moveTo(2,2);g.quadraticCurveTo(9,-6,16,-10-flap);
-       g.quadraticCurveTo(29,-9-flap,35,7-flap);
-       g.quadraticCurveTo(25,1,20,10);g.quadraticCurveTo(10,4,3,9);
+     const tipX=flying?35:16,tipY=flying?4+flap:13;
+     const wing=g.createLinearGradient(3,4,tipX,tipY);
+     wing.addColorStop(0,'#526a69');wing.addColorStop(1,side===1?'#b4ad87':'#87917b');
+     body(wing,()=>{
+       g.moveTo(2,0);g.quadraticCurveTo(10,-7,16,flying?-11+flap:-5);
+       g.quadraticCurveTo(tipX-5,flying?-8+flap:1,tipX,tipY);
+       g.quadraticCurveTo(tipX-9,tipY-3,Math.max(9,tipX-15),13);
+       g.quadraticCurveTo(8,9,3,8);
      });
-     line('#506c6c',.85,[[3,3],[16,-10-flap],[35,7-flap]]);
+     line('#486764',1,[[3,3],[16,flying?-11+flap:-5],[tipX,tipY]]);
+     line('#d4c5a0',.65,[[7,4],[14,flying?-5+flap:-1],[tipX-4,tipY-1]]);
      g.restore();
    }
-   body('#567978',()=>{
-     g.moveTo(-2,12);g.quadraticCurveTo(-6,5,-3,-5);
-     g.lineTo(-8,-16);g.lineTo(0,-12);g.lineTo(4,-10);
-     g.lineTo(8,-18);g.lineTo(7,-5);g.quadraticCurveTo(5,8,2,12);
+   body('#58817b',()=>{
+     g.moveTo(1,15);g.quadraticCurveTo(-6,9,-5,3);
+     g.quadraticCurveTo(-6,-5,-1,-8);
+     g.lineTo(-12,-18);g.lineTo(-1,-15);g.quadraticCurveTo(4,-16,7,-14);
+     g.lineTo(17+jaw,-9);g.lineTo(7,-9);
+     g.quadraticCurveTo(4,-5,5,4);g.quadraticCurveTo(5,10,1,15);
    });
-   avatarShape(g,'#917450',[[-4,0],[4,0],[5,5],[-5,5]]);
-   spot('#f1bb70',3,-9,1,.8);
+   avatarShape(g,'#cf8e64',[[-11,-18],[-2,-16],[2,-13],[-3,-14]]);
+   line('#36544d',.8,[[6,-11],[12+jaw,-9.8]]);
+   spot('#f7ca81',4,-12.8,1.1,.85);
+   avatarShape(g,'#65483a',[[-5,1],[-2,-2],[4,-1],[6,4],[3,7],[-4,6]]);
+   line('#c49b62',1.1,[[-4,2],[0,1],[4,2]]);
+   line('#ac885b',.85,[[-2,7],[0,8],[2,7]]);
  }else if(kind==='wasp'){
    for(const side of [-1,1]){
      body(side===1?'#a7c8ba':'#688c87',()=>{
@@ -494,28 +505,52 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
    line('#382f29',1.1,[[9,-3],[14,-8],[20,-7]]);
    line('#382f29',1.1,[[11,1],[16,3],[19,1-jaw]]);
    spot('#ecad64',9,-2,1.8,1.5);
- }else if(kind==='mantis'||kind==='digger'){
-   const digger=kind==='digger';
-   const shell=digger?'#806848':'#537b63';
+ }else if(kind==='digger'){
+   const shell=g.createLinearGradient(0,-19,0,9);
+   shell.addColorStop(0,'#c8ad79');shell.addColorStop(.55,'#8a7557');shell.addColorStop(1,'#564940');
+   for(const [i,x] of [-17,-10,-2].entries()){
+     const foot=x+stride*(i%2?1:-1);
+     line('#443d38',3.4,[[x,-1],[x-4,5],[foot,10],[foot+3,10]]);
+   }
+   body(shell,()=>{
+     g.moveTo(-24,3);g.bezierCurveTo(-27,-6,-18,-17,-11,-17);
+     g.quadraticCurveTo(2,-20,8,-11);g.quadraticCurveTo(12,-3,5,4);
+     g.quadraticCurveTo(-9,10,-24,3);
+   });
+   for(const [x,y] of [[-18,-10],[-13,-13],[-7,-14],[-1,-13],[5,-10]]){
+     line('#65513d',1,[[x,y],[x-2,y+5],[x-2,y+12]]);
+     line('#d0af78',.72,[[x+.65,y+1],[x-1.1,y+5]]);
+   }
+   body('#76624d',()=>{
+     g.moveTo(5,-6);g.quadraticCurveTo(12,-10,16,-5);
+     g.lineTo(20+jaw,-2);g.quadraticCurveTo(16+jaw,3,9,1);
+   });
+   for(const y of [0,6]){
+     body('#a48459',()=>{
+       g.moveTo(5,y);g.quadraticCurveTo(9,y-4,14,y-3);
+       g.lineTo(22+jaw,y-2);g.lineTo(19+jaw,y);g.lineTo(22+jaw,y+1);
+       g.lineTo(17,y+3);g.quadraticCurveTo(11,y+4,5,y);
+     });
+     line('#e1c28e',.82,[[14,y-2],[18+jaw,y-1]]);
+   }
+   spot('#e6b26b',13,-5,1.1,.8);
+ }else if(kind==='mantis'){
+   const shell='#537b63';
    for(const [i,x] of [-12,-6,1].entries()){
      const step=stride*(i%2?1:-1);
-     line('#363d37',digger?3:2,[[x,-1],[x-4,4],[x-7+step,11],[x-4+step,12]]);
+     line('#363d37',2,[[x,-1],[x-4,4],[x-7+step,11],[x-4+step,12]]);
      line(shell,1,[[x-3,3],[x-5,7]]);
    }
    body(shell,()=>{
-     g.moveTo(-22,2);g.bezierCurveTo(-24,-15,-11,digger?-22:-9,1,-8);
+     g.moveTo(-22,2);g.bezierCurveTo(-24,-15,-11,-9,1,-8);
      g.quadraticCurveTo(7,-8,8,-2);g.quadraticCurveTo(0,9,-22,2);
    });
-   for(const x of [-17,-12,-7])line(digger?'#b5a079':'#8da591',.9,[[x,-8],[x+2,-4],[x+1,1]]);
-   if(digger){
-     for(const y of [-4,4])avatarShape(g,'#a48d63',[[0,y],[10,y-3],[19,y-3],[22,y],[15,y+3],[9,y+1]]);
-   }else{
-     line(shell,4,[[1,-5],[8,-14],[13,-16]]);
-     for(const y of [-12,-6])line('#395645',2.2,[[7,y],[17,y-3],[23,y+5+jaw],[17,y+8+jaw]]);
-     avatarShape(g,'#709b76',[[10,-19],[18,-18],[15,-12],[11,-13]]);
-     line('#395645',1,[[13,-18],[17,-24],[21,-25]]);
-   }
-   spot('#e4b96c',digger?6:15,digger?-5:-16,1.2,.9);
+   for(const x of [-17,-12,-7])line('#8da591',.9,[[x,-8],[x+2,-4],[x+1,1]]);
+   line(shell,4,[[1,-5],[8,-14],[13,-16]]);
+   for(const y of [-12,-6])line('#395645',2.2,[[7,y],[17,y-3],[23,y+5+jaw],[17,y+8+jaw]]);
+   avatarShape(g,'#709b76',[[10,-19],[18,-18],[15,-12],[11,-13]]);
+   line('#395645',1,[[13,-18],[17,-24],[21,-25]]);
+   spot('#e4b96c',15,-16,1.2,.9);
  }else{
    const skin='#586475';
    const haze=g.createRadialGradient(0,7,2,0,7,29);
@@ -874,7 +909,7 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  }
  const fieldSpecies=mesaFieldSpecies[key];
  if(fieldSpecies){
-   drawMesaFieldSpecies(g,fieldSpecies,stride,time,facingX<0||!facingX&&rear,attacking);
+   drawMesaFieldSpecies(g,fieldSpecies,stride,time,facingX<0||!facingX&&rear,attacking,design.flying);
    g.restore();
    return;
  }
