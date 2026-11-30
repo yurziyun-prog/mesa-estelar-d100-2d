@@ -57,7 +57,7 @@ function setMode(mode) {
     if(priorMode==='architect'||priorMode==='gm')state.modeScenes[priorMode]=state.activeSceneId;
   }
   state.mode=mode;
-  document.getElementById('masterPlayerMarketTab').hidden=guestPage||mode!=='player';
+  document.getElementById('masterPlayerMarketTab').hidden=guestPage||mode==='architect';
   setMapPanTool(false);
   document.getElementById('mapPanButton').classList.toggle('hidden',mode==='player');
   document.getElementById('recenterButton').classList.toggle('hidden',mode!=='player');
@@ -484,6 +484,7 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
       logEvent(`${entity.name} ${door.open ? 'abriu' : 'fechou'} uma porta.`);
     }
     if(Boolean(wasOpen)!==Boolean(door.open)){
+      if(!guestPage)writeCloudDoor(entity,door,Boolean(door.open)).catch(()=>{});
       const electronic=door.mechanism==='sliding'||door.style==='futurist';
       playGameSound(electronic?(door.open?'sciFiOpen':'sciFiClose'):(door.open?'open':'close'),.29);
     }

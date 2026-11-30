@@ -346,6 +346,20 @@ service cloud.firestore {
         allow get: if mestre2d(campanha) || (autenticado() && personagem2dDoUsuario(campanha, ator));
         allow write: if mestre2d(campanha);
       }
+      match /doors/{porta} {
+        function nearDoor(ator) {
+          let pos = get(/databases/$(database)/documents/mesa2dCampaigns/$(campanha)/positions/$(ator)).data;
+          let dx = pos.x - resource.data.x;
+          let dy = pos.y - resource.data.y;
+          return pos.sceneId == resource.data.sceneId && pos.floor == resource.data.floor && dx * dx + dy * dy <= 6400;
+        }
+        allow read: if mestre2d(campanha) || temAcesso2d(campanha);
+        allow write: if mestre2d(campanha);
+        allow update: if autenticado() && !resource.data.locked &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open','actorId']) &&
+          request.resource.data.open is bool &&
+          personagem2dDoUsuario(campanha, request.resource.data.actorId) && nearDoor(request.resource.data.actorId);
+      }
       match /market/catalog {
         allow get: if mestre2d(campanha) || temAcesso2d(campanha);
         allow write: if mestre2d(campanha);

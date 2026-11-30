@@ -676,3 +676,15 @@ body:not(.personal-workshop) .workshop-share,
 .player-mode-tabs[hidden] {display:none!important}
 .player-mode-tabs .mode-btn {display:block!important;text-decoration:none}
 .player-mode-tabs .mode-btn[aria-current="page"] {background:#295480;color:#fff}
+
+.market-art {
+  display:inline-grid;
+  width:38px;
+  height:38px;
+  place-items:center;
+  vertical-align:middle;
+  margin-inline:5px 9px;
+  font-size:22px;
+}
+.market-art img {width:100%;height:100%;object-fit:contain}
+#marketRecipients[hidden] {display:none}

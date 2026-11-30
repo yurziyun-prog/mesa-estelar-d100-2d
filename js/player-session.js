@@ -71,12 +71,12 @@ function guestCommand(action,data={}){
  if(mesaPreviewActor){
   if(action==='buy')return false;
   if(action==='jump')jumpCloudCampaignActor();
-  if(action==='interact')interactCloudCampaignStair();
+  if(action==='interact'&&!interactCloudCampaignStair())interactCloudDoor();
   return true;
  }
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
-  if(action==='interact'&&interactCloudCampaignStair())return true;
+  if(action==='interact'){if(!interactCloudCampaignStair())interactCloudDoor();return true;}
   if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta campanha na nuvem sincroniza apenas movimento nesta versão.','当前云端战役仅支持同步移动。'));
   return true;
  }
@@ -93,8 +93,10 @@ function playerSnapshot(actor,{publicOnly=false}={}){
   for(const chest of floor.chests)chest.loot=[];
  }
  const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
- const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:
-  Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])));
+ const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
+  ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
+  ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{})
+ });
  return {scene,communicationContacts:communicationContacts(actor),activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
   worldDay:state.worldDay,worldCalendarEpoch:state.worldCalendarEpoch,daylightMinute:state.daylightMinute,timeOfDay:state.timeOfDay};
 }
@@ -303,7 +305,11 @@ function initPlayerSession(){
  }
  if(guestPage||personalWorkshop&&!workshopPreview){
   document.getElementById('playerModeTabs').hidden=false;
-  document.getElementById('playerMarketTab').hidden=personalWorkshop;
+  if(guestPage){
+   const market=document.getElementById('playerMarketTab');
+   market.addEventListener('click',event=>{event.preventDefault();openCharacterMarket();});
+   if(mesaPreviewActor)document.querySelector('.brand').textContent=sessionLabel('Prévia do Mestre','主持人预览');
+  }
   document.getElementById(personalWorkshop?'personalWorkshopLink':'playerModeLink').setAttribute('aria-current','page');
  }
  if(guestPage&&!mesaPreviewActor&&mesaPageParams.has('retomar')){

@@ -30,6 +30,31 @@ function cloudCampaignRef(cloud,id,...path){
 }
 const cloudMarketWallets=new Map();
 let stopCloudMarket=null;
+let stopCloudPrices=null;
+let cloudMarketPrices={};
+async function changeCloudMarketPrice(item,buy){
+ if(!canManageMarket()||!cloudCampaign.id)throw Error('market-unpublished');
+ const cloud=await connectCloudCampaign();
+ const ref=cloudCampaignRef(cloud,cloudCampaign.id,'market','catalog');
+ await cloud.store.updateDoc(ref,new cloud.store.FieldPath('prices',item.id),{
+  name:item.nome,buy,sell:Math.floor(buy*.75)
+ });
+}
+async function giftCloudMarketItem(actor,item){
+ if(!canManageMarket()||!cloudCampaign.id)throw Error('market-unpublished');
+ const cloud=await connectCloudCampaign();
+ const ref=cloudCampaignRef(cloud,cloudCampaign.id,'wallets',actor.id);
+ await cloud.store.runTransaction(cloud.db,async transaction=>{
+  const saved=(await transaction.get(ref)).data();
+  if(!saved)throw Error('market-unpublished');
+  const draft={...actor,inventory:actor.inventory.slice(),inventoryCells:actor.inventoryCells?.slice(),
+   equipment:{...actor.equipment}};
+  applyCloudMarketWallet(draft,saved,cloudMarketWallets.get(actor.id));
+  if(!storeInBackpack(draft,item.nome)&&characterItems[item.nome]?.slot!=='pack')throw Error('inventory-full');
+  transaction.update(ref,{items:{...saved.items,[item.nome]:(saved.items[item.nome]||0)+1},revision:saved.revision+1});
+ });
+}
+
 function marketInventoryCounts(inventory){
  const counts=new Map();
  for(const name of inventory)counts.set(name,(counts.get(name)||0)+1);
@@ -69,6 +94,11 @@ function applyCloudMarketWallet(actor,wallet,previous){
 function watchCloudMarket(cloud,id){
  stopCloudMarket?.();
  const {store,db}=cloud;
+ stopCloudPrices?.();
+ stopCloudPrices=store.onSnapshot(cloudCampaignRef(cloud,id,'market','catalog'),snapshot=>{
+  cloudMarketPrices=snapshot.data()?.prices||{};
+  if(document.getElementById('characterMarket').open)renderCharacterMarket();
+ },()=>{});
  const ref=guestPage?cloudCampaignRef(cloud,id,'wallets',cloudCampaign.actorId):
   store.collection(db,'mesa2dCampaigns',id,'wallets');
  stopCloudMarket=store.onSnapshot(ref,snapshot=>{
@@ -89,7 +119,7 @@ async function tradeCloudMarketItem(actor,item,direction){
  const cloud=await connectCloudCampaign();
  const ref=cloudCampaignRef(cloud,id,'wallets',actor.id);
  const {store,db}=cloud;
- const price=direction===1?Number(item.preco):marketResalePrice(item.nome);
+ const price=direction===1?marketItemPrice(item):marketResalePrice(item.nome);
  if(!Number.isInteger(price)||price<0||direction===-1&&price===0)throw Error('trade');
  const wallet=await store.runTransaction(db,async transaction=>{
   const saved=(await transaction.get(ref)).data();
@@ -211,6 +241,8 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
   applyCloudCampaignWeather(state.scenes[sceneId],sceneId);
   if(Number.isFinite(environment.windStrength))state.windStrength=environment.windStrength;
   if(!Number.isFinite(environment.minute)||!Number.isFinite(environment.calendarEpoch))return;
+  state.daylightAuto=environment.automatic===true;
+  if(Number.isFinite(environment.rate))state.daylightRate=environment.rate;
   cloudCampaign.clock={
    minute:environment.minute,calendarEpoch:environment.calendarEpoch,automatic:environment.automatic===true,
    rate:Number.isFinite(environment.rate)?environment.rate:1,sentAt:environment.sentAt?.toMillis()??Date.now()
@@ -247,6 +279,55 @@ function jumpCloudCampaignActor(){
  if(attemptJump(actor,dx,dy)&&actor.floor===floor)cloudCampaign.nextWrite=0;
 }
 
+let stopCloudDoors=null;
+const knownCloudDoors=new Map();
+function cloudDoorId(sceneId,floor,door){
+ return encodeURIComponent(JSON.stringify([sceneId,floor,door.x,door.y,door.orient||'']));
+}
+function watchCloudDoors(cloud,id){
+ stopCloudDoors?.();
+ const ref=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'doors');
+ stopCloudDoors=cloud.store.onSnapshot(ref,snapshot=>{
+  for(const change of snapshot.docChanges()){
+   const key=change.doc.id;
+   if(change.type==='removed'){knownCloudDoors.delete(key);continue;}
+   const saved=change.doc.data();
+   knownCloudDoors.set(key,saved);
+   const door=state.scenes[saved.sceneId]?.floors[saved.floor]?.doors.find(door=>
+    cloudDoorId(saved.sceneId,saved.floor,door)===key);
+   if(door)door.open=saved.open;
+  }
+ },()=>{});
+}
+async function writeCloudDoor(actor,door,open){
+ const id=cloudCampaign.id,key=cloudDoorId(actor.sceneId,actor.floor,door);
+ if(!id||!knownCloudDoors.has(key))return;
+ const cloud=await connectCloudCampaign();
+ const ref=cloudCampaignRef(cloud,id,'doors',key);
+ await cloud.store.updateDoc(ref,guestPage?{open,actorId:actor.id}:{open});
+}
+function interactCloudDoor(){
+ const actor=activeActor(),floor=state.scenes[actor?.sceneId]?.floors[actor?.floor];
+ if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.seatPose||actor.sleepPose)return;
+ const door=floor.doors.filter(door=>Math.hypot(door.x-actor.x,door.y-actor.y)<58)
+  .sort((a,b)=>Math.hypot(a.x-actor.x,a.y-actor.y)-Math.hypot(b.x-actor.x,b.y-actor.y))[0];
+ if(!door)return;
+ if(mesaPreviewActor){if(!door.lockCode&&!door.keyId&&!door.facilityDoor)interactNearby(actor,null,true);return;}
+ const saved=knownCloudDoors.get(cloudDoorId(actor.sceneId,actor.floor,door));
+ if(!saved||saved.locked){
+  worldNotice(sessionLabel(saved?'Porta trancada.':'O Mestre precisa publicar as portas do mapa.',
+   saved?'门已锁。':'主持人需要发布地图的门。'));
+  return;
+ }
+ const open=!door.open;
+ if(!open&&Math.hypot(door.x-actor.x,door.y-actor.y)<CLOSED_DOOR_RADIUS){
+  worldNotice(sessionLabel('Afaste-se da passagem para fechar a porta.','请先离开门口再关门。'));
+  return;
+ }
+ writeCloudDoor(actor,door,open).then(()=>{
+  playGameSound(open?'open':'close',.29);
+ }).catch(()=>worldNotice(sessionLabel('A porta ainda não sincronizou. Aproxime-se e tente novamente.','门还未同步，请靠近后重试。')));
+}
 const cloudLiveScenePrefix='__live__';
 let cloudLiveNext=0;
 let cloudLivePending=false;
@@ -258,7 +339,7 @@ function cloudLiveSceneData(scene,sceneId){
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
   id:actor.id,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
-  ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{})}:{})
+  ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor)}:{})}:{})
  }));
  return {doors,actors};
 }
@@ -297,7 +378,9 @@ function applyCloudLiveScene(sceneId,data){
   const statusByLocation=new Map(doors.map(door=>[JSON.stringify([door.x,door.y,door.orient]),door.open]));
   for(const door of floor.doors){
    const open=statusByLocation.get(JSON.stringify([door.x,door.y,door.orient||'']));
-   if(typeof open==='boolean')door.open=open;
+   const shared=knownCloudDoors.get(cloudDoorId(sceneId,floorIndex,door));
+   if(shared)door.open=shared.open;
+   else if(typeof open==='boolean')door.open=open;
   }
  }
  let sheetChanged=false;
@@ -316,7 +399,10 @@ function applyCloudLiveScene(sceneId,data){
    if(actor.id===cloudCampaign.actorId&&(actor.hp!==status.hp||actor.maxHp!==status.maxHp))sheetChanged=true;
    actor.hp=status.hp;actor.maxHp=status.maxHp;
   }
-  if(actor.type==='npc')applyCloudAppearance(actor,status.appearance);
+  if(actor.type==='npc'){
+   applyCloudAppearance(actor,status.appearance);
+   if(Number.isFinite(status.creatureScale))actor.publishedCreatureScale=status.creatureScale;
+  }
   if(actor.type==='npc'&&scene.floors[status.floor]){
    actor.floor=status.floor;
    applyCloudCampaignPosition(actor,status);
@@ -338,6 +424,12 @@ function stopCloudCampaign(){
  guestAppearanceKey=null;
  stopCloudMarket?.();
  stopCloudMarket=null;
+ stopCloudPrices?.();
+ stopCloudPrices=null;
+ cloudMarketPrices={};
+ stopCloudDoors?.();
+ stopCloudDoors=null;
+ knownCloudDoors.clear();
  cloudMarketWallets.clear();
  cloudKnownPositions.clear();
  document.body.classList.remove('guest-appearance');
@@ -400,15 +492,24 @@ async function repairCloudUnsupportedFloor(cloud,id,actor,position){
 }
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
- if(!mesaPreviewActor)watchCloudMarket(cloud,id);
+ if(!mesaPreviewActor){watchCloudMarket(cloud,id);watchCloudDoors(cloud,id);}
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
- cloudCampaign.unsubscribe=cloud.store.onSnapshot(collection,snapshot=>{
+ const sync=mesaPreviewActor?null:document.getElementById('campaignSyncStatus');
+ if(sync)sync.textContent=cloudCampaignText('Conectando à campanha…','正在连接战役…');
+ cloudCampaign.unsubscribe=cloud.store.onSnapshot(collection,{includeMetadataChanges:true},snapshot=>{
+  if(sync&&!mesaPreviewActor)sync.textContent=snapshot.metadata.fromCache?
+   cloudCampaignText('Campanha · dados locais','战役 · 本地数据'):
+   cloudCampaignText('Campanha conectada','战役已连接');
   for(const change of snapshot.docChanges()){
    const position=change.doc.data();
    if(change.type==='removed'){cloudKnownPositions.delete(change.doc.id);continue;}
    const previous=cloudKnownPositions.get(change.doc.id);
    cloudKnownPositions.set(change.doc.id,position);
-   const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId);
+   const actor=state.entities.find(ent=>ent.id===change.doc.id&&(!guestPage||ent.sceneId===position.sceneId));
+   if(actor&&!guestPage&&actor.sceneId!==position.sceneId){
+    if(!state.scenes[position.sceneId]?.floors[position.floor])continue;
+    actor.sceneId=position.sceneId;
+   }
    if(actor)applyCloudAppearance(actor,position.appearance);
    if(actor&&!guestPage&&!cloudMasterPositionQueue.has(actor.id))repairCloudUnsupportedFloor(cloud,id,actor,position).catch(()=>{});
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
@@ -438,6 +539,7 @@ function watchCloudCampaignPositions(cloud,id){
   }
  },()=>{
   stopCloudCampaign();
+  if(sync)sync.textContent=cloudCampaignText('Conexão da campanha interrompida','战役连接已中断');
   if(guestPage){
    guestToken=null;guestActorId=null;guestLastUpdate=0;
    const dialog=document.getElementById('playerSessionLogin');
@@ -662,6 +764,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);
   watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
   watchCloudLiveScene(cloud,id,position.sceneId);
+  if(mesaPageParams.has('mercado'))openCharacterMarket();
 }
 async function resumeMesaMasterPreview(){
  if(!mesaPreviewActor)return;
@@ -843,14 +946,33 @@ async function publishCloudCampaign(cloud,output){
   throw error;
  });
  const walletIds=new Set(savedWallets?.docs.map(doc=>doc.id));
+ const savedDoors=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'doors')).catch(error=>{
+  if(error.code==='permission-denied')return null;
+  throw error;
+ });
+ const doorStates=new Map(savedDoors?.docs.map(doc=>[doc.id,doc.data()]));
  const previousAccess=await store.getDocsFromServer(store.collection(db,'mesa2dPlayerAccess'));
  const batch=store.writeBatch(db);
+ if(savedDoors)for(const sceneId of scenes.keys()){
+  state.scenes[sceneId].floors.forEach((floor,index)=>{
+   for(const door of floor.doors){
+    const key=cloudDoorId(sceneId,index,door);
+    const past=doorStates.get(key);
+    const locked=Boolean(door.lockCode||door.keyId||door.facilityDoor);
+    if(past&&past.locked===locked)continue;
+    batch.set(cloudCampaignRef(cloud,id,'doors',key),{
+     sceneId,floor:index,x:door.x,y:door.y,locked,open:Boolean(door.open)
+    });
+   }
+  });
+ }
  for(const [sceneId,data] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),data);
  if(savedWallets){
   const prices=Object.fromEntries(marketItems.map(item=>[item.id,{
    name:item.nome,buy:Number(item.preco),sell:marketResalePrice(item.nome)
   }]));
-  batch.set(cloudCampaignRef(cloud,id,'market','catalog'),{prices});
+  const savedCatalog=await store.getDocFromServer(cloudCampaignRef(cloud,id,'market','catalog'));
+  batch.set(cloudCampaignRef(cloud,id,'market','catalog'),{prices:{...prices,...savedCatalog.data()?.prices}});
  }
  for(const {actor,sourceId} of actors){
   if(savedWallets&&!walletIds.has(actor.id)){

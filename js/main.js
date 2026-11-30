@@ -331,8 +331,10 @@ function setupInputs() {
       }
     } else if (draggingEntity && state.mode === 'gm') {
       if(Math.hypot(draggingEntity.x-wx,draggingEntity.y-wy)>.1)markEntityWalking(draggingEntity,130);
+      const before={x:draggingEntity.x,y:draggingEntity.y,floor:draggingEntity.floor};
       draggingEntity.x = wx;
       draggingEntity.y = wy;
+      queueMasterPosition(draggingEntity,before);
     }
     lastMouse = { x: sx, y: sy };
   });

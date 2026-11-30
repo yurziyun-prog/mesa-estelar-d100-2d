@@ -40,12 +40,6 @@ function drawAudioSettings(root=document.getElementById('audioSettings')){
   return label;
  }));
 }
-function openGameSound(){
- const dialog=document.getElementById('gameSoundDialog');
- drawAudioSettings(document.getElementById('gameSoundLevels'));
- refreshGameSoundButton();
- dialog.showModal();
-}
 function applyAudioLevels(){
  if(gameAudioOutput)gameAudioOutput.gain.value=soundMuted?0:audioLevels.master;
  for(const voice of playingSounds){

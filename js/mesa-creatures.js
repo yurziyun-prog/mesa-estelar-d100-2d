@@ -153,6 +153,7 @@ function creatureArtKey(ent){
 }
 
 function creatureRenderScale(ent){
+ if(Number.isFinite(ent.publishedCreatureScale))return ent.publishedCreatureScale;
  const sheet=ent.mesaSourceSheet;
  const size=String(sheet?.tamanho||'').toLowerCase();
  const height=String(sheet?.altura||'');
