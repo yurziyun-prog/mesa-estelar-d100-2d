@@ -1263,6 +1263,24 @@ function sellCharacterMarketItem(index,name,actor=marketActor){
  }
  finishEdit();updateUI();return true;
 }
+let cloudMarketTradePending=false;
+async function handleCloudMarketTrade(actor,item,direction){
+ if(cloudMarketTradePending)return;
+ cloudMarketTradePending=true;
+ renderCharacterMarket();
+ const status=document.getElementById('marketStatus');
+ status.textContent=sessionLabel('Salvando transação…','正在保存交易…');
+ try{
+  await tradeCloudMarketItem(actor,item,direction);
+  status.textContent=direction===1?sessionLabel('Adicionado à mochila.','已放入背包。'):
+   sessionLabel('Item vendido.','物品已售出。');
+ }catch{
+  status.textContent=sessionLabel('Transação não concluída. Confira a conexão, o saldo e o espaço na mochila.','交易未完成，请检查网络、余额与背包空间。');
+ }finally{
+  cloudMarketTradePending=false;
+  renderCharacterMarket();
+ }
+}
 function renderCharacterMarket(){
  if(!canShop(marketActor))return;
  const actor=marketActor;
@@ -1271,11 +1289,12 @@ function renderCharacterMarket(){
  const root=document.getElementById('marketItems');
  document.getElementById('marketBuyMode').setAttribute('aria-pressed',String(marketMode==='buy'));
  document.getElementById('marketSellMode').setAttribute('aria-pressed',String(marketMode==='sell'));
- const sharedUnavailable=guestPage&&cloudCampaignEnabled&&!mesaPreviewActor;
+ const sharedWallet=!mesaPreviewActor&&cloudMarketWallets.has(actor.id);
+ const sharedUnavailable=guestPage&&cloudCampaignEnabled&&!mesaPreviewActor&&!sharedWallet;
  if(mesaPreviewActor)document.getElementById('marketStatus').textContent=
    sessionLabel('Prévia · o saldo e as compras são apenas de teste.','预览 · 余额和交易仅用于测试。');
  if(sharedUnavailable)document.getElementById('marketStatus').textContent=
-   sessionLabel('Compras e vendas na campanha compartilhada ainda não estão disponíveis.','联机战役暂时无法在商城买卖。');
+   sessionLabel('O Mestre precisa publicar o mercado da campanha.','主持人需要发布战役商城。');
  if(marketMode==='sell'){
    const equipped=new Set(equippedInventoryIndices(actor).values());
    const rows=actor.inventory.map((name,index)=>({name,index,price:marketResalePrice(name)}))
@@ -1284,11 +1303,12 @@ function renderCharacterMarket(){
      const row=document.createElement('div');row.className='market-item row';
      const label=document.createElement('span');label.textContent=characterItemName(name)+' · '+creditLabel(price);
      const button=characterActionButton('Vender',()=>{
+      if(sharedWallet)return handleCloudMarketTrade(actor,marketItems.find(item=>item.nome===name),-1);
       if(!sellCharacterMarketItem(index,name))return;
       renderCharacterMarket();
       document.getElementById('marketStatus').textContent=sessionLabel('Item vendido.','物品已售出。');
      });
-     button.disabled=guestPage&&!mesaPreviewActor;
+     button.disabled=sharedUnavailable||cloudMarketTradePending;
      row.append(label,button);return row;
     });
    root.replaceChildren(...rows);
@@ -1307,6 +1327,7 @@ function renderCharacterMarket(){
    const description=document.createElement('p');
    description.textContent=characterItemDetails(item.nome);
    const buy=characterActionButton('Comprar',()=>{
+     if(sharedWallet)return handleCloudMarketTrade(actor,item,1);
      const purchased=buyCharacterMarketItem(item.id);
      document.getElementById('marketStatus').textContent=purchased===null?sessionLabel('Aguardando confirmação do Mestre…','等待主持人确认…'):purchased?
        translateSiteText('Adicionado à mochila')+' · '+name:translateSiteText('Compra não concluída');
@@ -1316,7 +1337,7 @@ function renderCharacterMarket(){
      }
    });
    buy.dataset.price=item.preco;
-   buy.disabled=sharedUnavailable||Number(item.preco)>actor.credits;
+   buy.disabled=sharedUnavailable||cloudMarketTradePending||Number(item.preco)>actor.credits;
    row.append(summary,description,buy);
    return row;
  }));

@@ -346,6 +346,29 @@ service cloud.firestore {
         allow get: if mestre2d(campanha) || (autenticado() && personagem2dDoUsuario(campanha, ator));
         allow write: if mestre2d(campanha);
       }
+      match /market/catalog {
+        allow get: if mestre2d(campanha) || temAcesso2d(campanha);
+        allow write: if mestre2d(campanha);
+      }
+      match /wallets/{ator} {
+        function validTrade() {
+          let next = request.resource.data;
+          let prior = resource.data;
+          let item = get(/databases/$(database)/documents/mesa2dCampaigns/$(campanha)/market/catalog).data.prices[next.itemId];
+          let count = next.items.get(item.name, 0);
+          let before = prior.items.get(item.name, 0);
+          return next.diff(prior).affectedKeys().hasOnly(['credits','items','itemId','direction','revision']) &&
+            next.revision is int && next.revision == prior.revision + 1 &&
+            next.items.diff(prior.items).affectedKeys().hasOnly([item.name]) &&
+            count is int && count >= 0 && count == before + next.direction &&
+            next.credits is int && next.credits >= 0 &&
+            ((next.direction == 1 && next.credits == prior.credits - item.buy) ||
+             (next.direction == -1 && item.sell > 0 && next.credits == prior.credits + item.sell));
+        }
+        allow read, write: if mestre2d(campanha);
+        allow get: if autenticado() && personagem2dDoUsuario(campanha, ator);
+        allow update: if autenticado() && personagem2dDoUsuario(campanha, ator) && validTrade();
+      }
       match /positions/{ator} {
         allow read: if mestre2d(campanha) || temAcesso2d(campanha);
         allow write: if mestre2d(campanha);

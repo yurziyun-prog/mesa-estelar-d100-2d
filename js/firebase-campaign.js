@@ -28,6 +28,92 @@ function connectCloudGuestAccount(){
 function cloudCampaignRef(cloud,id,...path){
  return cloud.store.doc(cloud.db,'mesa2dCampaigns',id,...path);
 }
+const cloudMarketWallets=new Map();
+let stopCloudMarket=null;
+function marketInventoryCounts(inventory){
+ const counts=new Map();
+ for(const name of inventory)counts.set(name,(counts.get(name)||0)+1);
+ return Object.fromEntries(counts);
+}
+function applyCloudMarketWallet(actor,wallet,previous){
+ if(previous?.revision>=wallet.revision)return;
+ const remaining=new Map(Object.entries(wallet.items));
+ if(previous){
+  const local=marketInventoryCounts(actor.inventory);
+  for(const [name,count] of Object.entries(local)){
+   remaining.set(name,Math.max(0,count+(wallet.items[name]||0)-(previous.items[name]||0)));
+  }
+  for(const [name,count] of remaining){
+   if(!Object.hasOwn(local,name))remaining.set(name,Math.max(0,count-(previous.items[name]||0)));
+  }
+ }
+ const inventory=[];
+ const cells=[];
+ actor.inventory.forEach((name,index)=>{
+  const count=remaining.get(name)||0;
+  if(!count)return;
+  inventory.push(name);
+  cells.push(actor.inventoryCells?.[index]);
+  remaining.set(name,count-1);
+ });
+ actor.inventory=inventory;
+ actor.inventoryCells=cells;
+ for(const [name,count] of remaining){
+  for(let i=0;i<count;i++)if(!storeInBackpack(actor,name))actor.inventory.push(name);
+ }
+ actor.credits=wallet.credits;
+ if(actor.equipment)for(const slot of Object.keys(actor.equipment)){
+  if(!equippedInventoryIndices(actor).has(slot))delete actor.equipment[slot];
+ }
+}
+function watchCloudMarket(cloud,id){
+ stopCloudMarket?.();
+ const {store,db}=cloud;
+ const ref=guestPage?cloudCampaignRef(cloud,id,'wallets',cloudCampaign.actorId):
+  store.collection(db,'mesa2dCampaigns',id,'wallets');
+ stopCloudMarket=store.onSnapshot(ref,snapshot=>{
+  const docs=guestPage?(snapshot.exists()?[snapshot]:[]):
+   snapshot.docChanges().filter(change=>change.type!=='removed').map(change=>change.doc);
+  for(const doc of docs){
+   const previous=cloudMarketWallets.get(doc.id);
+   cloudMarketWallets.set(doc.id,doc.data());
+   const actor=state.entities.find(ent=>ent.id===doc.id);
+   if(actor)applyCloudMarketWallet(actor,doc.data(),previous);
+  }
+  updateUI();
+  if(document.getElementById('characterMarket').open)renderCharacterMarket();
+ },()=>{});
+}
+async function tradeCloudMarketItem(actor,item,direction){
+ const id=cloudCampaign.id;
+ const cloud=await connectCloudCampaign();
+ const ref=cloudCampaignRef(cloud,id,'wallets',actor.id);
+ const {store,db}=cloud;
+ const price=direction===1?Number(item.preco):marketResalePrice(item.nome);
+ if(!Number.isInteger(price)||price<0||direction===-1&&price===0)throw Error('trade');
+ const wallet=await store.runTransaction(db,async transaction=>{
+  const saved=(await transaction.get(ref)).data();
+  const draft={...actor,inventory:actor.inventory.slice(),inventoryCells:actor.inventoryCells?.slice(),
+   equipment:{...actor.equipment}};
+  if(!saved)throw Error('market-unpublished');
+  applyCloudMarketWallet(draft,saved,cloudMarketWallets.get(actor.id));
+  const count=saved.items[item.nome]||0;
+  if(direction===1&&(saved.credits<price||
+     !storeInBackpack(draft,item.nome)&&characterItems[item.nome]?.slot!=='pack'))throw Error('trade');
+  if(direction===-1&&(!count||draft.inventory.filter(name=>name===item.nome).length<=[...equippedInventoryIndices(draft).values()]
+     .filter(index=>draft.inventory[index]===item.nome).length))throw Error('trade');
+  const next={credits:saved.credits-direction*price,items:{...saved.items,[item.nome]:count+direction},
+   itemId:item.id,direction,revision:saved.revision+1};
+  transaction.update(ref,next);
+  return next;
+ });
+ if(cloudCampaign.id===id&&(cloudMarketWallets.get(actor.id)?.revision??-1)<=wallet.revision){
+  const previous=cloudMarketWallets.get(actor.id);
+  cloudMarketWallets.set(actor.id,wallet);
+  applyCloudMarketWallet(actor,wallet,previous);
+  updateUI();
+ }
+}
 function cloudCampaignPosition(actor){
  return Object.fromEntries(cloudPositionFields.map(field=>[field,Number(actor[field])||0]));
 }
@@ -243,6 +329,9 @@ function watchCloudLiveScene(cloud,id,sceneId){
 
 function stopCloudCampaign(){
  guestAppearanceKey=null;
+ stopCloudMarket?.();
+ stopCloudMarket=null;
+ cloudMarketWallets.clear();
  cloudKnownPositions.clear();
  document.body.classList.remove('guest-appearance');
  cloudCampaign.unsubscribe?.();
@@ -304,6 +393,7 @@ async function repairCloudUnsupportedFloor(cloud,id,actor,position){
 }
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
+ if(!mesaPreviewActor)watchCloudMarket(cloud,id);
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
  cloudCampaign.unsubscribe=cloud.store.onSnapshot(collection,snapshot=>{
   for(const change of snapshot.docChanges()){
@@ -741,10 +831,26 @@ async function publishCloudCampaign(cloud,output){
  await store.setDoc(campaign,{ownerUid:id,name:state.scenes[state.activeSceneId].name});
  const savedPositions=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions'));
  const positions=new Map(savedPositions.docs.map(doc=>[doc.id,doc.data()]));
+ const savedWallets=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'wallets')).catch(error=>{
+  if(error.code==='permission-denied')return null;
+  throw error;
+ });
+ const walletIds=new Set(savedWallets?.docs.map(doc=>doc.id));
  const previousAccess=await store.getDocsFromServer(store.collection(db,'mesa2dPlayerAccess'));
  const batch=store.writeBatch(db);
  for(const [sceneId,data] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),data);
+ if(savedWallets){
+  const prices=Object.fromEntries(marketItems.map(item=>[item.id,{
+   name:item.nome,buy:Number(item.preco),sell:marketResalePrice(item.nome)
+  }]));
+  batch.set(cloudCampaignRef(cloud,id,'market','catalog'),{prices});
+ }
  for(const {actor,sourceId} of actors){
+  if(savedWallets&&!walletIds.has(actor.id)){
+   batch.set(cloudCampaignRef(cloud,id,'wallets',actor.id),{
+    credits:Math.max(0,Math.trunc(Number(actor.credits)||0)),items:marketInventoryCounts(actor.inventory||[]),revision:0
+   });
+  }
   batch.set(cloudCampaignRef(cloud,id,'actors',actor.id),{sheet:sheets.get(actor.id),sourceId});
   const previous=positions.get(actor.id);
   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==actor.floor){
