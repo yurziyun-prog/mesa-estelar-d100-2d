@@ -907,11 +907,6 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
    });
  };
  g.save();
- // Keep the feet on the same map baseline while giving the dragon a taller silhouette.
- const baseline=flying?13:15;
- g.translate(0,baseline);
- g.scale(1,1.85);
- g.translate(0,-baseline);
  if(west)g.scale(-1,1);
  leg(false,true);leg(true,true);
  if(winged&&flying)wing(true);
@@ -1191,8 +1186,6 @@ function creatureArtKey(ent){
 
 function creatureRenderScale(ent){
  const key=creatureArtKey(ent);
- const dragon=trumpetDragonVariant(key);
- if(dragon)return dragon.tame?1.8:2.1;
  if(key==='macaco_de_calico'){
    const seed=ent.creature?.individualSeed??ent.creature?.seed??0;
    return 1.32+((seed>>>12)%5)*.015;
