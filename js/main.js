@@ -597,6 +597,7 @@ async function startMesaGame(){
  initSceneryCatalog();
  initVerticalWorld();
  initTerrainTools();
+ await recoverMesaBankOnStartup();
  init();
  initGameSound();
 }

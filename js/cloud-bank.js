@@ -146,6 +146,126 @@ async function unpackMesaCloudSnapshot(value) {
   }
 }
 
+let startupMesaBank=null;
+let mesaBankRecoveryStatus='';
+let mesaBankWriteBlocked=false;
+
+function parseMesaBank(snapshot){
+ try{
+  const bank=JSON.parse(snapshot);
+  return bank?.scenes?.[bank.activeSceneId]&&Array.isArray(bank.entities)&&
+   Object.values(bank.scenes).every(scene=>Array.isArray(scene.floors)&&scene.floors.length)?bank:null;
+ }catch{return null;}
+}
+
+function isSampleMesaBank(bank){
+ return Object.keys(bank.scenes).every(id=>['scene_1','scene_2','vaelkor_facility'].includes(id))&&
+  bank.entities.every(({id})=>/^(pc_[12]|npc_1|vaelkor_sentinel_[123])$/.test(id));
+}
+
+function saveRecoveredMesaBank(snapshot,previous,revisionKey,revision){
+ startupMesaBank=snapshot;
+ try{
+  const key=mesaLocalBankKey+':before-recovery';
+  if(previous&&!localStorage.getItem(key))localStorage.setItem(key,previous);
+  localStorage.setItem(mesaLocalBankKey,snapshot);
+  if(revision)localStorage.setItem(revisionKey,revision);
+ }catch{
+  mesaBankRecoveryStatus=sessionLabel('Banco recuperado nesta aba. Exporte uma cópia JSON para guardar.',
+   '本标签页已载入存档。请导出 JSON 保存副本。');
+ }
+}
+
+async function recoverPublishedMesaCampaign(cloud,id){
+ const {store,db}=cloud;
+ const positions=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions'));
+ if(!positions.docs.length)return null;
+ const scenes=new Map(),actors=new Map();
+ const sceneIds=[...new Set(positions.docs.map(doc=>doc.data().sceneId))];
+ await Promise.all(sceneIds.map(async sceneId=>{
+  const ref=cloudCampaignRef(cloud,id,'scenes',sceneId);
+  const doc=await store.getDocFromServer(ref);
+  const published=JSON.parse(await unpackMesaCloudSnapshot(doc.data()?.snapshot));
+  if(!published.scene?.floors?.length||!Array.isArray(published.entities))throw Error('invalid-published-scene');
+  return [sceneId,published];
+ })).then(results=>{
+  for(const [sceneId,published] of results){
+   scenes.set(sceneId,published);
+   for(const actor of published.entities)actors.set(actor.id,actor);
+  }
+ });
+ await Promise.all(positions.docs.map(async doc=>{
+  const ref=cloudCampaignRef(cloud,id,'actors',doc.id);
+  const sheet=await store.getDocFromServer(ref);
+  if(!sheet.exists())return;
+  const position=doc.data();
+  const previous=actors.get(doc.id);
+  const actor=JSON.parse(sheet.data().sheet);
+  actors.set(doc.id,{...actor,...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor,
+   ...(position.appearance?{appearance:position.appearance}:{}),
+   ...(Number.isFinite(previous?.hp)?{hp:previous.hp}:{})});
+ }));
+ const [activeSceneId,published]=scenes.entries().next().value;
+ const view={...createInitialState(),mode:'gm',activeSceneId,currentFloor:0,
+  modeScenes:{gm:activeSceneId,architect:activeSceneId},scenes:Object.fromEntries([...scenes].map(([id,value])=>[id,value.scene])),
+  entities:[...actors.values()],selectedEntityId:positions.docs[0].id,gmTransferIds:[],recoveredPublishedOnly:true};
+ for(const key of ['worldDay','worldCalendarEpoch','daylightMinute','timeOfDay']){
+  if(published[key]!==undefined)view[key]=published[key];
+ }
+ return JSON.stringify(view);
+}
+
+async function recoverMesaBankOnStartup(){
+ if(guestPage||personalWorkshop||workshopPreview)return;
+ let previous=null;
+ try{previous=localStorage.getItem(mesaLocalBankKey);}catch{}
+ const local=parseMesaBank(previous);
+ if(local&&!isSampleMesaBank(local)&&!local.recoveredPublishedOnly)return;
+ mesaBankWriteBlocked=true;
+ try{
+  const cloud=await connectCloudCampaign();
+  const id=cloud.auth.currentUser?.uid;
+  if(!id)return;
+  const revisionKey='mesa-firebase-bank-revision:'+id;
+  const scoped=localStorage.getItem(mesaLocalBankKey+':'+id);
+  const scopedBank=parseMesaBank(scoped);
+  if(scopedBank&&!isSampleMesaBank(scopedBank)&&!scopedBank.recoveredPublishedOnly){
+   mesaBankRecoveryStatus=sessionLabel('Banco local recuperado.','已恢复本地存档。');
+   saveRecoveredMesaBank(scoped,previous,revisionKey);
+   mesaBankWriteBlocked=false;
+   return;
+  }
+  const profile=await cloud.store.getDocFromServer(cloud.store.doc(cloud.db,'usuarios',id));
+  const bank=profile.data()?.mesaEstelar2dBank;
+  if(bank){
+   const snapshot=await unpackMesaCloudSnapshot(bank.snapshot);
+   const decoded=parseMesaBank(snapshot);
+   if(decoded&&!isSampleMesaBank(decoded)&&!decoded.recoveredPublishedOnly){
+    mesaBankRecoveryStatus=sessionLabel('Banco recuperado da nuvem.','已恢复云端存档。');
+    saveRecoveredMesaBank(snapshot,previous,revisionKey,bank.revision);
+    mesaBankWriteBlocked=false;
+    return;
+   }
+  }
+  if(local?.recoveredPublishedOnly){
+   mesaBankRecoveryStatus=sessionLabel('Cópia publicada carregada. Falta o banco completo.',
+    '已打开发布副本，完整存档仍未找到。');
+   return;
+  }
+  const published=await recoverPublishedMesaCampaign(cloud,id);
+  if(published){
+   mesaBankRecoveryStatus=sessionLabel('Mapas e personagens publicados recuperados. Falta o banco completo.',
+    '已恢复发布过的地图和角色，完整存档仍未找到。');
+   saveRecoveredMesaBank(published,previous,revisionKey);
+   return;
+  }
+  mesaBankWriteBlocked=Boolean(bank||local?.recoveredPublishedOnly);
+ }catch{
+  mesaBankRecoveryStatus=sessionLabel('Não foi possível verificar o banco na nuvem. Confira em Nuvem antes de publicar.',
+   '暂时无法核对云端存档。请先在「Nuvem」中查看，再发布。');
+ }
+}
+
 function runMesaCloudBank(action) {
   if(personalWorkshop)return false;
   setMesaCloudStatus(action === 'save' ? 'Salvando no site…' : 'Buscando o banco salvo…');
@@ -155,13 +275,14 @@ function runMesaCloudBank(action) {
     const ref = store.doc(db, 'usuarios', user.uid);
     const revisionKey = 'mesa-firebase-bank-revision:' + user.uid;
     if (action === 'save') {
+      if(mesaBankWriteBlocked||state.recoveredPublishedOnly)throw mesaBankError('Abra o banco completo antes de salvar na nuvem.');
       const snapshot = snapshotState();
       const cloudSnapshot = await packMesaCloudSnapshot(snapshot);
       const revision = crypto.randomUUID();
       await writeMesaBank(db, store, ref, localStorage.getItem(revisionKey), {revision, snapshot:cloudSnapshot});
       setMesaCloudStatus('Banco salvo na nuvem.');
       try {
-        localStorage.setItem('rpg_vtt_aligned_v8', snapshot);
+        localStorage.setItem(mesaLocalBankKey, snapshot);
         localStorage.setItem(revisionKey, revision);
       } catch {
         setMesaCloudStatus('Banco salvo na nuvem. A cópia local não pôde ser salva.');
@@ -189,7 +310,7 @@ function runMesaCloudBank(action) {
     beginEdit();
     try {
       restoreState(snapshot);
-      localStorage.setItem('rpg_vtt_aligned_v8', snapshotState());
+      localStorage.setItem(mesaLocalBankKey, snapshotState());
       localStorage.setItem(revisionKey, bank.revision);
     } catch {
       restoreState(previous);
@@ -197,6 +318,8 @@ function runMesaCloudBank(action) {
     } finally {
       finishEdit();
     }
+    mesaBankWriteBlocked=false;
+    resumeCloudCampaignHost().catch(()=>{});
     setMesaCloudStatus('Banco aberto da nuvem.');
     return true;
   });

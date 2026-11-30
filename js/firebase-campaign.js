@@ -1123,6 +1123,10 @@ function tickCloudCampaignMovement(elapsed){
  }).finally(()=>{cloudCampaign.pending=false;});
 }
 async function publishCloudCampaign(cloud,output){
+ if(mesaBankWriteBlocked||state.recoveredPublishedOnly){
+  output.textContent=cloudCampaignText('Abra o banco completo antes de publicar a campanha.','请先载入完整存档，再发布战役。');
+  return;
+ }
  const owner=cloud.auth.currentUser;
  if(!owner||owner.isAnonymous)throw Error('owner-required');
  const id=owner.uid;
@@ -1240,6 +1244,7 @@ function openCloudCampaignHost(){
  dialog.showModal();
 }
 async function resumeCloudCampaignHost(){
+ if(mesaBankWriteBlocked||state.recoveredPublishedOnly)return;
  const cloud=await connectCloudCampaign();
  const user=cloud.auth.currentUser;
  if(!user||user.isAnonymous)return;

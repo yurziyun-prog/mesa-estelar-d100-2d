@@ -191,8 +191,8 @@ function getScene() {
 }
 
 function init() {
-  const saved = guestPage||workshopPreview?null:localStorage.getItem(mesaLocalBankKey);
-  state = saved ? JSON.parse(saved) : createInitialState();
+  const saved = guestPage||workshopPreview?null:startupMesaBank||localStorage.getItem(mesaLocalBankKey);
+  state = parseMesaBank(saved) || createInitialState();
   if(personalWorkshop&&!saved){
     const name=sessionLabel('Casa e jardim','房屋与花园');
     state.scenes={scene_1:{name,style:'normal',floors:[createEmptyFloor('grass')]}};
@@ -212,6 +212,7 @@ function init() {
   setupInputs();
   setMode(!guestPage&&!personalWorkshop&&mesaPageParams.has('mestre')?'gm':state.mode||'architect');
   logEvent(`Cenário ativo: ${getScene().name}.`);
+  if(mesaBankRecoveryStatus){logEvent(mesaBankRecoveryStatus);setMesaCloudStatus(mesaBankRecoveryStatus);}
   initPlayerSession();
   requestAnimationFrame(gameLoop);
 }
@@ -455,6 +456,8 @@ function importJSON(e) {
       updateFloorLabel();
       refreshSceneSelect();
       updateUI();
+      mesaBankWriteBlocked=Boolean(state.recoveredPublishedOnly);
+      if(!mesaBankWriteBlocked)resumeCloudCampaignHost().catch(()=>{});
       logEvent('⬆️ Banco de cenários importado.');
     } catch {
       alert('Arquivo JSON inválido.');
