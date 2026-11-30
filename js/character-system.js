@@ -383,15 +383,7 @@ function drawNesCreature(g,ent,stride,facingX){
 
 function drawCharacterAppearance(g,ent,stride=0,rear=false,facingX=0){
  if(ent.facilityPatrol&&!rear){drawFacilityRobot(g,ent,stride);return;}
- if(ent.creature){
-   if(drawNesCreature(g,ent,stride,facingX))return;
-   const now=performance.now();
-   const design={...ent.creature,sex:ent.sex,scale:creatureRenderScale(ent),
-     individualSeed:ent.creature.individualSeed??(ent.spawnedFrom?creatureIndividualSeed(ent.id):undefined)};
-   const time=ent.hp>0&&!terrainMotionPreference.matches?now:null;
-   drawPixelMesaCreature(g,design,stride,creatureArtKey(ent),time,rear,tokenBattlePose(ent,now)?.kind==='melee',facingX);
-   return;
- }
+ if(ent.creature){if(drawNesCreature(g,ent,stride,facingX))return;drawMesaCreature(g,{...ent.creature,sex:ent.sex,individualSeed:ent.creature.individualSeed??(ent.spawnedFrom?creatureIndividualSeed(ent.id):undefined),scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null,rear,tokenBattlePose(ent,performance.now())?.kind==='melee',facingX);return;}
  const a=characterAppearance(ent);
  const {form,sex,height,shoulders:half,hips,waist,arms}=characterAnatomy(ent,a);
  const equipped=effectiveWornEquipment(ent);

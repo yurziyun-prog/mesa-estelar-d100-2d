@@ -125,7 +125,7 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  };
  const wing=far=>{
    const tip=-20+sway*(far?2:3);
-   const membrane=trumpet?(trumpet.tame?'#bdc990':'#c48e79'):'#a3c3c5';
+   const membrane=trumpet?(trumpet.tame?'#94a77e':'#aa7868'):'#83a6a6';
    avatarShape(g,far?shadeAvatarColor(membrane,0,.28):membrane,
     [[1,-3],[-8,-11],[-24,tip],[-20,-9],[-15,-12],[-11,0],[-6,-5],[0,1]]);
    if(!far)line(shadow,1,[[1,-3],[-8,-10],[-24,tip]]);
@@ -185,8 +185,7 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
      line('#604933',2.3,[[8,-7],[14,-4]]);
      line('#efce8a',1,[[10,-6],[11.5,-5]]);
    }
-   line('#342927',2.8,[[16,-12],[17.5,-12]]);
-   line('#ffe4a0',1.4,[[16,-12],[17.5,-12]]);
+   line('#ffcc87',1.5,[[16,-12],[17.5,-12]]);
    const opening=attacking?1:time===null?.14:.12+.88*Math.pow((1+Math.sin(time/660+seed%13))/2,4);
    const radius=1.6+opening*2.4,length=3+opening*4;
    g.save();g.translate(20,-9);g.scale(.72,1);
@@ -489,30 +488,6 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
    }
    spot(lizard?'#dec78b':'#a5f4e4',hunter?16:18,hunter?-9:-4,1.7,.75);
  }
- g.restore();
-}
-
-// Rasterize the original artwork at a finer pixel grid, preserving narrow features and shading.
-let mesaCreaturePixels;
-
-function drawPixelMesaCreature(g,design,stride,key,time,rear,attacking,facingX){
- const width=100,height=80,pixelsPerUnit=1.25;
- if(!mesaCreaturePixels){
-   const surface=document.createElement('canvas');
-   surface.width=width;surface.height=height;
-   mesaCreaturePixels=surface.getContext('2d');
- }
- const pixels=mesaCreaturePixels;
- pixels.clearRect(0,0,width,height);
- pixels.save();
- pixels.translate(width/2,height/2);
- pixels.scale(pixelsPerUnit,pixelsPerUnit);
- drawMesaCreature(pixels,{...design,scale:1},stride,key,time,rear,attacking,facingX);
- pixels.restore();
- const unit=design.scale/pixelsPerUnit;
- g.save();
- g.imageSmoothingEnabled=false;
- g.drawImage(pixels.canvas,-width*unit/2,-height*unit/2,width*unit,height*unit);
  g.restore();
 }
 
