@@ -491,6 +491,70 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
  g.restore();
 }
 
+// Palette compartilhada com os sprites NES, com tons terrosos para a fauna de Mesa Estelar.
+const mesaPixelPalette=[
+ 0x151311,0x201b15,0x162041,0x30280e,0x102408,0x004058,0x563c32,0x503000,
+ 0x744940,0x78664e,0xa58964,0xc2a57c,0x881400,0xa80020,0xe40058,0xe45c10,0xf87858,0xf85898,
+ 0x005800,0x526b43,0x798455,0x8cc729,0x00a844,0x58d854,0xb8f818,
+ 0x008888,0x487783,0x00fcfc,0x3cbcfc,0xa4e4fc,0x4428bc,0x6844fc,0x9878f8,0xd8b8f8,
+ 0x594d60,0x786a83,0x4f5663,0x7c7c7c,0xbcbcbc,0xf8f8f8,0xac7c00,0xf8b800,0xf8d878,0xf0d0b0
+];
+const mesaPixelColors=new Uint32Array(1<<15);
+let mesaCreaturePixels;
+
+function mesaPixelColor(red,green,blue){
+ const key=(red>>3)<<10|(green>>3)<<5|(blue>>3);
+ if(mesaPixelColors[key])return mesaPixelColors[key]-1;
+ const r=(key>>10)*8+4, g=((key>>5)&31)*8+4, b=(key&31)*8+4;
+ let closest=0,distance=Infinity;
+ for(const color of mesaPixelPalette){
+   const dr=r-(color>>16),dg=g-((color>>8)&255),db=b-(color&255);
+   const delta=2*dr*dr+3*dg*dg+db*db;
+   if(delta<distance){distance=delta;closest=color;}
+ }
+ mesaPixelColors[key]=closest+1;
+ return closest;
+}
+
+function drawPixelMesaCreature(g,design,stride,key,time,rear,attacking,facingX){
+ if(!mesaCreaturePixels){
+   const surface=document.createElement('canvas');
+   surface.width=40;surface.height=32;
+   mesaCreaturePixels=surface.getContext('2d',{willReadFrequently:true});
+ }
+ const pixels=mesaCreaturePixels;
+ pixels.clearRect(0,0,40,32);
+ pixels.save();
+ pixels.translate(20,16);pixels.scale(.5,.5);
+ drawMesaCreature(pixels,{...design,scale:1},stride,key,time,rear,attacking,facingX);
+ pixels.restore();
+ const sprite=pixels.getImageData(0,0,40,32);
+ const rgba=sprite.data;
+ const mist=key.includes('nevoa')||design.form==='mist';
+ for(let i=0;i<rgba.length;i+=4){
+   const alpha=rgba[i+3];
+   if(alpha<128){
+     if(!mist)rgba[i+3]=0;
+     continue;
+   }
+   const mean=(rgba[i]+rgba[i+1]+rgba[i+2])/3;
+   const color=mesaPixelColor(
+     Math.max(0,Math.min(255,mean+1.18*(rgba[i]-mean))),
+     Math.max(0,Math.min(255,mean+1.18*(rgba[i+1]-mean))),
+     Math.max(0,Math.min(255,mean+1.18*(rgba[i+2]-mean)))
+   );
+   rgba[i]=color>>16;
+   rgba[i+1]=(color>>8)&255;
+   rgba[i+2]=color&255;
+   rgba[i+3]=255;
+ }
+ pixels.putImageData(sprite,0,0);
+ const scale=design.scale;
+ g.save();g.imageSmoothingEnabled=false;
+ g.drawImage(pixels.canvas,-40*scale,-32*scale,80*scale,64*scale);
+ g.restore();
+}
+
 function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=false,facingX=0){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
