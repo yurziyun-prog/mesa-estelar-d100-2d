@@ -4,21 +4,33 @@ henArt.src='assets/creatures/galinha_do_sergio.svg';
 let nextHenCall=0;
 const henRoam=new WeakMap();
 const henReach=94;
-function henCanStand(owner,x,y){
- const scene=state.scenes[owner.sceneId],floor=scene?.floors[owner.floor];
- return Boolean(floor)&&waterDepthAt(floor,x,y)!=='deep'&&
-  canMoveTo(owner.floor,x,y,false,null,null,null,scene);
+function henNearbyBodies(owner){
+ return state.entities.filter(actor=>actor.sceneId===owner.sceneId&&actor.floor===owner.floor)
+  .map(actor=>({x:actor.x,y:actor.y,radius:actor===owner?36:
+   actor.creature?Math.max(24,creatureMapWidth(actor)*.42+9):25}));
 }
-function henSpot(owner,angle,radii){
+function henCanStand(owner,x,y,bodies,from=null){
+ const scene=state.scenes[owner.sceneId],floor=scene?.floors[owner.floor];
+ if(!floor||waterDepthAt(floor,x,y)==='deep'||!canMoveTo(owner.floor,x,y,false,null,null,null,scene))return false;
+ return bodies.every(body=>{
+  const end=Math.hypot(x-body.x,y-body.y);
+  if(!from)return end>=body.radius;
+  const dx=x-from.x,dy=y-from.y;
+  const start=Math.hypot(from.x-body.x,from.y-body.y);
+  if(start<body.radius)return end>start&&(from.x-body.x)*dx+(from.y-body.y)*dy>=0;
+  return end>=body.radius&&distToSegment(body.x,body.y,from.x,from.y,x,y)>=body.radius;
+ });
+}
+function henSpot(owner,angle,radii,bodies){
  for(const radius of radii)for(let i=0;i<12;i++){
   const direction=angle+i*Math.PI/6;
   const x=owner.x+Math.cos(direction)*radius,y=owner.y+Math.sin(direction)*radius;
-  if(henCanStand(owner,x,y))return {x,y};
+  if(henCanStand(owner,x,y,bodies))return {x,y};
  }
  return null;
 }
-function placeHen(owner,hen){
- const spot=henSpot(owner,Math.PI/8,[51,40,30,19]);
+function placeHen(owner,hen,bodies){
+ const spot=henSpot(owner,Math.PI/8,[51,40,64],bodies);
  if(!spot)return false;
  Object.assign(hen,spot,{sceneId:owner.sceneId,floor:owner.floor,action:'idle',heading:Math.PI/8});
  henRoam.delete(owner);
@@ -26,32 +38,36 @@ function placeHen(owner,hen){
 }
 function advanceHen(owner,hen,elapsed,now){
  const distance=Math.hypot(hen.x-owner.x,hen.y-owner.y);
- if(hen.sceneId!==owner.sceneId||hen.floor!==owner.floor||!Number.isFinite(distance)||distance>175){
-  placeHen(owner,hen);
+ const bodies=henNearbyBodies(owner);
+ if(hen.sceneId!==owner.sceneId||hen.floor!==owner.floor||!Number.isFinite(distance)){
+  placeHen(owner,hen,bodies);
   return;
  }
  let roam=henRoam.get(owner);
  if(!roam){roam={until:0,target:null};henRoam.set(owner,roam);}
- const regroup=distance>80||distance<36;
+ const crowded=bodies.some(body=>Math.hypot(body.x-hen.x,body.y-hen.y)<body.radius);
+ const regroup=distance>80||crowded;
  if((regroup&&!roam.regroup)||now>=roam.until){
   const bearing=Math.atan2(hen.y-owner.y,hen.x-owner.x);
   const angle=regroup?bearing:bearing+(Math.random()-.5)*2.3;
-  roam.target=henSpot(owner,angle,regroup?[50,39,30]:[49+Math.random()*18,38]);
+  roam.target=henSpot(owner,angle,regroup?[50,40,64]:[49+Math.random()*18,38],bodies);
   roam.regroup=regroup;
   roam.until=now+2400;
  }
- if(!roam.target)return;
+ if(!roam.target){hen.action='idle';return;}
  const dx=roam.target.x-hen.x,dy=roam.target.y-hen.y,d=Math.hypot(dx,dy);
- const step=Math.min(d,elapsed*(regroup?106:39));
- if(d>2){
-  const x=hen.x+step*dx/d,y=hen.y+step*dy/d;
+ const step=Math.min(d,4,elapsed*(regroup?106:39));
+ if(d>2&&step>0){
   const floor=state.scenes[owner.sceneId].floors[owner.floor];
-  const separation=Math.hypot(x-owner.x,y-owner.y);
-  if(separation>=36||separation>distance){
-   if(henCanStand(owner,x,y)&&Math.abs(reliefAt(floor,x,y)-reliefAt(floor,hen.x,hen.y))<=.25){
-    Object.assign(hen,{x,y,heading:Math.atan2(dy,dx),action:'walk'});
-    return;
-   }
+  const direction=Math.atan2(dy,dx);
+  const side=roam.turn||1;
+  for(const turn of [0,side*.65,-side*.65,side*1.3,-side*1.3,side*1.9,-side*1.9]){
+   const heading=direction+turn;
+   const x=hen.x+step*Math.cos(heading),y=hen.y+step*Math.sin(heading);
+   if(!henCanStand(owner,x,y,bodies,hen)||Math.abs(reliefAt(floor,x,y)-reliefAt(floor,hen.x,hen.y))>.25)continue;
+   if(turn)roam.turn=Math.sign(turn);
+   Object.assign(hen,{x,y,heading,action:'walk'});
+   return;
   }
  }
  roam.target=null;
@@ -104,7 +120,9 @@ function drawSergioHen(owner){
  const now=performance.now()/1000;
  const walking=hen.action==='walk',scratching=hen.action==='scratch';
  const phase=now*(walking?18:13);
- ctx.save();ctx.translate(hen.x,hen.y);ctx.rotate(hen.heading||0);
+ ctx.save();ctx.translate(hen.x,hen.y);
+ ctx.fillStyle='#14201850';ctx.beginPath();ctx.ellipse(0,3,11,6,0,0,Math.PI*2);ctx.fill();
+ ctx.rotate(hen.heading||0);
  if(scratching){
   const stroke=(now*3)%1;
   ctx.fillStyle='#ae9570';

@@ -108,6 +108,7 @@ function drawMesaCreature(g,design,stride,key,time=null){
      limb([[side*5,4],[side*10,7],[side*14,13-step]],3.3);
      limb([[side*5,-3],[side*10,-1],[side*15,4+step]],3.8);
      ellipse(side*15,4+step,2.8,1.3,'#789aa5',side*.42);
+     detail('#b8cdd4',.65,[[side*15,4+step],[side*16.5,5.6+step]]);
    }
    ellipse(0,2,7.8,12,color);
    avatarShape(g,'#87a7b5',[[-7,-3],[-2,-9],[4,-8],[7,-3],[4,3],[0,7],[-3,3]]);
@@ -158,6 +159,7 @@ function drawMesaCreature(g,design,stride,key,time=null){
    for(const [x,y] of [[-9,11],[-5,13],[0,13],[5,11],[9,7],[9,3],[-6,-2]])
      ellipse(x,y,1.1,.67,'#ffffff56',-.35);
    avatarShape(g,color,[[-7,-10],[-6,-14],[-1,-16],[3,-13],[2,-9],[-3,-7]]);
+   detail('#c1b5d179',.65,[[-5,-14],[-2,-15],[.5,-14]]);
    eye(-4.5,-12);eye(.5,-12);
  }else if(key==='lagarto_de_galeria'||key==='predador_couracado'){
    limb([[1,9],[5,15],[13,19],[21,16]],4.2);
@@ -196,6 +198,8 @@ function drawMesaCreature(g,design,stride,key,time=null){
    for(const side of [-1,1]){
      avatarShape(g,shadeAvatarColor(color,255,.17),[[side*3,-8],[side*9,-13],[side*14,-5],[side*9,0]]);
    }
+   detail('#cad3c176',.75,[[-9,4],[-6,0],[-6,-3]]);
+   detail('#293f457b',.8,[[7,5],[10,8],[10,10]]);
    eye(0,3);eye(5,3);
  }else{
    if(form==='winged')for(const side of [-1,1]){

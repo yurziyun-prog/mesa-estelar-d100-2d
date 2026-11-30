@@ -802,9 +802,9 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
 
   const tokens=state.entities.filter(e=>e.sceneId===state.activeSceneId&&e.floor===floorIdx);
   const actors=tokens.flatMap(ent=>[
-    {ent,y:ent.y,pet:false},
+    {ent,y:ent.y+(ent.creature?creatureMapWidth(ent)*.16:14),pet:false},
     ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?
-      [{ent,y:ent.hen.y,pet:true}]:[])
+      [{ent,y:ent.hen.y+3,pet:true}]:[])
   ]);
   for(const {ent,pet} of actors.sort((a,b)=>a.y-b.y)){
     if(pet)drawSergioHen(ent);
