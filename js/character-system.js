@@ -387,11 +387,7 @@ function drawCharacterAppearance(g,ent,stride=0,rear=false){
  if(imperial)for(const side of [-1,1])avatarShape(g,'#a88a51',[[side*5,-11],[side*16,-13],[side*17,-5],[side*8,-3]]);
  if(form==='insect'&&species!=='Humanoide parasitado')drawInsectBody(g,a,ent,half,hips,cloth,stride);
  else{
- if(form==='dragon'||form==='crocodile')drawScaledAvatarBack(g,a,form);
- else if(form==='reptilian'){
-   g.strokeStyle=a.skin;g.lineWidth=4;g.lineCap='round';g.beginPath();
-   g.moveTo(7,10);g.quadraticCurveTo(19,23,23,14);g.stroke();
- }
+ if(!rear)drawAvatarAppendages(g,a,form);
  const scaled=form==='dragon'||form==='crocodile';
  const mechanical=form==='robot';
  const leg=suit?cloth:mechanical?'#566b7e':scaled?a.skin:'#353e4e';
@@ -522,6 +518,14 @@ function drawCharacterAppearance(g,ent,stride=0,rear=false){
  g.restore();
 }
 
+function drawAvatarAppendages(g,a,form){
+ if(form==='dragon'||form==='crocodile')drawScaledAvatarBack(g,a,form);
+ else if(form==='reptilian'){
+   g.strokeStyle=a.skin;g.lineWidth=4;g.lineCap='round';g.beginPath();
+   g.moveTo(7,10);g.quadraticCurveTo(19,23,23,14);g.stroke();
+ }
+}
+
 function drawCharacterRearDetails(g,ent,a,equipped,cloth,half,hips,stride){
  const {form}=characterAnatomy(ent,a);
  const body=characterItems[equipped.body];
@@ -531,6 +535,7 @@ function drawCharacterRearDetails(g,ent,a,equipped,cloth,half,hips,stride){
    [[-half,-8],[half,-8],[hips,8],[-hips,8]]);
  g.strokeStyle=shadeAvatarColor(cloth,0,.3);g.lineWidth=1;
  g.beginPath();g.moveTo(0,-7);g.lineTo(0,cloak?12:7);g.stroke();
+ drawAvatarAppendages(g,a,form);
  if(equipped.pack){
    const width=characterItems[equipped.pack]?.capacity>=16?11:8;
    avatarShape(g,'#775337',[[-width,-7],[-width+3,-10],[width-3,-10],[width,-7],[width,8],[width-3,11],[-width+3,11],[-width,8]]);
