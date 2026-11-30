@@ -81,6 +81,8 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  const insect=form==='insect'||form==='winged'&&!trumpet;
  const winged=trumpet?trumpet.winged:form==='winged';
  const armored=!trumpet&&/lagarto_de_galeria|predador_couracado/.test(key);
+ const rat=key==='rato_gigante_de_esgoto';
+ const mechanical=key==='cao_de_sucata';
  const skin=trumpet?(trumpet.tame?'#6d936d':'#826b56'):color;
  const shadow=shadeAvatarColor(skin,0,.34),light=shadeAvatarColor(skin,255,.38);
  const sway=time===null?0:Math.sin(time/340+seed%13);
@@ -96,10 +98,11 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
    haze.addColorStop(0,'#83b8c650');haze.addColorStop(1,'#83b8c600');
    g.fillStyle=haze;g.fillRect(-29,-15,48,48);
  }
- if(!insect){
-   avatarShape(g,skin,[[-10,-3],[-17,0],[-23,4],[-29,2+sway*2],[-27,6+sway*2],[-22,8],[-15,7],[-10,5]]);
-   line(light,.7,[[-24,5],[-18,4],[-13,1]]);
- }
+ const finishShape=(tint,outline,width=1)=>{
+   g.closePath();
+   avatarShading(g,tint,-40,-25,75,48);
+   g.strokeStyle=outline;g.lineWidth=width;g.stroke();
+ };
  const hips=insect?[-10,-3,5]:[-10,7];
  const legs=far=>{
    hips.forEach((x,index)=>{
@@ -107,8 +110,12 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
      const foot=x+walk+(far?2:0);
      const sole=far?9:13;
      const joint=x+(index===0?-4:index===1&&insect?0:4);
-     avatarShape(g,far?shadow:skin,[[x-2,0],[joint-2,sole-6],[foot-3,sole-1],[foot-2,sole],[foot+3,sole],
-       [foot+3,sole-2],[joint+2,sole-7],[x+3,-1]]);
+     g.beginPath();g.moveTo(x-3,-2);
+     g.quadraticCurveTo(joint-3,sole-8,foot-3,sole-2);
+     g.quadraticCurveTo(foot-4,sole+1,foot+3,sole);
+     g.quadraticCurveTo(foot+5,sole-1,joint+2,sole-7);
+     g.quadraticCurveTo(x+5,0,x+3,-2);
+     finishShape(far?shadow:skin,shadow,.8);
      if(!far)line(light,.65,[[foot,sole-.8],[foot+3,sole-.8]]);
    });
  };
@@ -121,15 +128,51 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  };
  legs(true);
  if(winged)wing(true);
- avatarShape(g,skin,[[-15,1],[-13,-5],[-7,-8],[4,-8],[10,-5],[13,1],[9,6],[-8,7],[-13,5]]);
- line(light,.9,[[-12,-3],[-6,-6],[3,-6]]);
- if(trumpet||armored||insect)for(const x of [-10,-6,-2,2,6]){
-   line(shadow,insect?1.25:.9,[[x,-6],[x+1,-3],[x+1,1]]);
- }
  legs(false);
+ // A própria silhueta une o pescoço, o tronco e a cauda. Os detalhes ficam dentro dela.
+ g.beginPath();g.moveTo(-12,1);
+ if(insect){
+   g.bezierCurveTo(-24,0,-21,-10,-11,-10);
+   g.bezierCurveTo(-5,-11,0,-10,5,-7);
+ }else{
+   const tipX=rat?-34:-30,tipY=(rat?8:3)+sway*2;
+   g.bezierCurveTo(-20,5,tipX+4,tipY+4,tipX,tipY);
+   g.bezierCurveTo(tipX+8,tipY+1,-19,0,-13,-4);
+   g.bezierCurveTo(-9,form==='mist'?-13:-10,-2,armored?-13:-10,5,-6);
+ }
+ if(trumpet){
+   g.bezierCurveTo(9,-8,8,-17,15,-16);
+   g.quadraticCurveTo(21,-16,21,-9);
+   g.quadraticCurveTo(20,-5,15,-4);
+ }else{
+   g.bezierCurveTo(9,-9,14,-12,17,-8);
+   g.quadraticCurveTo(rat?18:21,-6,rat?24:22,-3);
+   g.quadraticCurveTo(22,2,15,2);
+ }
+ g.bezierCurveTo(10,3,11,8,1,7);
+ g.quadraticCurveTo(-7,8,-13,5);
+ g.quadraticCurveTo(-17,4,-12,1);
+ finishShape(skin,shadeAvatarColor(skin,0,.58),1.05);
+ line(light,.75,[[-13,-3],[-8,-6],[-2,-7],[4,-5]]);
+ if(armored||insect){
+   const plates=insect?[-15,-11,-7,-3,1]:[-10,-6,-2,2];
+   for(const x of plates){
+     g.beginPath();g.moveTo(x,-7);
+     g.quadraticCurveTo(x+5,-5,x+2,2);
+     g.strokeStyle=shadow;g.lineWidth=.85;g.stroke();
+     line(light,.65,[[x+1,-6],[x+2,-4]]);
+   }
+ }else if(trumpet){
+   for(const [x,y] of [[-9,-3],[-5,-4],[-1,-3],[-7,0],[-3,0],[2,-1]])line(shadow,1,[[x,y],[x+.8,y+.4]]);
+ }else if(rat){
+   g.beginPath();g.ellipse(13,-9,2.9,3.4,.35,0,Math.PI*2);
+   finishShape('#9e7f78',shadow,.8);
+ }else if(form==='mist'){
+   line(light,.7,[[7,-5],[10,-9],[12,-7]]);
+   line('#9affed85',.8,[[-10,-2],[-6,-4],[-2,-4]]);
+ }
  if(winged)wing(false);
  if(trumpet){
-   avatarShape(g,skin,[[5,-4],[10,-12],[14,-16],[19,-14],[20,-8],[15,-4],[12,3],[8,3]]);
    avatarShape(g,light,[[12,-12],[12,-20],[15,-16],[16,-13]]);
    if(trumpet.tame){
      line('#604933',2.3,[[8,-7],[14,-4]]);
@@ -147,12 +190,11 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
      g.restore();
    }
    g.restore();
- }else if(key==='cao_de_sucata'){
+ }else if(mechanical){
    avatarShape(g,'#819093',[[8,-5],[12,-10],[18,-10],[22,-5],[20,2],[12,2]]);
    avatarShape(g,'#465b61',[[-9,-5],[-4,-6],[2,-5],[1,1],[-8,1]]);
    line('#a2fff1',1.4,[[15,-6],[19,-6]]);
  }else{
-   avatarShape(g,skin,[[8,-5],[12,-9],[17,-8],[21,-4],[20,1],[16,3],[10,1]]);
    line(form==='mist'?'#9affed':'#ffcc87',1.6,[[15,-5],[17,-5]]);
    if(insect){
      line(shadow,1.1,[[14,-8],[17,-12],[21,-13]]);

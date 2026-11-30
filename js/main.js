@@ -458,7 +458,8 @@ function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){
         const sprinting=!depth&&input.shift&&actorCanSprint(ent);
         if(input.shift&&!depth&&!sprinting&&ent===getSelectedEntity()&&!playerHostView)document.getElementById('worldActionStatus').textContent=exertionMessage(ent);
         const travelSpeed=depth?WALK_SPEED*(depth==='shallow'?.62:.48):(sprinting?SPRINT_SPEED:WALK_SPEED);
-        const distance = travelSpeed*actorSpeedFactor(ent)*elapsed*(grass&&!depth?HIGH_GRASS_SPEED_FACTOR:1);
+        const footingSlows=grass&&!depth||proneTokenAt(ent,ent.x,ent.y);
+        const distance = travelSpeed*actorSpeedFactor(ent)*elapsed*(footingSlows?HIGH_GRASS_SPEED_FACTOR:1);
         const steps = Math.max(1, Math.ceil(distance / MAX_MOVEMENT_STEP));
         const vx = ent.facingX * distance / steps;
         const vy = ent.facingY * distance / steps;

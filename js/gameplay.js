@@ -254,11 +254,23 @@ function trySwimmingTest(ent,point=null){
  return true;
 }
 
+function tokenIsProne(token){
+ return token.hp<=0||Boolean(token.sleepPose)||actorIncapacitated(token);
+}
+
+function proneTokenAt(ent,x,y){
+ return state.entities.some(other=>{
+   if(other===ent||other.sceneId!==ent.sceneId||other.floor!==ent.floor||!tokenIsProne(other))return false;
+   const scale=other.creature?creatureRenderScale(other):1;
+   return ((x-other.x)/(24*scale))**2+((y-other.y)/(15*scale))**2<1;
+ });
+}
+
 // Narrow horizontal footprint leaves room to skirt a token near a doorway.
 function tokenBlocksStep(ent,x,y){
  const scale=ent.creature?creatureRenderScale(ent):1;
  for(const other of state.entities){
-   if(other===ent||other.hp<=0||other.sceneId!==ent.sceneId||other.floor!==ent.floor)continue;
+   if(other===ent||other.sceneId!==ent.sceneId||other.floor!==ent.floor||tokenIsProne(other))continue;
    const otherScale=other.creature?creatureRenderScale(other):1;
    const size=(scale+otherScale)/2;
    const side=15*size,depth=24*size;
