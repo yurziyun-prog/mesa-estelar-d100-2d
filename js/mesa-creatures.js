@@ -355,8 +355,7 @@ function drawImperialSentinel(stride,rear,plate,limb,detail){
 
 const mesaFieldSpecies={
  insetoide_predador:'mantis',escavador_de_carapaca:'digger',predador_de_vespera:'wasp',
- mariposa_cinza_de_calico:'moth',montariapterodatil:'pterosaur',montaria_pterodatil:'pterosaur',
- cacador_de_nevoa:'hunter',cacador_da_nevoa:'hunter'
+ mariposa_cinza_de_calico:'moth',montariapterodatil:'pterosaur',montaria_pterodatil:'pterosaur'
 };
 
 function drawGalleryLizard(g,stride,time,west,attacking){
@@ -590,29 +589,92 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking,flying){
    spot('#3d4638',17.1,-16.7,.65,.9);
    line('#4a5b47',.9,[[13,-19],[16,-25],[21,-26]]);
    line('#718163',.7,[[11,-18],[11,-23],[14,-25]]);
- }else{
-   const skin='#586475';
-   const haze=g.createRadialGradient(0,7,2,0,7,29);
-   haze.addColorStop(0,'#8fbace66');haze.addColorStop(1,'#8fbace00');
-   g.fillStyle=haze;g.fillRect(-30,-20,60,56);
-   for(const side of [-1,1]){
-     const foot=17+stride*side;
-     line('#2d4145',4.2,[[side*9,0],[side*13,8.5],[side*11,foot],[side*16,foot]]);
-     line(skin,3.1,[[side*9,0],[side*13,8.5],[side*11,foot],[side*16,foot]]);
+ }
+ g.restore();
+}
+
+function drawHunterAndArmoredPredator(g,armored,stride,time,west,attacking){
+ const reach=attacking?4:0;
+ const sway=time===null?0:Math.sin(time/430);
+ const edge=armored?'#37342e':'#27313d';
+ const coat=g.createLinearGradient(0,-17,0,15);
+ coat.addColorStop(0,armored?'#b29b70':'#8998a7');
+ coat.addColorStop(.5,armored?'#837255':'#5e7083');
+ coat.addColorStop(1,armored?'#4f493e':'#3d485b');
+ const shape=(color,path)=>{
+   g.beginPath();path();g.closePath();g.fillStyle=color;g.fill();
+   g.lineWidth=1.05;g.lineJoin='round';g.strokeStyle=edge;g.stroke();
+ };
+ const line=(color,width,path)=>{
+   g.beginPath();path();g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.stroke();
+ };
+ g.save();
+ if(west)g.scale(-1,1);
+ if(!armored){
+   const fog=g.createRadialGradient(-4,6,4,-4,6,31);
+   fog.addColorStop(0,'#abbbd943');fog.addColorStop(1,'#abbbd900');
+   g.fillStyle=fog;g.fillRect(-36,-25,65,63);
+ }
+ function legs(far){
+   for(const front of [false,true]){
+     const x=front?10:-13,y=(far?9:13)+(armored?0:5);
+     const foot=x+stride*(front===far?1:-1)+(front?reach:-4);
+     const knee=x+(front?3:-7);
+     shape(far?(armored?'#605747':'#465363'):coat,()=>{
+       g.moveTo(x-4,-3);
+       g.quadraticCurveTo(x+2,-5,x+4,1);
+       g.quadraticCurveTo(knee+2,y-6,foot+3,y-2);
+       g.quadraticCurveTo(foot+7,y,foot+1,y+1);
+       g.quadraticCurveTo(foot-4,y+1,knee-3,y-5);
+       g.quadraticCurveTo(x-5,3,x-4,-3);
+     });
+     if(!far)line(armored?'#d7bf8b':'#acbbc5',.7,()=>{
+       g.moveTo(foot+.5,y-.3);g.lineTo(foot+3.5,y-.4);
+     });
    }
-   body(skin,()=>{
-     g.moveTo(-32,1);
-     g.bezierCurveTo(-22,8,-18,-5,-11,-6);
-     g.bezierCurveTo(-3,-15,3,-11,8,-7);
-     g.quadraticCurveTo(14,-19,17,-12);
-     g.lineTo(22,-4);
-     g.quadraticCurveTo(22,2+jaw,13,1+jaw);
-     g.bezierCurveTo(6,6,-8,6,-15,4);
-     g.quadraticCurveTo(-24,11,-32,1);
+ }
+ legs(true);
+ if(armored){
+   shape(coat,()=>{
+     g.moveTo(-36,3+sway);
+     g.quadraticCurveTo(-26,3,-20,-5);g.bezierCurveTo(-14,-17,-2,-19,9,-10);
+     g.quadraticCurveTo(15,-10,18,-6);g.lineTo(27+reach,-4);
+     g.quadraticCurveTo(30+reach,-1,25+reach,2+reach*.35);
+     g.quadraticCurveTo(18,5,13,2);g.bezierCurveTo(4,9,-6,7,-16,5);
+     g.quadraticCurveTo(-25,10,-36,3+sway);
    });
-   avatarShape(g,skin,[[9,-8],[9,-20],[13,-14],[16,-16],[17,-9]]);
-   line('#8499a7',.85,[[-9,-6],[-3,-10],[4,-8]]);
-   spot('#a5f4e4',16,-9,1.7,.75);
+   for(const [x,y] of [[-23,-1],[-18,-7],[-12,-12],[-5,-14],[2,-14],[9,-10]]){
+     shape('#a18d64',()=>{
+       g.moveTo(x-3,y+2);g.lineTo(x-2,y-1);g.lineTo(x+2,y-2);
+       g.lineTo(x+5,y+1);g.quadraticCurveTo(x+4,y+4,x+1,y+5);
+     });
+     line('#ccba89',.78,()=>{g.moveTo(x-1,y);g.lineTo(x+2,y-.8);});
+   }
+   legs(false);
+   line('#4b3d30',1,()=>{g.moveTo(22+reach,-.4);g.lineTo(28+reach,-1);});
+   line('#eab967',1.4,()=>{g.moveTo(19,-4.8);g.lineTo(21,-4.6);});
+ }else{
+   shape(coat,()=>{
+     g.moveTo(-36,5+sway);g.bezierCurveTo(-26,9,-24,-1,-18,-6);
+     g.bezierCurveTo(-12,-12,-1,-9,5,-11);
+     g.quadraticCurveTo(10,-16,14,-15);
+     g.lineTo(14,-23);g.lineTo(19,-17);
+     g.quadraticCurveTo(22,-15,22,-12);g.lineTo(29+reach,-9);
+     g.quadraticCurveTo(30+reach,-6,24+reach,-6);
+     g.quadraticCurveTo(20+reach,-2+reach,16,-5);
+     g.bezierCurveTo(10,4,3,6,-4,2);
+     g.quadraticCurveTo(-13,1,-20,5);
+     g.quadraticCurveTo(-28,11,-36,5+sway);
+   });
+   shape('#8193a6',()=>{
+     g.moveTo(-15,-5);g.quadraticCurveTo(-7,-10,2,-7);
+     g.lineTo(8,-10);g.quadraticCurveTo(5,-4,0,-2);
+     g.quadraticCurveTo(-7,-5,-15,-5);
+   });
+   legs(false);
+   line('#35404c',1,()=>{g.moveTo(20,-7);g.quadraticCurveTo(25+reach,-5,28+reach,-7);});
+   line('#d2f5da',1.3,()=>{g.moveTo(19,-12);g.lineTo(21,-11.7);});
+   if(attacking)line('#e7d8c1',1.1,()=>{g.moveTo(25+reach,-6);g.lineTo(25+reach,-3.8);});
  }
  g.restore();
 }
@@ -943,6 +1005,11 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  }
  if(key==='lagarto_de_galeria'){
    drawGalleryLizard(g,stride,time,facingX<0||!facingX&&rear,attacking);
+   g.restore();
+   return;
+ }
+ if(['predador_couracado','cacador_de_nevoa','cacador_da_nevoa'].includes(key)){
+   drawHunterAndArmoredPredator(g,key==='predador_couracado',stride,time,facingX<0||!facingX&&rear,attacking);
    g.restore();
    return;
  }
