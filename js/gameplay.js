@@ -404,6 +404,8 @@ function awakenEntity(ent){
   logEvent('☀️ '+ent.name+' levantou.');
 }
 function startEntitySleep(ent,bed){
+  if(bed.type!=='ground'&&state.entities.some(other=>other!==ent&&other.sleepPose&&other.sceneId===ent.sceneId&&
+    other.floor===ent.floor&&other.sleepBed?.x===bed.x&&other.sleepBed?.y===bed.y))return;
   ent.sleepRest={x:ent.x,y:ent.y};
   ent.sleepBed={x:bed.x,y:bed.y,type:bed.type,rot:bed.rot||0,portable:Boolean(bed.portable)};
   ent.x=bed.x;ent.y=bed.y;

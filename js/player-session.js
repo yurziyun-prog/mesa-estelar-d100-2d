@@ -77,8 +77,9 @@ function guestCommand(action,data={}){
  }
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
-  if(action==='interact'){if(!interactCloudCampaignStair())interactCloudDoor();return true;}
-  if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta campanha na nuvem sincroniza apenas movimento nesta versão.','当前云端战役仅支持同步移动。'));
+  if(action==='interact'&&(interactCloudCampaignStair()||interactCloudDoor()))return true;
+  if(guestToken&&cloudWorldActions.has(action)){submitCloudWorldAction(action,data);return true;}
+  if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta ação ainda não está disponível na campanha online.','当前战役尚不支持这个动作。'));
   return true;
  }
  if(guestToken)playerBus.postMessage({type:'command',from:playerClientId,token:guestToken,action,data});
@@ -184,14 +185,15 @@ function performPlayerCommand(peer,action,data){
   return true;
  }
  if(!['buy','interact','equip','shoot','push','inspect','trim','dig','jump','hen'].includes(action)||actor.hp<=0&&action!=='buy')return false;
- if(actorIncapacitated(actor)){playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
+ if(actorIncapacitated(actor)){if(!peer.cloud)playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
  const previousNotice=document.getElementById('worldActionStatus').textContent;
  let result;
  inActorSession(actor,()=>{
   const floor=getScene().floors[actor.floor];
   if(action==='hen')henAction(actor,data.operation,data.food);
   if(action==='buy'&&typeof data.id==='string')result=buyCharacterMarketItem(data.id,actor);
-  if(action==='interact'&&!actor.seatPose)interactNearby(actor,null,true);
+  if(action==='interact'&&actor.sleepPose)awakenEntity(actor);
+  else if(action==='interact'&&!actor.seatPose)interactNearby(actor,null,true);
   if(action==='interact'&&actor.seatPose)standFromSeat(actor);
   if(action==='equip'&&typeof data.name==='string'&&['equip','remove','use'].includes(data.operation)){
    const from=data.fromSlot&&actor.equipment?.[data.fromSlot]===data.name?data.fromSlot:null;
@@ -211,12 +213,23 @@ function performPlayerCommand(peer,action,data){
   }
   if(action==='shoot'&&!actor.sleepPose&&!actor.seatPose&&!liftRides.has(actor)){
    const target=state.entities.find(ent=>ent.id===data.target&&ent!==actor&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor&&ent.type!=='pc');
-   if(target)fireAtCreature(actor,floor,target,equippedMapGun(actor));
+   if(target){
+    const weapon=equippedMapGun(actor);
+    if(weapon)fireAtCreature(actor,floor,target,weapon);
+    else if(peer.cloud){
+     const reach=creatureAttackReach(actor);
+     if(Math.hypot(target.x-actor.x,target.y-actor.y)<=reach&&
+        !crossesWall(floor,actor.x,actor.y,target.x,target.y)&&canStartStressedAttack(actor)){
+      creatureMeleeAttack(actor,target,floor,performance.now());
+     }else worldNotice(sessionLabel('Aproxime-se para atacar.','请靠近目标再攻击。'));
+    }
+   }
   }
  });
  const notice=document.getElementById('worldActionStatus');
  const text=action==='buy'?(result?sessionLabel('Compra salva.','购买已保存。'):sessionLabel('Compra não concluída.','购买未完成。')):notice.textContent!==previousNotice?notice.textContent:'';
  notice.textContent=previousNotice;
+ if(peer.cloud){peer.notice=text;updateUI();return true;}
  if(text)playerBus.postMessage({type:'notice',to:peer.client,text});
  playerDirty=true;
  sendPlayerSnapshot(peer,actor);

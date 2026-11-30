@@ -108,7 +108,7 @@ function watchCloudMarket(cloud,id){
    const previous=cloudMarketWallets.get(doc.id);
    cloudMarketWallets.set(doc.id,doc.data());
    const actor=state.entities.find(ent=>ent.id===doc.id);
-   if(actor)applyCloudMarketWallet(actor,doc.data(),previous);
+   if(actor)applyCloudMarketWallet(actor,doc.data(),!guestPage&&doc.data().actionNonce===state.cloudActionReceipts?.[actor.id]?.nonce?undefined:previous);
   }
   updateUI();
   if(document.getElementById('characterMarket').open)renderCharacterMarket();
@@ -150,7 +150,7 @@ function cloudCampaignPosition(actor){
 function applyCloudCampaignPosition(actor,position){
  const moved=actor.x!==position.x||actor.y!==position.y;
  for(const field of cloudPositionFields)actor[field]=position[field];
- if(moved)markEntityWalking(actor,1250);
+ if(moved){actor.stepRunning=position.running===true;markEntityWalking(actor,1250);}
 }
 // Environment uses a small document separate from the published map geometry.
 const cloudEnvironmentDoc='__ambiente__';
@@ -311,23 +311,137 @@ function interactCloudDoor(){
  if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.seatPose||actor.sleepPose)return;
  const door=floor.doors.filter(door=>Math.hypot(door.x-actor.x,door.y-actor.y)<58)
   .sort((a,b)=>Math.hypot(a.x-actor.x,a.y-actor.y)-Math.hypot(b.x-actor.x,b.y-actor.y))[0];
- if(!door)return;
+ if(!door)return false;
  if(mesaPreviewActor){if(!door.lockCode&&!door.keyId&&!door.facilityDoor)interactNearby(actor,null,true);return;}
  const saved=knownCloudDoors.get(cloudDoorId(actor.sceneId,actor.floor,door));
  if(!saved||saved.locked){
   worldNotice(sessionLabel(saved?'Porta trancada.':'O Mestre precisa publicar as portas do mapa.',
    saved?'门已锁。':'主持人需要发布地图的门。'));
-  return;
+  return true;
  }
  const open=!door.open;
  if(!open&&Math.hypot(door.x-actor.x,door.y-actor.y)<CLOSED_DOOR_RADIUS){
   worldNotice(sessionLabel('Afaste-se da passagem para fechar a porta.','请先离开门口再关门。'));
-  return;
+  return true;
  }
  writeCloudDoor(actor,door,open).then(()=>{
   playGameSound(open?'open':'close',.29);
  }).catch(()=>worldNotice(sessionLabel('A porta ainda não sincronizou. Aproxime-se e tente novamente.','门还未同步，请靠近后重试。')));
+ return true;
 }
+const cloudWorldActions=new Set(['interact','shoot','push','inspect','trim','dig','hen']);
+let stopCloudActions=null;
+let stopCloudActionResult=null;
+let actionSending=false;
+let cloudWorldActionsReady=false;
+let hostActionChain=Promise.resolve();
+const hostActionResults=new Map();
+
+async function submitCloudWorldAction(action,data){
+ const actor=activeActor();
+ if(actionSending||!cloudCampaign.id||!actor)return;
+ actionSending=true;
+ try{
+  const cloud=await connectCloudCampaign();
+  const id=cloudCampaign.id;
+  const ref=cloudCampaignRef(cloud,id,'actions',actor.id);
+  await cloud.store.runTransaction(cloud.db,async tx=>{
+   if((await tx.get(ref)).exists())throw Error('action-pending');
+   tx.set(ref,{nonce:crypto.randomUUID(),action,data,sceneId:actor.sceneId,floor:actor.floor,
+    createdAt:cloud.store.serverTimestamp()});
+  });
+ }catch(error){
+  worldNotice(error.message==='action-pending'?
+   sessionLabel('Aguarde o Mestre processar a ação anterior.','请等待主持人处理上一项动作。'):
+   sessionLabel('Ação indisponível. Confira a conexão e as regras da campanha.','动作暂不可用，请检查连接和战役规则。'));
+ }finally{actionSending=false;}
+}
+
+function watchCloudWorldActions(cloud,id){
+ stopCloudActions?.();
+ stopCloudActionResult?.();
+ const {store,db}=cloud;
+ if(guestPage){
+  cloudWorldActionsReady=false;
+  stopCloudActionResult=store.onSnapshot(cloudCampaignRef(cloud,id,'actionResults',cloudCampaign.actorId),snapshot=>{
+   if(!snapshot.metadata.fromCache)cloudWorldActionsReady=true;
+   const result=snapshot.data();
+   const actor=activeActor();
+   if(!actor||!result)return;
+   if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
+    actor.inventory=result.inventory;
+    actor.inventoryCells=result.inventoryCells;
+    updateUI();
+   }
+   if(result.notice&&Date.now()-(result.at?.toMillis()||0)<15000)worldNotice(result.notice);
+  },()=>{});
+  return;
+ }
+ stopCloudActions=store.onSnapshot(store.collection(db,'mesa2dCampaigns',id,'actions'),{includeMetadataChanges:true},snapshot=>{
+  if(snapshot.metadata.fromCache)return;
+  for(const doc of snapshot.docs){
+   hostActionChain=hostActionChain.then(()=>processCloudWorldAction(cloud,id,doc.ref))
+    .catch(error=>console.warn('Mesa: ação em espera',error.code||error.message));
+  }
+ },()=>{});
+}
+
+async function processCloudWorldAction(cloud,id,ref){
+ const {store,db}=cloud;
+ if(cloudCampaign.id!==id||cloud.auth.currentUser?.uid!==id)return;
+ const {action,data,nonce,sceneId,floor,createdAt}=(await store.getDocFromServer(ref)).data()||{};
+ if(!nonce)return;
+ const actor=state.entities.find(entity=>entity.id===ref.id&&entity.type==='pc');
+ let result=hostActionResults.get(ref.id)||state.cloudActionReceipts?.[ref.id];
+ if(result?.nonce!==nonce){
+  if(!actor||actor.sceneId!==sceneId||actor.floor!==floor||!cloudWorldActions.has(action)||
+     Date.now()-(createdAt?.toMillis()||0)>45000){
+   await store.deleteDoc(ref);
+   return;
+  }
+  const before=marketInventoryCounts(actor.inventory||[]);
+  const peer={actorId:actor.id,cloud:true};
+  const previousShot=mapShot,previousStrike=creatureStrike;
+  const pose={x:actor.x,y:actor.y,floor:actor.floor};
+  performPlayerCommand(peer,action,data);
+  queueMasterPosition(actor,pose);
+  const after=marketInventoryCounts(actor.inventory||[]);
+  const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
+   .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
+  result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
+   inventoryCells:backpackLayout(actor)};
+  const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
+  if(effect){
+   const {floor:effectFloor,until,...visual}=effect;
+   result.effect={...visual,nonce,floor:actor.floor,kind:effect===mapShot?'shot':'melee',at:Date.now()};
+  }
+  hostActionResults.set(ref.id,result);
+  (state.cloudActionReceipts??={})[ref.id]=result;
+  if(!saveBank(true))throw Error('save-failed');
+ }
+ const scene=state.scenes[sceneId];
+ const publicScene=playerSnapshot(actor,{publicOnly:true});
+ publicScene.communicationContacts=[];
+ const snapshot=await packMesaCloudSnapshot(JSON.stringify(publicScene));
+ const resultRef=cloudCampaignRef(cloud,id,'actionResults',ref.id);
+ const walletRef=cloudCampaignRef(cloud,id,'wallets',ref.id);
+ await store.runTransaction(db,async tx=>{
+  const pending=(await tx.get(ref)).data();
+  if(pending?.nonce!==nonce)return;
+  const wallet=Object.keys(result.changes).length?(await tx.get(walletRef)).data():null;
+  if(wallet){
+   const items={...wallet.items};
+   for(const [name,change] of Object.entries(result.changes))items[name]=Math.max(0,(items[name]||0)+change);
+   tx.update(walletRef,{items,revision:wallet.revision+1,actionNonce:nonce});
+  }
+  tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
+  tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
+  tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,at:store.serverTimestamp()});
+  tx.delete(ref);
+ });
+ hostActionResults.delete(ref.id);
+}
+
 const cloudLiveScenePrefix='__live__';
 let cloudLiveNext=0;
 let cloudLivePending=false;
@@ -338,7 +452,7 @@ function cloudLiveSceneData(scene,sceneId){
   x:door.x,y:door.y,orient:door.orient||'',open:Boolean(door.open)
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
-  id:actor.id,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  id:actor.id,seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor)}:{})}:{})
  }));
  return {doors,actors};
@@ -369,9 +483,20 @@ function tickCloudLiveScene(){
  }).catch(()=>{cloudLiveNext=performance.now()+10000;})
   .finally(()=>{cloudLivePending=false;});
 }
+let lastCloudWorldEffect=null;
 function applyCloudLiveScene(sceneId,data){
  const scene=state.scenes[sceneId];
  if(!scene)return;
+ const effect=data.effect;
+ if(effect&&effect.nonce!==lastCloudWorldEffect&&Date.now()-effect.at<8000&&scene.floors[effect.floor]){
+  lastCloudWorldEffect=effect.nonce;
+  if(effect.floor===state.currentFloor){
+   const visual={...effect,floor:scene.floors[effect.floor],until:performance.now()+270};
+   if(effect.kind==='shot')mapShot=visual;
+   else creatureStrike=visual;
+   playGameSound(effect.kind==='melee'?'melee':effect.energy?'energy':'shot',.29);
+  }
+ }
  for(const [floorIndex,doors] of (data.doors||[]).entries()){
   const floor=scene.floors[floorIndex];
   if(!floor)continue;
@@ -388,6 +513,10 @@ function applyCloudLiveScene(sceneId,data){
  for(const status of data.actors||[]){
   const actor=actors.get(status.id);
   if(!actor)continue;
+  for(const field of ['seatPose','sleepPose','sleepBed'])if(Object.hasOwn(status,field)){
+   if(actor===activeActor()&&JSON.stringify(actor[field]??null)!==JSON.stringify(status[field]))sheetChanged=true;
+   actor[field]=status[field];
+  }
   if(status.hen){
    const hen=sergioHen(actor);
    if(hen){
@@ -422,6 +551,8 @@ function watchCloudLiveScene(cloud,id,sceneId){
 
 function stopCloudCampaign(){
  guestAppearanceKey=null;
+ stopCloudActions?.();stopCloudActions=null;
+ stopCloudActionResult?.();stopCloudActionResult=null;
  stopCloudMarket?.();
  stopCloudMarket=null;
  stopCloudPrices?.();
@@ -492,7 +623,7 @@ async function repairCloudUnsupportedFloor(cloud,id,actor,position){
 }
 function watchCloudCampaignPositions(cloud,id){
  cloudCampaign.unsubscribe?.();
- if(!mesaPreviewActor){watchCloudMarket(cloud,id);watchCloudDoors(cloud,id);}
+ if(!mesaPreviewActor){watchCloudMarket(cloud,id);watchCloudDoors(cloud,id);watchCloudWorldActions(cloud,id);}
  const collection=cloud.store.collection(cloud.db,'mesa2dCampaigns',id,'positions');
  const sync=mesaPreviewActor?null:document.getElementById('campaignSyncStatus');
  if(sync)sync.textContent=cloudCampaignText('Conectando à campanha…','正在连接战役…');
@@ -737,7 +868,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
   snapshot.entities=hydrateCloudSceneActors(snapshot.entities,position.sceneId,snapshot.scene,actorId);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
-  Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,stairs:sceneData.stairs||null});
+  Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,nextRestAction:0,stairs:sceneData.stairs||null});
   guestAppearanceKey=mesaPreviewActor||mesaLiveActor?null:'mesa2d-appearance:'+user.uid+':'+actorId;
   try{
    const localAppearance=guestAppearanceKey?JSON.parse(localStorage.getItem(guestAppearanceKey)||'null'):null;
@@ -856,11 +987,16 @@ function tickCloudCampaignMovement(elapsed){
  }
  if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
    (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
-  stepControlledActor(actor,elapsed,keys,!cloudCampaign.stairs);
+  if((actor.seatPose||actor.sleepPose)&&!mesaPreviewActor){
+   if(performance.now()>=cloudCampaign.nextRestAction){
+    cloudCampaign.nextRestAction=performance.now()+1800;
+    submitCloudWorldAction('interact',{});
+   }
+  }else stepControlledActor(actor,elapsed,keys,!cloudCampaign.stairs);
  }
  if(mesaPreviewActor)return;
  const now=performance.now();
- if(cloudCampaign.pending||now<cloudCampaign.nextWrite)return;
+ if(actor.seatPose||actor.sleepPose||cloudCampaign.pending||now<cloudCampaign.nextWrite)return;
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
  const transition=cloudCampaign.transition;
  if(!transition&&cloudPositionFields.every(field=>next[field]===cloudCampaign.committed[field]))return;
@@ -880,6 +1016,7 @@ function tickCloudCampaignMovement(elapsed){
    const revision=previous.revision+1;
    transaction.update(ref,{...coordinates,revision,
     ...(mesaLiveActor?{masterRevision:revision}:{}),
+    ...(cloudWorldActionsReady&&(actor.stepRunning===true||Object.hasOwn(previous,'running'))?{running:actor.stepRunning===true}:{}),
     ...(transition?{floor,stairLink:transition.key}:{})});
   });
  }).then(()=>{

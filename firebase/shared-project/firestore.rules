@@ -346,6 +346,21 @@ service cloud.firestore {
         allow get: if mestre2d(campanha) || (autenticado() && personagem2dDoUsuario(campanha, ator));
         allow write: if mestre2d(campanha);
       }
+      match /actions/{ator} {
+        allow read, delete: if mestre2d(campanha);
+        allow get: if autenticado() && personagem2dDoUsuario(campanha, ator);
+        allow create: if (mestre2d(campanha) || (autenticado() && personagem2dDoUsuario(campanha, ator))) &&
+          request.resource.data.keys().hasOnly(['nonce','action','data','sceneId','floor','createdAt']) &&
+          request.resource.data.nonce is string && request.resource.data.nonce.size() == 36 &&
+          request.resource.data.action in ['interact','shoot','push','inspect','trim','dig','hen'] &&
+          request.resource.data.data is map && request.resource.data.data.size() <= 3 &&
+          request.resource.data.sceneId is string && request.resource.data.floor is int &&
+          request.resource.data.createdAt == request.time;
+      }
+      match /actionResults/{ator} {
+        allow write: if mestre2d(campanha);
+        allow get: if mestre2d(campanha) || (autenticado() && personagem2dDoUsuario(campanha, ator));
+      }
       match /doors/{porta} {
         function nearDoor(ator) {
           let pos = get(/databases/$(database)/documents/mesa2dCampaigns/$(campanha)/positions/$(ator)).data;
@@ -391,10 +406,11 @@ service cloud.firestore {
           request.resource.data.revision is int && request.resource.data.revision == resource.data.revision + 1 &&
           aparencia2dValida(request.resource.data.appearance);
         allow update: if autenticado() && personagem2dDoUsuario(campanha, ator) &&
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','revision']) ||
-            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','floor','stairLink','revision']) &&
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','running','revision']) ||
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x','y','facingX','facingY','running','floor','stairLink','revision']) &&
               request.resource.data.floor != resource.data.floor && request.resource.data.stairLink is string &&
               transicao2dPorEscada(campanha))) &&
+          request.resource.data.get('running', false) is bool &&
           request.resource.data.x is number && request.resource.data.x >= 0 && request.resource.data.x <= 100000 &&
           request.resource.data.y is number && request.resource.data.y >= 0 && request.resource.data.y <= 100000 &&
           request.resource.data.get('facingX',0) is number && request.resource.data.get('facingX',0) >= -1 && request.resource.data.get('facingX',0) <= 1 &&
