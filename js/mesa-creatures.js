@@ -32,7 +32,14 @@ const creatureFormSpecies={
  humanoid:['Criatura humanoide','类人生物']
 };
 
+function trumpetDragonVariant(key){
+ const match=/^dragao_trombeta_(alado|corredor)_(domesticado|selvagem)$/.exec(key);
+ return match?{winged:match[1]==='alado',tame:match[2]==='domesticado'}:null;
+}
+
 function mesaCreatureSpecies(ent){
+ const variant=trumpetDragonVariant(creatureArtKey(ent));
+ if(variant)return variant.winged?sessionLabel('Dragão-trombeta alado','有翼号角龙'):sessionLabel('Dragão-trombeta corredor','无翼号角龙');
  const names=mesaCreatureProfiles[creatureArtKey(ent)]?.species;
  if(names)return sessionLabel(...names);
  const saved=ent.species;
@@ -43,7 +50,10 @@ function mesaCreatureSpecies(ent){
 function mesaCreatureDescription(ent){
  const profile=mesaCreatureProfiles[creatureArtKey(ent)];
  const source=ent.mesaSourceSheet;
- const description=profile?sessionLabel(...profile.description):
+ const trumpet=trumpetDragonVariant(creatureArtKey(ent));
+ const description=trumpet?sessionLabel(
+  'Dragão quadrúpede de cauda longa. Sob os chifres, seis lóbulos flexíveis se fecham num focinho estreito e se abrem como uma trombeta.',
+  '长尾四足龙。龙角下方的六片柔软触瓣收拢时形成窄吻，张开时像一只号角。'):profile?sessionLabel(...profile.description):
   (typeof source?.descricao==='string'&&source.descricao.trim())||
   (typeof source?.descricaoTexto==='string'&&source.descricaoTexto.trim())||'';
  const behavior=ent.attitude==='Hostil'?sessionLabel('Ataca jogadores próximos quando está solta.','未被接管时会主动攻击附近的玩家。'):
@@ -67,7 +77,65 @@ function mesaCreatureDesign(sheet,seed){
  const palette=['#6c825e','#587b87','#896b5b','#82748d','#a18452','#587268'];
  return {form,scale,seed,color:profile?.color||palette[seed%palette.length]};
 }
-function drawMesaCreature(g,design,stride,key,time=null,rear=false){
+function drawTrumpetDragon(g,{winged,tame},seed,stride,time,rear,attacking){
+ const skin=tame?'#6d936d':'#826b56';
+ const shadow=tame?'#354f43':'#493b39';
+ const light=tame?'#a9c18c':'#c8a280';
+ const membrane=tame?'#94a77e':'#aa7868';
+ const mouth=tame?'#946975':'#a45e64';
+ const sway=time===null?0:Math.sin(time/340+seed%13);
+ const opening=attacking?1:time===null?.14:.12+.88*Math.pow((1+Math.sin(time/660+seed%13))/2,4);
+ const line=(color,width,points)=>{
+   g.beginPath();g.moveTo(...points[0]);
+   for(const point of points.slice(1))g.lineTo(...point);
+   g.strokeStyle=color;g.lineWidth=width;g.lineJoin='round';g.lineCap='round';g.stroke();
+ };
+ const tail=()=>avatarShape(g,skin,[[-4,9],[4,9],[6,17],[12,21],[19,18+sway*2],[17,23+sway*2],[10,25],[2,22],[-3,17]]);
+ const wings=()=>{
+   for(const side of [-1,1]){
+     g.save();g.scale(side,1);
+     const tip=-14+sway*1.5;
+     avatarShape(g,membrane,[[4,-5],[12,-12],[27,tip],[21,-6],[23,4],[17,1],[14,11],[10,6],[6,10]]);
+     line(shadow,1.25,[[5,-4],[12,-9],[27,tip]]);
+     line(skin,.85,[[5,-3],[12,-6],[23,4]]);
+     line(skin,.85,[[5,-2],[10,1],[14,11]]);
+     g.restore();
+   }
+ };
+ if(!rear){tail();if(winged)wings();}
+ for(const side of [-1,1])for(const hip of [-3,7]){
+   const foot=hip+5+stride*side*(hip<0?1:-1);
+   avatarShape(g,shadow,[[side*4,hip-3],[side*8,hip-2],[side*12,foot-3],[side*11,foot],[side*7,foot],[side*6,hip+2]]);
+   for(const toe of [8,10,12])line(light,.8,[[side*toe,foot-1],[side*(toe+.5),foot+1]]);
+ }
+ avatarShape(g,skin,[[-4,-16],[4,-16],[6,-7],[9,1],[7,10],[4,15],[-4,15],[-8,9],[-9,0],[-6,-8]]);
+ for(const y of [-5,0,5,10]){
+   avatarShape(g,light,[[-2,y],[0,y-2],[2.4,y],[0,y+2]]);
+ }
+ if(rear){tail();if(winged)wings();}
+ if(tame){
+   line('#604933',2.3,[[-6,-8],[-2,-6],[2,-6],[6,-8]]);
+   line('#efce8a',1,[[-1,-6],[1,-6]]);
+ }
+ for(const side of [-1,1]){
+   avatarShape(g,light,[[side*4,-15],[side*7,-12],[side*9,-15],[side*8,-21],[side*6,-17]]);
+ }
+ avatarShape(g,skin,[[-6,-14],[-6,-19],[-3,-22],[3,-22],[6,-19],[6,-14],[3,-11],[-3,-11]]);
+ for(const side of [-1,1])line(tame?'#f7dc99':'#ffb076',1.5,[[side*3,-16],[side*4,-17]]);
+ g.save();g.translate(0,-22);g.scale(1,.72);
+ const base=2.1+opening*2.6;
+ g.beginPath();g.arc(0,0,base,0,Math.PI*2);g.fillStyle='#30232e';g.fill();
+ for(let index=0;index<6;index++){
+   g.save();g.rotate(index*Math.PI/3);
+   const length=4+opening*7,twist=opening*(1.8+sway*.65);
+   avatarShape(g,mouth,[[-1.6,base-.6],[-1.9,base+length*.37],[twist-.7,base+length],[twist+.8,base+length*.74],[1.8,base+length*.26],[1.5,base-.6]]);
+   line(light,.53,[[0,base+.6],[twist*.6,base+length*.59]]);
+   g.restore();
+ }
+ g.restore();
+}
+
+function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=false){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
  const form=profile?.form||design.form,color=profile?.color||design.color;
@@ -102,7 +170,13 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false){
  const shell=shadeAvatarColor(color,0,.2),edge=shadeAvatarColor(color,255,.37);
  g.save();
  g.scale(scale,scale);
- if(rear&&form!=='humanoid')g.rotate(Math.PI);
+ const trumpet=trumpetDragonVariant(key);
+ if(rear&&(trumpet||form!=='humanoid'))g.rotate(Math.PI);
+ if(trumpet){
+   drawTrumpetDragon(g,trumpet,design.seed,stride,time,rear,attacking);
+   g.restore();
+   return;
+ }
  if(form==='mist'){
    g.save();
    for(let i=0;i<3;i++){
