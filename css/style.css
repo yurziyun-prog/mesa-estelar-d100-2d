@@ -715,3 +715,5 @@ body:not(.personal-workshop) .workshop-share,
   filter: brightness(1.38) drop-shadow(0 0 1px #93a9bd) drop-shadow(0 1px 2px #050a14);
 }
 .market-item summary:has(.melee-product-sprite) .market-art { width:54px; }
+.market-art canvas.firearm-product-icon {width:100%;height:auto;vertical-align:middle}
+.market-item summary:has(.firearm-product-icon) .market-art {width:54px}
