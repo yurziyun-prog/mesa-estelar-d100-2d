@@ -849,6 +849,54 @@ function drawRatAndScrapHound(g,mechanical,stride,time,west,attacking){
  g.restore();
 }
 
+function drawTrumpetFace(g,x,y,opening){
+ g.save();g.translate(x,y);
+ const eyeRing=()=>{
+   for(let i=0;i<8;i++){
+     const angle=i*Math.PI/4+.19;
+     const ex=-2.6+Math.cos(angle)*3.15,ey=Math.sin(angle)*5.1;
+     g.beginPath();g.ellipse(ex,ey,1.15,.8,angle,0,Math.PI*2);
+     g.fillStyle='#322932';g.fill();
+     g.beginPath();g.ellipse(ex,ey,.72,.51,angle,0,Math.PI*2);
+     g.fillStyle='#ffd084';g.fill();
+   }
+ };
+ eyeRing();
+ g.translate(2.8,0);g.scale(.52+opening*.24,1);
+ const radius=2+opening*5.8;
+ const ends=Array.from({length:6},(_,i)=>{
+   const a=i*Math.PI/3-.26;
+   return [Math.cos(a)*radius,Math.sin(a)*radius,Math.cos(a),Math.sin(a)];
+ });
+ // The scalloped web is one membrane. Each darker rib ends in a flexible tentacle.
+ const web=g.createRadialGradient(-.6,-.5,.4,0,0,radius);
+ web.addColorStop(0,'#35242d');web.addColorStop(.57,'#874e5a');web.addColorStop(1,'#cd8b79');
+ g.beginPath();g.moveTo(...ends[0].slice(0,2));
+ for(const [i,[px,py,dx,dy]] of ends.entries()){
+   const next=ends[(i+1)%6];
+   g.quadraticCurveTo((px+next[0])*.35,(py+next[1])*.35,next[0],next[1]);
+ }
+ g.closePath();g.fillStyle=web;g.fill();g.strokeStyle='#4a303c';g.lineWidth=.75;g.stroke();
+ for(const [px,py,dx,dy] of ends){
+   g.beginPath();g.moveTo(px*.2,py*.2);
+   g.quadraticCurveTo(px*.76-dy,py*.76+dx,px,py);
+   g.quadraticCurveTo(px+dx*1.6-dy*.7,py+dy*1.6+dx*.7,px+dx*.45-dy*.9,py+dy*.45+dx*.9);
+   g.strokeStyle='#d89885';g.lineWidth=opening>.5?1.05:.74;g.lineCap='round';g.stroke();
+ }
+ g.restore();
+}
+
+function drawReptileScales(g,rows,tint){
+ g.strokeStyle=tint;g.lineWidth=.64;g.lineCap='round';
+ for(const [x,y,count,lean] of rows){
+   for(let i=0;i<count;i++){
+     const left=x+i*3.15,top=y+i*lean;
+     g.beginPath();g.moveTo(left,top);
+     g.quadraticCurveTo(left+1.55,top+1.95,left+2.75,top+.06);g.stroke();
+   }
+ }
+}
+
 function drawTrumpetDragon(g,variant,stride,time,west,attacking){
  const {winged,tame,flying}=variant;
  const ink='#2d3432';
@@ -909,6 +957,8 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
  g.save();
  if(west)g.scale(-1,1);
  leg(false,true);leg(true,true);
+ const sole=flying?12:14;
+ const fore=13-stride+reach, hind=-17+stride;
  if(winged&&flying)wing(true);
  shape(skin,()=>{
    g.moveTo(-34,9+breath);
@@ -918,8 +968,14 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
    g.quadraticCurveTo(17,-23,23+reach,-19);
    g.quadraticCurveTo(26+reach,-17,26+reach,-14);
    g.quadraticCurveTo(22+reach,-10,18,-11);
-   g.bezierCurveTo(18,-1,11,6,2,7);
-   g.bezierCurveTo(-9,8,-13,4,-19,6);
+   g.quadraticCurveTo(17,-4,15,0);
+   g.quadraticCurveTo(13,sole-3,fore+4,sole-2);
+   g.quadraticCurveTo(fore+6,sole+.5,fore+1,sole+1);
+   g.quadraticCurveTo(fore-4,sole+1,8,4);
+   g.quadraticCurveTo(-1,9,-9,5);
+   g.quadraticCurveTo(-12,sole-3,hind+3,sole-1);
+   g.quadraticCurveTo(hind+4,sole+1,hind-1,sole+1);
+   g.quadraticCurveTo(hind-5,sole,-19,6);
    g.quadraticCurveTo(-28,13,-34,9+breath);
  });
  shape(tame?'#84916b':'#8c7d68',()=>{
@@ -930,33 +986,13 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
  for(const [x,y,w] of [[-19,-4,3],[-15,-7,4],[-10,-8,4],[-5,-9,4],[1,-8,4],[8,-10,3],[11,-15,3]]){
    shape(ridge,()=>{g.moveTo(x-2,y+1);g.lineTo(x-1,y-3);g.lineTo(x+w,y+.5);g.lineTo(x,y+2);});
  }
- leg(false,false);leg(true,false);
+ drawReptileScales(g,[[-17,-2,7,-.2],[-14,1.5,6,-.12],[9,-8,4,-1.7],[10,1,2,1]],'#b9b99a86');
+ line('#c7b591',.8,()=>{g.moveTo(fore+1,sole);g.lineTo(fore+4,sole);g.moveTo(hind,sole);g.lineTo(hind+2,sole);});
  if(winged)wing(false);
  shape(ridge,()=>{g.moveTo(12,-17);g.lineTo(10,-22);g.lineTo(17,-20);g.lineTo(21,-19);g.lineTo(16,-16);});
- line('#2a2929',2.5,()=>{g.moveTo(18,-16.5);g.lineTo(21+reach,-16.8);});
- line('#ffcf74',1.25,()=>{g.moveTo(18.7,-16.5);g.lineTo(20.4+reach,-16.8);});
  if(tame)line('#cdad79',1.35,()=>{g.moveTo(12,-12);g.lineTo(17,-10);});
- g.save();g.translate(25+reach,-14);
- if(attacking){
-   g.scale(.72,1);
-   shape('#392832',()=>g.arc(0,0,6,0,Math.PI*2));
-   for(let i=0;i<6;i++){
-     g.save();g.rotate(i*Math.PI/3);
-     shape(i%2?'#a86665':'#c48371',()=>{
-       g.moveTo(1.6,-1.4);g.quadraticCurveTo(5,-4.2,9,-1.65);
-       g.quadraticCurveTo(7,.2,8.1,1.35);g.quadraticCurveTo(4,3.9,1.6,1.4);
-     });
-     g.restore();
-   }
-   shape('#422c36',()=>g.arc(0,0,2.5,0,Math.PI*2));
- }else{
-   shape('#a56865',()=>{
-     g.moveTo(-3,-3);g.quadraticCurveTo(2,-3,5,-.2);
-     g.quadraticCurveTo(2,3,-3,2.25);g.quadraticCurveTo(-1,0,-3,-3);
-   });
-   line('#603b44',.8,()=>{g.moveTo(-1,0);g.lineTo(4,-.2);});
- }
- g.restore();
+ const opening=attacking?1:.14+Math.max(0,breath)*.18;
+ drawTrumpetFace(g,23+reach,-15,opening);
  g.restore();
 }
 
@@ -1001,19 +1037,25 @@ function drawHowlerOrLeech(g,leech,stride,time,west,attacking){
      }
    };
    legs(true);
+   const fore=18+reach-stride,hind=-18+stride;
    shape(tone,()=>{
      g.moveTo(-36,8+motion);g.bezierCurveTo(-26,7,-22,-3,-15,-7);
      g.quadraticCurveTo(-6,-14,5,-8);g.quadraticCurveTo(10,-9,12,-14);
      g.quadraticCurveTo(17,-21,23,-17);g.lineTo(26+reach,-13);
      g.quadraticCurveTo(27+reach,-10,24+reach,-9);
-     g.quadraticCurveTo(19,-8,16,-3);g.quadraticCurveTo(12,9,0,8);
-     g.bezierCurveTo(-9,8,-14,4,-20,7);g.quadraticCurveTo(-31,12,-36,8+motion);
+     g.quadraticCurveTo(19,-8,16,-3);g.quadraticCurveTo(15,5,fore+3,11);
+     g.quadraticCurveTo(fore+6,14,fore,14);g.quadraticCurveTo(12,14,8,6);
+     g.quadraticCurveTo(0,10,-10,6);
+     g.quadraticCurveTo(-12,11,hind+3,13);g.quadraticCurveTo(hind+4,15,hind-1,14);
+     g.quadraticCurveTo(hind-6,13,-20,7);g.quadraticCurveTo(-31,12,-36,8+motion);
    });
    for(const [x,y] of [[-17,-6],[-12,-9],[-7,-11],[-2,-11],[3,-9]]){
      shape('#a77b87',()=>{g.moveTo(x-2,y+1);g.lineTo(x-1,y-4);g.lineTo(x+3,y+1);});
    }
-   legs(false);
-   stroke('#f0c587',1.35,()=>{g.moveTo(19,-14);g.lineTo(21,-14.4);});
+   drawReptileScales(g,[[-17,-3,8,-.15],[-13,1,6,-.25],[9,-7,4,-1.65]],'#c8a9b583');
+   drawTrumpetFace(g,23+reach,-13,attacking?1:.13+Math.max(0,motion)*.18);
+   g.restore();
+   return;
  }
  g.save();g.translate((leech?23:26)+reach,leech?-7:-12);g.scale(.75,1);
  const opening=attacking?5.5:leech?3.1:1.5;
