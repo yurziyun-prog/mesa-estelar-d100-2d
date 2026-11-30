@@ -731,42 +731,63 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  }
  if(rear&&form!=='humanoid')g.rotate(Math.PI);
  if(key==='cila'){
-   const skin=g.createLinearGradient(-9,-10,12,12);
-   skin.addColorStop(0,'#a8827a');skin.addColorStop(.48,'#896369');skin.addColorStop(1,'#614857');
-   // One outline around the mantle and all six limbs keeps the roots continuous.
-   const arms=[];
-   for(let i=0;i<6;i++){
-     const angle=i*Math.PI/3+[-.11,.12,-.08,.05,-.13,.09][i];
+   const mantle=g.createLinearGradient(-7,-12,9,10);
+   mantle.addColorStop(0,'#aa7565');
+   mantle.addColorStop(.46,'#79535b');
+   mantle.addColorStop(1,'#483b48');
+   const ink='#352936';
+   const shape=(fill,path)=>{
+     g.beginPath();path();g.closePath();g.fillStyle=fill;g.fill();
+     g.strokeStyle=ink;g.lineJoin='round';g.lineWidth=.9;g.stroke();
+   };
+   for(const [x,y,tipX,tipY] of [[-9,1,-19,7],[-8,5,-15,13],[-3,7,-9,17],[4,7,12,14],[8,3,18,9]]){
+     shape('#4d4146',()=>{
+       g.moveTo(x,y-2);g.quadraticCurveTo(tipX*.8,tipY*.85,tipX,tipY);
+       g.quadraticCurveTo(x,tipY-1,x+3,y+2);
+     });
+   }
+   const drawArm=i=>{
+     const angle=i*Math.PI/3+[-.25,-.05,.09,.16,-.21,.19][i];
      const biting=attacking?.tentacle===i+1||attacking===true&&i===0;
-     const length=[27,24,25,23,27,24][i]+(biting?13*(attacking.extension??1):0);
-     const bend=(i%2?1:-1)*3.4+sway(i*1.65,1.5);
-     const c=Math.cos(angle),sn=Math.sin(angle);
-     const point=(x,y)=>[x*c-y*sn,(x*sn+y*c)*.85];
-     arms.push({point,length,bend,biting});
-   }
-   g.beginPath();g.moveTo(...arms[0].point(9,-4));
-   for(const [i,{point,length,bend}] of arms.entries()){
-     g.bezierCurveTo(...point(15,-6),...point(length-6,bend-4),...point(length,bend-2));
-     g.quadraticCurveTo(...point(length+3,bend),...point(length,bend+2));
-     g.bezierCurveTo(...point(length-7,bend+3),...point(15,3),...point(9,4));
-     const next=arms[(i+1)%arms.length].point;
-     g.quadraticCurveTo(...point(10,6),...next(9,-4));
-   }
-   g.closePath();g.fillStyle=skin;g.fill();g.strokeStyle='#3d313d';g.lineWidth=1.1;g.stroke();
-   for(const {point,length,bend,biting} of arms){
-     g.beginPath();g.moveTo(...point(7,-.6));
-     g.quadraticCurveTo(...point(15,-3),...point(length-5,bend-.6));
-     g.strokeStyle='#cc9c89';g.lineWidth=.85;g.stroke();
-     const [x,y]=point(length-.8,bend);
-     const gap=biting?2.6:1.35;
-     ellipse(x,y,2.3,gap,'#37232e');
-     for(const side of [-1,1]){
-       avatarShape(g,'#efc9a0',[[x-1.15,y+side*gap*.76],[x+.95,y+side*gap*.6],[x,y+side*.22]]);
-     }
-   }
-   detail('#d6aa98',.9,[[-7,-2],[-4,-5],[0,-6],[5,-4]]);
-   detail('#634552',1.15,[[-7,3],[-3,5],[2,5],[7,2]]);
-   for(const [x,y,r] of [[-4,-1,1.1],[-1,-3,1.2],[3,-1,1],[1,2,1.1]])ellipse(x,y,r,r*.65,'#704956');
+     const length=[25,25,23,28,22,25][i]+(biting?13*(attacking.extension??1):0);
+     const bend=[-5,4,-5,3,6,-4][i]+sway(i*1.65,1.4);
+     g.save();g.rotate(angle);g.scale(1,.86);
+     shape(mantle,()=>{
+       g.moveTo(3,-3);
+       g.bezierCurveTo(11,-7,15,bend-6,length-4,bend-2.1);
+       g.quadraticCurveTo(length-.6,bend-3,length+1,bend-1.3);
+       g.quadraticCurveTo(length+.6,bend-.35,length-1,bend);
+       g.quadraticCurveTo(length+.4,bend+.7,length+.5,bend+2.1);
+       g.quadraticCurveTo(length-2,bend+3.4,length-4,bend+2.1);
+       g.bezierCurveTo(14,bend+1,12,3,4,4);
+     });
+     g.beginPath();g.moveTo(8,-2);
+     g.bezierCurveTo(13,-4,17,bend-3,length-5,bend-.9);
+     g.strokeStyle='#c18b78';g.lineWidth=.75;g.lineCap='round';g.stroke();
+     const gape=biting?2.5:1.1;
+     shape('#382431',()=>{
+       g.moveTo(length-5,bend);
+       g.quadraticCurveTo(length-1,bend-gape,length+1,bend-.25);
+       g.quadraticCurveTo(length-1,bend+gape,length-5,bend);
+     });
+     detail('#b48173',.7,[[length-4,bend-.1],[length-1,bend-gape*.56],[length+.4,bend-.28]]);
+     if(biting)avatarShape(g,'#e9c6a7',[[length-1.3,bend-1.2],[length+.15,bend-1],[length-.65,bend+.45]]);
+     g.restore();
+   };
+   for(const i of [3,4,5])drawArm(i);
+   shape(mantle,()=>{
+     g.moveTo(-13,1);g.bezierCurveTo(-12,-6,-8,-9,0,-9);
+     g.bezierCurveTo(7,-10,12,-5,13,0);g.bezierCurveTo(12,6,7,9,-2,9);
+     g.bezierCurveTo(-8,8,-14,6,-13,1);
+   });
+   for(const i of [1,2,0])drawArm(i);
+   g.beginPath();g.moveTo(-10,0);g.quadraticCurveTo(-6,-8,1,-7);
+   g.quadraticCurveTo(7,-7,9,-2);g.quadraticCurveTo(5,1,8,4);
+   g.quadraticCurveTo(2,3,-1,7);g.quadraticCurveTo(-4,4,-9,4);
+   g.closePath();g.fillStyle=mantle;g.fill();
+   detail('#b88373',.9,[[-7,-1],[-5,-4],[-1,-5],[3,-4]]);
+   detail('#4f3a48',.75,[[-7,2],[-5,4],[-2,5]]);
+   detail('#a37770',.7,[[0,-2],[2,-1],[4,-2]]);
  }else if(form==='slime'){
    ellipse(-10,9,8,4,color);ellipse(11,10,7,3.5,color);
    ellipse(0,5,16,9,color);
