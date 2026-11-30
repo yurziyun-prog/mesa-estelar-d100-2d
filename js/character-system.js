@@ -549,6 +549,7 @@ function drawCharacterRearDetails(g,ent,a,equipped,cloth,half,hips,stride){
  const helmet=item?.armor||!hat&&a.helmet!=='none'&&!(fullBodyArmorName(ent)&&ent.armorHelmetOff===fullBodyArmorName(ent));
  const headColor=helmet?wearableItemColor(ent,head,item?.color||a.helmetColor):
    ['dragon','crocodile','reptilian','insect','robot'].includes(form)||a.hairStyle==='shaved'?a.skin:a.hair;
+ if(form==='dragon'&&!helmet)drawDragonHorns(g,a.hornStyle);
  avatarShape(g,headColor,[[-9,-19],[-5,-24],[5,-24],[9,-19],[8,-11],[4,-8],[-4,-8],[-8,-11]]);
  if(helmet){
    g.fillStyle=shadeAvatarColor(headColor,0,.35);g.fillRect(-6,-13,12,2);
@@ -559,9 +560,15 @@ function drawCharacterRearDetails(g,ent,a,equipped,cloth,half,hips,stride){
    const cowboy=item.data?.id==='chapeu_cauboi';
    drawWornHat(g,cowboy,wearableItemColor(ent,head,cowboy?'#805d45':'#57718d'));
  }
- if(equipped.leftHand)drawCharacterHeldItem(g,equipped.leftHand,half+4,8+stride);
- if(equipped.hand){
-   g.save();g.scale(-1,1);drawCharacterHeldItem(g,equipped.hand,half+4,8-stride);g.restore();
+ for(const [side,name] of [[1,equipped.leftHand],[-1,equipped.hand]]){
+   if(!name)continue;
+   const gripX=half+(form==='dragon'?6:4),gripY=8+side*stride;
+   g.save();g.scale(side,1);
+   drawCharacterHeldItem(g,name,gripX,gripY);
+   if(form==='dragon'){
+     avatarShape(g,a.skin,[[gripX-3,gripY-1],[gripX,gripY-1],[gripX+1,gripY+1],[gripX-1,gripY+3],[gripX-3,gripY+2]]);
+   }
+   g.restore();
  }
 }
 

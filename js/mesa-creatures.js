@@ -86,7 +86,8 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  const armored=!trumpet&&/lagarto_de_galeria|predador_couracado/.test(key);
  const rat=key==='rato_gigante_de_esgoto';
  const mechanical=key==='cao_de_sucata';
- const skin=trumpet?(trumpet.tame?'#6d936d':'#826b56'):color;
+ const howler=key==='besta_ululante';
+ const skin=howler?'#6d657c':trumpet?(trumpet.tame?'#6d936d':'#826b56'):color;
  const shadow=shadeAvatarColor(skin,0,.34),light=shadeAvatarColor(skin,255,.38);
  const sway=time===null?0:Math.sin(time/340+seed%13);
  const line=(ink,width,points)=>{
@@ -138,7 +139,7 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
    g.bezierCurveTo(-24,0,-21,-10,-11,-10);
    g.bezierCurveTo(-5,-11,0,-10,5,-7);
  }else{
-   const tipX=rat?-34:-30,tipY=(rat?8:3)+sway*2;
+   const tipX=howler?-36:rat?-34:-30,tipY=(rat?8:3)+sway*2;
    g.bezierCurveTo(-20,5,tipX+4,tipY+4,tipX,tipY);
    g.bezierCurveTo(tipX+8,tipY+1,-19,0,-13,-4);
    g.bezierCurveTo(-9,form==='mist'?-13:-10,-2,armored?-13:-10,5,-6);
@@ -176,7 +177,10 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  }
  if(winged)wing(false);
  if(trumpet){
-   avatarShape(g,light,[[12,-12],[12,-20],[15,-16],[16,-13]]);
+   if(howler){
+     for(const x of [-9,-5,-1,3])avatarShape(g,shadow,[[x-2,-6],[x,-13],[x+2,-6]]);
+     line(light,1,[[7,-7],[11,-12],[14,-13]]);
+   }else avatarShape(g,light,[[12,-12],[12,-20],[15,-16],[16,-13]]);
    if(trumpet.tame){
      line('#604933',2.3,[[8,-7],[14,-4]]);
      line('#efce8a',1,[[10,-6],[11.5,-5]]);
@@ -353,6 +357,140 @@ function drawImperialSentinel(stride,rear,plate,limb,detail){
  }
 }
 
+const mesaFieldSpecies={
+ insetoide_predador:'mantis',escavador_de_carapaca:'digger',predador_de_vespera:'wasp',
+ mariposa_cinza_de_calico:'moth',montariapterodatil:'pterosaur',montaria_pterodatil:'pterosaur',
+ cacador_de_nevoa:'hunter',cacador_da_nevoa:'hunter',lagarto_de_galeria:'lizard',predador_de_nevoa:'stalker'
+};
+
+function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
+ const flap=time===null?0:Math.sin(time/115)*3;
+ const jaw=attacking?3:0;
+ const outline='#28343a';
+ const line=(color,width,points)=>{
+   g.beginPath();g.moveTo(...points[0]);
+   for(const point of points.slice(1))g.lineTo(...point);
+   g.lineJoin='round';g.lineCap='round';g.strokeStyle=color;g.lineWidth=width;g.stroke();
+ };
+ const body=(ink,path)=>{
+   g.beginPath();path();g.closePath();
+   avatarShading(g,ink,-37,-32,74,65);
+   g.lineWidth=1;g.strokeStyle=outline;g.stroke();
+ };
+ const spot=(ink,x,y,rx,ry,angle=0)=>{
+   g.beginPath();g.ellipse(x,y,rx,ry,angle,0,2*Math.PI);g.fillStyle=ink;g.fill();
+ };
+ g.save();
+ if(west)g.scale(-1,1);
+ if(kind==='moth'){
+   for(const side of [-1,1]){
+     g.save();g.scale(side,1);
+     body('#939fa6',()=>{
+       g.moveTo(2,1);g.bezierCurveTo(8,-5,18,-22-flap,28,-18-flap);
+       g.quadraticCurveTo(35,-13,24,-4);g.quadraticCurveTo(26,8,17,11);
+       g.quadraticCurveTo(8,11,2,1);
+     });
+     spot('#47545f',19,-8-flap*.5,5,3,-.55);
+     spot('#c6cfd0',19,-9-flap*.5,2.5,1.4,-.55);
+     line('#5c6b73',.7,[[5,1],[14,-2],[25,-13-flap]]);
+     line('#66767c',1,[[2,-6],[6,-12],[10,-13]]);
+     g.restore();
+   }
+   body('#666d72',()=>g.ellipse(0,1,3.4,10,0,0,Math.PI*2));
+ }else if(kind==='pterosaur'){
+   for(const side of [-1,1]){
+     g.save();g.scale(side,1);
+     body(side<0?'#668184':'#86a09a',()=>{
+       g.moveTo(2,2);g.quadraticCurveTo(9,-6,16,-10-flap);
+       g.quadraticCurveTo(29,-9-flap,35,7-flap);
+       g.quadraticCurveTo(25,1,20,10);g.quadraticCurveTo(10,4,3,9);
+     });
+     line('#506c6c',.85,[[3,3],[16,-10-flap],[35,7-flap]]);
+     g.restore();
+   }
+   body('#567978',()=>{
+     g.moveTo(-2,12);g.quadraticCurveTo(-6,5,-3,-5);
+     g.lineTo(-8,-16);g.lineTo(0,-12);g.lineTo(4,-10);
+     g.lineTo(8,-18);g.lineTo(7,-5);g.quadraticCurveTo(5,8,2,12);
+   });
+   avatarShape(g,'#917450',[[-4,0],[4,0],[5,5],[-5,5]]);
+   spot('#f1bb70',3,-9,1,.8);
+ }else if(kind==='wasp'){
+   for(const side of [-1,1]){
+     body(side===1?'#a7c8ba':'#688c87',()=>{
+       g.moveTo(1,-3);g.quadraticCurveTo(-12,-22+side*flap,-22,-13+side*flap);
+       g.quadraticCurveTo(-19,-7+side*flap,1,-3);
+     });
+   }
+   body('#9c773c',()=>{
+     g.moveTo(-4,0);g.bezierCurveTo(-14,-9,-23,-5,-28,7);
+     g.quadraticCurveTo(-20,6,-15,8);g.quadraticCurveTo(-7,8,-4,0);
+   });
+   for(const x of [-20,-15,-10])line('#564a3b',2,[[x,-2],[x-1,1],[x-2,5]]);
+   line('#363a37',2,[[0,0],[-6,1],[-9,1]]);
+   body('#58513d',()=>g.ellipse(5,-1,8,5,0,0,Math.PI*2));
+   line('#382f29',1.1,[[9,-3],[14,-8],[20,-7]]);
+   line('#382f29',1.1,[[11,1],[16,3],[19,1-jaw]]);
+   spot('#ecad64',9,-2,1.8,1.5);
+ }else if(kind==='mantis'||kind==='digger'){
+   const digger=kind==='digger';
+   const shell=digger?'#806848':'#537b63';
+   for(const [i,x] of [-12,-6,1].entries()){
+     const step=stride*(i%2?1:-1);
+     line('#363d37',digger?3:2,[[x,-1],[x-4,4],[x-7+step,11],[x-4+step,12]]);
+     line(shell,1,[[x-3,3],[x-5,7]]);
+   }
+   body(shell,()=>{
+     g.moveTo(-22,2);g.bezierCurveTo(-24,-15,-11,digger?-22:-9,1,-8);
+     g.quadraticCurveTo(7,-8,8,-2);g.quadraticCurveTo(0,9,-22,2);
+   });
+   for(const x of [-17,-12,-7])line(digger?'#b5a079':'#8da591',.9,[[x,-8],[x+2,-4],[x+1,1]]);
+   if(digger){
+     for(const y of [-4,4])avatarShape(g,'#a48d63',[[0,y],[10,y-3],[19,y-3],[22,y],[15,y+3],[9,y+1]]);
+   }else{
+     line(shell,4,[[1,-5],[8,-14],[13,-16]]);
+     for(const y of [-12,-6])line('#395645',2.2,[[7,y],[17,y-3],[23,y+5+jaw],[17,y+8+jaw]]);
+     avatarShape(g,'#709b76',[[10,-19],[18,-18],[15,-12],[11,-13]]);
+     line('#395645',1,[[13,-18],[17,-24],[21,-25]]);
+   }
+   spot('#e4b96c',digger?6:15,digger?-5:-16,1.2,.9);
+ }else{
+   const lizard=kind==='lizard', hunter=kind==='hunter';
+   const skin=lizard?'#61745f':hunter?'#586475':'#43586b';
+   if(!lizard){
+     const haze=g.createRadialGradient(0,7,2,0,7,29);
+     haze.addColorStop(0,'#8fbace66');haze.addColorStop(1,'#8fbace00');
+     g.fillStyle=haze;g.fillRect(-30,-20,60,56);
+   }
+   const depth=lizard?6:hunter?17:11;
+   for(const side of [-1,1]){
+     const foot=depth+stride*side;
+     line('#2d4145',lizard?3.2:4.2,[[side*9,0],[side*13,depth/2],[side*11,foot],[side*16,foot]]);
+     line(skin,lizard?2.4:3.1,[[side*9,0],[side*13,depth/2],[side*11,foot],[side*16,foot]]);
+   }
+   body(skin,()=>{
+     g.moveTo(-32,lizard?8:1);
+     g.bezierCurveTo(-22,8,-18,-5,-11,-6);
+     g.bezierCurveTo(-3,lizard?-8:-15,3,-11,8,-7);
+     g.quadraticCurveTo(14,hunter?-19:-10,17,hunter?-12:-6);
+     g.lineTo(lizard?27:22,lizard?-2:-4);
+     g.quadraticCurveTo(22,2+jaw,13,1+jaw);
+     g.bezierCurveTo(6,6,-8,6,-15,4);
+     g.quadraticCurveTo(-24,11,-32,lizard?8:1);
+   });
+   if(lizard)for(const x of [-12,-8,-4,0,4])line('#a7b28b',1,[[x,-5],[x+1,-2]]);
+   else if(hunter){
+     avatarShape(g,skin,[[9,-8],[9,-20],[13,-14],[16,-16],[17,-9]]);
+     line('#8499a7',.85,[[-9,-6],[-3,-10],[4,-8]]);
+   }else{
+     line('#8292a0',1,[[-12,-3],[-6,-9],[0,-9],[6,-6]]);
+     line('#b0d7d5',.75,[[14,0],[19,1],[21,-1]]);
+   }
+   spot(lizard?'#dec78b':'#a5f4e4',hunter?16:18,hunter?-9:-4,1.7,.75);
+ }
+ g.restore();
+}
+
 function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=false,facingX=0){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
@@ -402,6 +540,18 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  }
  if(['errante_parasitado','inchado_pustulento','carnical_dominante'].includes(key)){
    drawMesaHorror(g,key,stride,rear,attacking);
+   g.restore();
+   return;
+ }
+ const fieldSpecies=mesaFieldSpecies[key];
+ if(fieldSpecies){
+   drawMesaFieldSpecies(g,fieldSpecies,stride,time,facingX<0||!facingX&&rear,attacking);
+   g.restore();
+   return;
+ }
+ if(key==='besta_ululante'){
+   g.scale(1.08,.93);
+   drawGroundCreatureProfile(g,{form:'reptile',color,key,seed},{winged:false,tame:false},stride,time,facingX<0||!facingX&&rear,attacking);
    g.restore();
    return;
  }
