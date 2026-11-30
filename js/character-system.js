@@ -359,9 +359,26 @@ function drawInsectBody(g,a,ent,half,hips,cloth,stride){
  if(equipped.waist){g.fillStyle='#ced5df';g.fillRect(-2,6,4,3);}
 }
 
+const nesCreatureSheet=new Image();
+nesCreatureSheet.src='assets/creatures/nes-selection.png';
+
+function drawNesCreature(g,ent,stride,facingX){
+ const row=ent.creature.nesRow;
+ if(!Number.isInteger(row)||row<0||row>=3||!nesCreatureSheet.naturalWidth)return false;
+ const moving=stride!==0&&!terrainMotionPreference.matches;
+ const frame=ent.hp<=0?3:moving?[0,1,2,1][Math.floor(performance.now()/120)%4]:0;
+ const size=40*creatureRenderScale(ent);
+ g.save();
+ g.imageSmoothingEnabled=false;
+ if(facingX<0)g.scale(-1,1);
+ g.drawImage(nesCreatureSheet,frame*32,row*32,32,32,-size/2,14-size,size,size);
+ g.restore();
+ return true;
+}
+
 function drawCharacterAppearance(g,ent,stride=0,rear=false,facingX=0){
  if(ent.facilityPatrol&&!rear){drawFacilityRobot(g,ent,stride);return;}
- if(ent.creature){drawMesaCreature(g,{...ent.creature,sex:ent.sex,individualSeed:ent.creature.individualSeed??(ent.spawnedFrom?creatureIndividualSeed(ent.id):undefined),scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null,rear,tokenBattlePose(ent,performance.now())?.kind==='melee',facingX);return;}
+ if(ent.creature){if(drawNesCreature(g,ent,stride,facingX))return;drawMesaCreature(g,{...ent.creature,sex:ent.sex,individualSeed:ent.creature.individualSeed??(ent.spawnedFrom?creatureIndividualSeed(ent.id):undefined),scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null,rear,tokenBattlePose(ent,performance.now())?.kind==='melee',facingX);return;}
  const a=characterAppearance(ent);
  const {form,sex,height,shoulders:half,hips,waist,arms}=characterAnatomy(ent,a);
  const equipped=effectiveWornEquipment(ent);

@@ -707,7 +707,10 @@ const GM_TEMPLATES = [
   {id:'goblin',name:'Goblin',role:'Monstro',type:'npc',icon:'👺',color:'#78ae45',hp:12,attitude:'Hostil',attrs:{FOR:9,DES:14,CON:10,INT:8,SAB:8,CAR:7}},
   {id:'skeleton',name:'Esqueleto',role:'Monstro',type:'npc',icon:'💀',color:'#c4c8c8',hp:15,attitude:'Hostil',attrs:{FOR:11,DES:12,CON:10,INT:6,SAB:8,CAR:5}},
   {id:'wolf',name:'Lobo',role:'Fera',type:'npc',icon:'🐺',color:'#8f998e',hp:18,attitude:'Hostil',attrs:{FOR:12,DES:15,CON:13,INT:4,SAB:13,CAR:6}},
-  {id:'dragon',name:'Dragão',role:'Monstro',type:'npc',icon:'🐉',color:'#d96363',hp:95,attitude:'Hostil',attrs:{FOR:20,DES:12,CON:20,INT:14,SAB:14,CAR:16},powers:['Sopro de Fogo']}
+  {id:'dragon',name:'Dragão',role:'Monstro',type:'npc',icon:'🐉',color:'#d96363',hp:95,attitude:'Hostil',attrs:{FOR:20,DES:12,CON:20,INT:14,SAB:14,CAR:16},powers:['Sopro de Fogo']},
+  {id:'nes-guard',name:'Robô de Patrulha',role:'Monstro',type:'npc',icon:'🤖',color:'#50748e',hp:22,attitude:'Hostil',creature:{form:'humanoid',seed:0,nesRow:0},species:'Robô de patrulha'},
+  {id:'nes-mite',name:'Aracnídeo de Circuito',role:'Monstro',type:'npc',icon:'🕷️',color:'#63849a',hp:12,attitude:'Neutro',creature:{form:'insect',seed:1,nesRow:1,scale:.82},species:'Artrópode alienígena'},
+  {id:'nes-crawler',name:'Rastejante Clorofílico',role:'Monstro',type:'npc',icon:'🐾',color:'#638355',hp:14,attitude:'Neutro',creature:{form:'beast',seed:2,nesRow:2},species:'Fera alienígena'}
 ];
 let gmPlacementTemplate = null;
 let gmRosterPlacementIds = null;
@@ -716,7 +719,7 @@ function refreshGmSpawnList(){
   if (!sel) return;
   const old = sel.value;
   sel.replaceChildren();
-  for (const template of GM_TEMPLATES) {
+  for (const template of GM_TEMPLATES.filter(t=>t.creature)) {
     const option = document.createElement('option');
     option.value = template.id;
     option.textContent = template.icon + ' ' + template.name + ' (' + template.role + ')';
@@ -726,7 +729,8 @@ function refreshGmSpawnList(){
 }
 function armGmPlacement(){
   const select = document.getElementById('gmSpawnSelect');
-  gmPlacementTemplate = GM_TEMPLATES.find(t=>t.id===select?.value) || GM_TEMPLATES[0];
+  gmPlacementTemplate = GM_TEMPLATES.find(t=>t.id===select?.value&&t.creature);
+  if(!gmPlacementTemplate)return;
   gmRosterPlacementIds = null;
   logEvent('📍 Clique no mapa para colocar '+gmPlacementTemplate.name+'.');
 }
@@ -736,6 +740,7 @@ function instantiateTemplate(template, wx, wy) {
   return {
     id:'entity_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
     type:template.type,name:template.name,role:template.role,icon:template.icon,color:template.color,
+    ...(template.creature?{creature:{...template.creature},species:template.species,spawnedFrom:template.id}:{}),
     sceneId:state.activeSceneId,floor:state.currentFloor,x:wx,y:wy,
     hp:template.hp,maxHp:template.hp,hunger:100,attitude:template.attitude || 'Neutro',
     speech:'',speechTimer:0,attrs,skills:[...(template.skills||[])],
@@ -785,7 +790,9 @@ function placeGmEntityAt(wx, wy){
   const entity=normalizeD100Character(instantiateTemplate(gmPlacementTemplate,wx,wy));
   state.entities.push(entity);
   state.selectedEntityId=entity.id;
+  gmPlacementTemplate=null;
   finishEdit();
+  saveBank();
   updateUI();
   renderGmPullList();
   logEvent('📍 '+entity.name+' colocado no mapa.');
