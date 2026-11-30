@@ -1101,7 +1101,7 @@ function creatureArtKey(ent){
 function creatureRenderScale(ent){
  const key=creatureArtKey(ent);
  const dragon=trumpetDragonVariant(key);
- if(dragon)return dragon.tame?1.02:1.22;
+ if(dragon)return dragon.tame?1.8:2.1;
  if(key==='macaco_de_calico'){
    const seed=ent.creature?.individualSeed??ent.creature?.seed??0;
    return 1.32+((seed>>>12)%5)*.015;
