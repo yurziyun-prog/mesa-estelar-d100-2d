@@ -201,17 +201,35 @@ function escapingClosedDoor(door,x,y,walker){
 function closedDoorBlocksStep(door,x,y,walker){
  return !door.open&&Math.hypot(x-door.x,y-door.y)<CLOSED_DOOR_RADIUS&&!escapingClosedDoor(door,x,y,walker);
 }
-function wallBlocksCharacter(wall,x,y){
- return distToSegment(x,y,wall.x1,wall.y1,wall.x2,wall.y2)<10+(wall.width||16)/2;
+function creaturePassageRadius(actor){
+ if(!actor?.creature)return 0;
+ const scale=creatureRenderScale(actor);
+ // Broad creatures need room for their torso, independent of sprite height or tail length.
+ return scale>=1.5?20*scale:0;
+}
+function narrowDoorBlocksCreature(door,x,y,actor){
+ const radius=creaturePassageRadius(actor);
+ const half=(door.width||68)/2;
+ if(radius<half)return false;
+ const along=door.orient==='v'?y-door.y:x-door.x;
+ const across=door.orient==='v'?x-door.x:y-door.y;
+ return Math.abs(along)<half+radius&&Math.abs(across)<radius;
+}
+function wallBlocksCharacter(wall,x,y,clearance=10){
+ return distToSegment(x,y,wall.x1,wall.y1,wall.x2,wall.y2)<clearance+(wall.width||16)/2;
 }
 function openDoorPassageAt(door,x,y,clearance=0,depth=26,walker=null){
  if(!door.open&&!escapingClosedDoor(door,x,y,walker))return false;
  const along=door.orient==='v'?y-door.y:x-door.x;
  const across=door.orient==='v'?x-door.x:y-door.y;
- return Math.abs(along)<Math.max(2,(door.width||68)/2-clearance)&&Math.abs(across)<=depth;
+ const bodyRadius=creaturePassageRadius(walker);
+ const half=(door.width||68)/2;
+ if(bodyRadius>=half)return false;
+ return Math.abs(along)<Math.max(2,half-Math.max(clearance,bodyRadius))&&
+   Math.abs(across)<=Math.max(depth,bodyRadius+12);
 }
 function wallBlocksAtOpening(floor,wall,x,y,clearance,walker=null){
- if(!wallBlocksCharacter(wall,x,y))return false;
+ if(!wallBlocksCharacter(wall,x,y,Math.max(10,creaturePassageRadius(walker))))return false;
  if(wall.extendedUp)return true;
  const vertical=Math.abs(wall.x2-wall.x1)<Math.abs(wall.y2-wall.y1);
  return !(floor.doors||[]).some(door=>(door.orient==='v')===vertical&&
@@ -296,7 +314,7 @@ function canFlyAt(ent,scene,index,x,y){
  if(!inMap||flightRoofAt(scene,floor,x,y)||onStructureTop(scene,index,x,y)||chimneyBlocksMovement(scene,index,x,y,7))return false;
  if(caveWallBlocks(floor,x,y)||buildingWallBlocks(floor,x,y,ent)||
     floor.walls.some(wall=>wallBlocksAtOpening(floor,wall,x,y,7,ent))||
-    floor.doors.some(door=>closedDoorBlocksStep(door,x,y,ent)))return false;
+    floor.doors.some(door=>closedDoorBlocksStep(door,x,y,ent)||narrowDoorBlocksCreature(door,x,y,ent)))return false;
  if(floor.windows.some(win=>win.orient==='v'?
    Math.abs(x-win.x)<16&&Math.abs(y-win.y)<(win.width||40)/2+6:
    Math.abs(y-win.y)<16&&Math.abs(x-win.x)<(win.width||40)/2+6))return false;
@@ -374,7 +392,7 @@ function correctLocalUnsupportedFloor(actor){
 const walkingRecoveryAt=new WeakMap();
 function recoverBlockedWalkingStart(actor){
  const floor=getScene().floors[actor.floor];
- if(!floor||creatureIsRooted(actor)||creatureIsFlying(actor)||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb)return false;
+ if(!floor||creaturePassageRadius(actor)||creatureIsRooted(actor)||creatureIsFlying(actor)||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb)return false;
  const now=performance.now();
  if(now<(walkingRecoveryAt.get(actor)||0))return false;
  walkingRecoveryAt.set(actor,now+750);
@@ -406,13 +424,13 @@ function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ig
   const source = scene.floors[floorIdx];
   const floor = source && ignoredProp ? {...source,props:source.props.filter(prop=>prop!==ignoredProp)} : source;
   if (!floor) return false;
-  const r = 12;
+  const r = Math.max(12,creaturePassageRadius(walker));
   if(chimneyBlocksMovement(scene,floorIdx,nx,ny,r))return false;
   if(caveWallBlocks(floor,nx,ny)||buildingWallBlocks(floor,nx,ny,walker))return false;
 
   if(floor.walls.some(wall=>wallBlocksAtOpening(floor,wall,nx,ny,10,walker)))return false;
 
-  if (floor.doors.some(d=>closedDoorBlocksStep(d,nx,ny,walker))) return false;
+  if (floor.doors.some(d=>closedDoorBlocksStep(d,nx,ny,walker)||narrowDoorBlocksCreature(d,nx,ny,walker))) return false;
   if (floor.doors.some(d=>{const leaf=openedDoorLeaf(d);return leaf&&distToSegment(nx,ny,leaf.x1,leaf.y1,leaf.x2,leaf.y2)<r+2;}))return false;
   if (floor.windows.some(win => win.orient==='v'?(Math.abs(nx-win.x)<r+9&&Math.abs(ny-win.y)<(win.width||40)/2+r):(Math.abs(ny-win.y)<r+9&&Math.abs(nx-win.x)<(win.width||40)/2+r))) return false;
   if (floor.chests.some(c => Math.hypot(c.x - nx, c.y - ny) < r + 14)) return false;
@@ -914,7 +932,7 @@ function tryJumpDownFromUnfinishedFloor(ent,dx,dy){
   if(crossesWall(floor,ent.x,ent.y,px,py))continue;
   for(const target of ordered){
    if(!hasBuiltFloorAt(target.f,px,py)&&!(target.f.baseTerrain&&onPaintedGround(target.f,px,py)))continue;
-   if(!canMoveTo(target.i,px,py,true)||
+   if(!canMoveTo(target.i,px,py,true,null,null,ent)||
       !stairLandingUnoccupied(scene,target.i,px,py,ent.id))break;
    const dropped=level-target.level;
    ent.floor=target.i;ent.x=px;ent.y=py;
@@ -942,7 +960,7 @@ function attemptJump(ent, dx, dy) {
   for(let d=42;d<=104;d+=8){
     const x=ent.x+ux*d,y=ent.y+uy*d;
     const startHeight=reliefAt(floor,ent.x,ent.y);
-    if(tokenBlocksStep(ent,x,y)||Math.abs(reliefAt(floor,x,y)-startHeight)>JUMP_CLEARANCE||!canMoveTo(ent.floor,x,y,true))continue;
+    if(tokenBlocksStep(ent,x,y)||Math.abs(reliefAt(floor,x,y)-startHeight)>JUMP_CLEARANCE||!canMoveTo(ent.floor,x,y,true,null,null,ent))continue;
     if(crossesWall(floor,ent.x,ent.y,x,y))continue;
     let blockedTrajectory=false;
     for(let step=1;step<Math.ceil(d/5);step++){
@@ -953,7 +971,11 @@ function attemptJump(ent, dx, dy) {
         return radius&&(plantTrunkRadius(p.type)||rockTop(p)>JUMP_CLEARANCE)
           &&Math.hypot(px-p.x,py-p.y)<radius*(p.scale||1)*treeSizeFactor(p)+10;
       });
-      if(high||tall){blockedTrajectory=true;break;}
+      const largeBodyBlocked=creaturePassageRadius(ent)&&(
+        buildingWallBlocks(floor,px,py,ent)||floor.walls.some(wall=>wallBlocksAtOpening(floor,wall,px,py,10,ent))||
+        floor.doors.some(door=>narrowDoorBlocksCreature(door,px,py,ent))
+      );
+      if(high||tall||largeBodyBlocked){blockedTrajectory=true;break;}
     }
     if(blockedTrajectory)continue;
     // Não saltar através de paredes, portas ou objetos sólidos.

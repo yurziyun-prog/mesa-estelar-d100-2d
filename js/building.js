@@ -81,11 +81,16 @@ function architectOpeningPosition(floor,x,y,halfWidth){
 }
 
 function buildingWallBlocks(floor,x,y,walker=null) {
+  const radius=creaturePassageRadius(walker);
   return (floor.buildings||[]).some(b=>{
-    if(Math.abs(buildingDistance(x,y,b))>=b.wallThickness/2+10)return false;
+    if(Math.abs(buildingDistance(x,y,b))>=b.wallThickness/2+Math.max(10,radius))return false;
     if(mergedBoundary(floor,b,x,y))return false;
-    if((b.wallGaps||[]).some(g=>g.orient==='v'?Math.abs(y-g.y)<g.width/2-9&&Math.abs(x-g.x)<30:
-      Math.abs(x-g.x)<g.width/2-9&&Math.abs(y-g.y)<30))return false;
+    if((b.wallGaps||[]).some(g=>{
+      const along=g.orient==='v'?y-g.y:x-g.x;
+      const across=g.orient==='v'?x-g.x:y-g.y;
+      return Math.abs(along)<g.width/2-Math.max(9,radius)&&
+        Math.abs(across)<Math.max(30,radius+b.wallThickness/2);
+    }))return false;
     return !floor.doors.some(door=>{
       const vertical=door.orient==='v';
       const cross=vertical?door.x:door.y;
