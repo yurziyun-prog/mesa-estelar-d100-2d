@@ -671,7 +671,9 @@ function tickCloudCampaignMovement(elapsed){
   return cloud.store.runTransaction(cloud.db,async transaction=>{
    const previous=(await transaction.get(ref)).data();
    const originFloor=transition?.origin.floor??next.floor;
-   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==originFloor||previous.masterRevision!==masterRevision)throw Error('position-changed');
+   if(!previous||previous.sceneId!==actor.sceneId)throw Error('position-changed');
+   if(previous.masterRevision!==masterRevision)throw Error('master-moved');
+   if(previous.floor!==originFloor)throw Error('position-changed');
    const {floor,...coordinates}=next;
    transaction.update(ref,{...coordinates,revision:previous.revision+1,
     ...(transition?{floor,stairLink:transition.key}:{})});
@@ -682,7 +684,7 @@ function tickCloudCampaignMovement(elapsed){
    if(cloudCampaign.transition===transition)cloudCampaign.transition=null;
   }
  }).catch(error=>{
-  if(cloudCampaign.id!==id)return;
+  if(cloudCampaign.id!==id||error.message==='master-moved'||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)return;
   if(transition&&error.code==='permission-denied'){
    Object.assign(actor,transition.origin);
    state.currentFloor=actor.floor;
