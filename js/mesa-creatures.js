@@ -249,6 +249,110 @@ function drawCalicoPrimate(g,color,seed,stride,rear,sex){
  }
 }
 
+function drawMesaHorror(g,key,stride,rear,attacking){
+ const swollen=key==='inchado_pustulento';
+ const dominant=key==='carnical_dominante';
+ const skin=swollen?'#77754d':dominant?'#805a55':'#76645e';
+ const dark=shadeAvatarColor(skin,0,.43);
+ const bright=shadeAvatarColor(skin,255,.32);
+ const contour=(color,path)=>{
+   g.beginPath();path();g.closePath();
+   avatarShading(g,color,-28,-27,56,54);
+   g.strokeStyle=dark;g.lineWidth=.85;g.stroke();
+ };
+ const mark=(x,y,rx,ry,color)=>{
+   g.beginPath();g.ellipse(x,y,rx,ry,-.16,0,Math.PI*2);g.fillStyle=color;g.fill();
+ };
+ const vein=(points,color,width)=>{
+   g.beginPath();g.moveTo(...points[0]);
+   if(points.length===3)g.quadraticCurveTo(...points[1],...points[2]);
+   else g.lineTo(...points[1]);
+   g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.stroke();
+ };
+ const reach=attacking?3:0;
+ const leftFoot=17+stride,rightFoot=17-stride;
+ const shoulders=dominant?13:swollen?11:7;
+ const waist=swollen?12:dominant?6:4;
+ const crown=dominant?-21:swollen?-13:-17;
+ contour(skin,()=>{
+   g.moveTo(-4,crown+4);
+   g.bezierCurveTo(-5,crown-5,6,crown-4,6,crown+4);
+   g.quadraticCurveTo(shoulders,crown+1,shoulders,-5);
+   g.quadraticCurveTo(shoulders+4,-2,shoulders+6,8+reach);
+   g.quadraticCurveTo(shoulders+4,14+reach,shoulders+1,9+reach);
+   g.quadraticCurveTo(shoulders,-1,waist,4);
+   g.quadraticCurveTo(waist+1,12,9,rightFoot);
+   g.quadraticCurveTo(6,rightFoot+3,3,rightFoot);
+   g.lineTo(0,7);
+   g.lineTo(-4,leftFoot);
+   g.quadraticCurveTo(-8,leftFoot+2,-10,leftFoot);
+   g.quadraticCurveTo(-waist-1,11,-waist,3);
+   g.quadraticCurveTo(-shoulders,0,-shoulders-1,8+reach);
+   g.quadraticCurveTo(-shoulders-5,13+reach,-shoulders-6,8+reach);
+   g.quadraticCurveTo(-shoulders-4,-6,-shoulders,-10);
+   g.quadraticCurveTo(-7,-12,-4,crown+4);
+ });
+ if(swollen){
+   for(const [x,y,r] of [[-8,-7,4.5],[8,-5,4],[-6,3,3.5],[4,2,5],[1,7,2.1],[-1,-6,2.6]]){
+     mark(rear?-x:x,y,r,r*.77,'#57432e');
+     mark((rear?-x:x)-.5,y-.7,r*.72,r*.55,'#a29959');
+     mark((rear?-x:x)-1,y-1.2,r*.29,r*.24,'#c8b97c');
+   }
+ }else if(dominant){
+   for(const side of [-1,1]){
+     vein([[side*4,-12],[side*11,-17],[side*13,-15]],bright,1.5);
+     for(let i=0;i<3;i++)vein([[side*(15+i),7+reach],[side*(18+i),12+reach]],'#d0b89b',.9);
+   }
+   vein([[-6,-5],[0,-1],[6,-6]],dark,1.1);
+ }else{
+   const side=rear?-1:1;
+   for(const offset of [-2,0,2]){
+     const points=[[side*2,-9],[side*(11+offset),-20],[side*(12+offset),-14+offset]];
+     vein(points,dark,2.6);
+     vein(points,'#986654',1.4);
+   }
+   vein([[-7,-5],[-2,4],[3,4]],'#a39672',1.25);
+ }
+ if(rear){
+   vein([[0,crown+5],[-3,-2],[0,6]],dark,1.0);
+ }else{
+   const eyeY=crown+1;
+   mark(-2.1,eyeY,1.35,.7,dominant?'#eebd65':'#d1c8ac');
+   if(dominant||swollen)mark(2.1,eyeY+.2,1.3,.65,dominant?'#eebd65':'#d1c8ac');
+   mark(.8,eyeY+3.7,dominant?3.5:2.6,attacking?2.3:1.25,'#372c2a');
+   if(dominant)for(const x of [-1.2,.5,2.1])mark(x,eyeY+3.4,.43,.7,'#dbc0a5');
+ }
+}
+
+function drawImperialSentinel(stride,rear,plate,limb,detail){
+ const armor='#c3cdce',steel='#657b88',frame='#34434c';
+ for(const side of [-1,1]){
+   const foot=17+stride*side;
+   const mirror=points=>points.map(([x,y])=>[x*side,y]);
+   limb(mirror([[5,3],[10,9],[10,foot]]),5);
+   plate(mirror([[4,4],[11,4],[13,9],[9,13],[6,10]]),armor);
+   plate(mirror([[8,10],[12,9],[12,foot],[15,foot+2],[7,foot+2]]),steel);
+   limb(mirror([[10,-8],[17,-4],[20,8]]),5);
+   plate(mirror([[5,-15],[12,-16],[17,-12],[18,-7],[11,-5],[6,-8]]),armor);
+   plate(mirror([[15,-4],[20,-5],[23,4],[19,7],[17,4]]),steel);
+   detail(frame,1.25,mirror([[17,7],[18,11],[20,10]]));
+   detail(frame,1.25,mirror([[21,6],[23,9],[22,11]]));
+ }
+ plate([[-9,-12],[9,-12],[12,-6],[8,3],[4,7],[-4,7],[-8,3],[-12,-6]],frame);
+ plate([[-8,-11],[8,-11],[9,-6],[6,1],[0,3],[-6,1],[-9,-6]],armor);
+ if(rear){
+   plate([[-4,-10],[4,-10],[5,-3],[2,1],[-2,1],[-5,-3]],steel);
+   detail('#a35e50',1.1,[[0,-9],[0,-3]]);
+ }else{
+   detail(steel,1.2,[[-7,-5],[-3,-2],[3,-2],[7,-5]]);
+ }
+ plate([[-5,-16],[-3,-21],[3,-21],[5,-16],[4,-12],[0,-9],[-4,-12]],armor);
+ if(!rear){
+   plate([[-3.8,-16],[3.8,-16],[2.5,-12],[0,-11],[-2.5,-12]],frame);
+   detail('#91dce8',1,[[-2.6,-15],[0,-14],[2.6,-15]]);
+ }
+}
+
 function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=false,facingX=0){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
@@ -288,6 +392,16 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  g.scale(scale,scale);
  if(key==='macaco_de_calico'){
    drawCalicoPrimate(g,color,tint??seed,stride,rear,design.sex);
+   g.restore();
+   return;
+ }
+ if(/^sentinela_imperial(?:_|$)/.test(key)){
+   drawImperialSentinel(stride,rear,plate,limb,detail);
+   g.restore();
+   return;
+ }
+ if(['errante_parasitado','inchado_pustulento','carnical_dominante'].includes(key)){
+   drawMesaHorror(g,key,stride,rear,attacking);
    g.restore();
    return;
  }
@@ -342,31 +456,25 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
    detail('#c1b5d179',.65,[[-5,-14],[-2,-15],[.5,-14]]);
    eye(-4.5,-12);eye(.5,-12);
  }else if(form==='humanoid'){
-   const infected=/errante_parasitado|carnical_dominante|inchado_pustulento/.test(key);
-   const torso=infected?'#665349':color;
-   if(infected){
-     limb([[4,-6],[11,-12],[15,-8]],2.2);
-     ellipse(10,-9,3.2,2.2,'#98685a',.5);
-   }
    for(const side of [-1,1]){
      const step=side*stride;
      limb([[side*4,4],[side*6,10],[side*8,15+step]],4.3);
      limb([[side*6,-6],[side*11,0],[side*13,7-step*.45]],3.8);
-     plate([[side*5,7],[side*8,8],[side*10,15+step],[side*7,17+step]],torso);
+     plate([[side*5,7],[side*8,8],[side*10,15+step],[side*7,17+step]],color);
      ellipse(side*11,0,1.9,1.65,shell);
      plate([[side*10,0],[side*12,-.5],[side*15,5-step*.45],[side*13,8-step*.45],[side*11,6-step*.45]],color);
      plate([[side*5,-8],[side*9,-9],[side*11,-6],[side*9,-3],[side*5,-4]],color);
    }
-   plate([[-8,-8],[-3,-10],[4,-10],[8,-8],[7,-1],[3,6],[0,8],[-5,5],[-7,0]],torso);
+   plate([[-8,-8],[-3,-10],[4,-10],[8,-8],[7,-1],[3,6],[0,8],[-5,5],[-7,0]],color);
    if(rear){
      detail(edge,.95,[[-5,-5],[-2,-2],[0,-2],[2,-2],[5,-5]]);
      detail('#28363b',1,[[0,-7],[0,0],[0,5]]);
    }else{
-     plate([[-5,-6],[0,-4],[5,-6],[5,-1],[0,4],[-4,0]],infected?'#a37460':color);
+     plate([[-5,-6],[0,-4],[5,-6],[5,-1],[0,4],[-4,0]],color);
      detail(edge,.75,[[-4,-5],[-1,-3],[1,-3],[4,-5]]);
      detail('#273a418a',.8,[[-3,2],[0,3],[3,2]]);
    }
-   plate([[-5,-11],[-6,-15],[-3,-18],[2,-18],[5,-16],[6,-12],[3,-8],[-3,-8]],infected?'#aa9772':color);
+   plate([[-5,-11],[-6,-15],[-3,-18],[2,-18],[5,-16],[6,-12],[3,-8],[-3,-8]],color);
    if(!rear){
      detail(shell,1.2,[[-4,-14],[-2,-15],[2,-15],[4,-14]]);
      eye(-2.5,-13);eye(2.5,-13);
@@ -393,7 +501,7 @@ function creatureArtKey(ent){
 function creatureRenderScale(ent){
  if(creatureArtKey(ent)==='macaco_de_calico'){
    const seed=ent.creature?.individualSeed??ent.creature?.seed??0;
-   return 1.13+((seed>>>12)%5)*.015;
+   return 1.32+((seed>>>12)%5)*.015;
  }
  if(Number.isFinite(ent.publishedCreatureScale))return ent.publishedCreatureScale;
  const sheet=ent.mesaSourceSheet;
