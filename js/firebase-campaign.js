@@ -480,7 +480,9 @@ function cloudLiveSceneData(scene,sceneId){
   id:actor.id,seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor)}:{})}:{})
  }));
- return {doors,actors};
+ const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
+  prop.type==='fruitTree'&&prop.harvestDay===worldDay()).map(({x,y,harvestDay})=>({x,y,harvestDay})));
+ return {doors,actors,harvestedFruit};
 }
 function tickCloudLiveScene(){
  const now=performance.now();
@@ -531,6 +533,13 @@ function applyCloudLiveScene(sceneId,data){
    const shared=knownCloudDoors.get(cloudDoorId(sceneId,floorIndex,door));
    if(shared)door.open=shared.open;
    else if(typeof open==='boolean')door.open=open;
+  }
+ }
+ for(const [index,fruit] of (data.harvestedFruit||[]).entries()){
+  const days=new Map(fruit.map(({x,y,harvestDay})=>[x+','+y,harvestDay]));
+  for(const prop of scene.floors[index]?.props||[]){
+   const day=days.get(prop.x+','+prop.y);
+   if(prop.type==='fruitTree'&&Number.isInteger(day))prop.harvestDay=day;
   }
  }
  let sheetChanged=false;

@@ -107,7 +107,7 @@ function playerSnapshot(actor,{publicOnly=false}={}){
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
   ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
   ...(ent.type==='npc'&&combatCreature(ent)?{attrs:ent.attrs??{FOR:10,DES:10,CON:10},
-   autoCreatureAttack:ent.autoCreatureAttack??ent.attitude!=='Aliado'}:{})
+   hunger:ent.hunger??100,autoCreatureAttack:creatureAutonomyEnabled(ent)}:{})
  });
  return {scene,communicationContacts:communicationContacts(actor),activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
   worldDay:state.worldDay,worldCalendarEpoch:state.worldCalendarEpoch,daylightMinute:state.daylightMinute,timeOfDay:state.timeOfDay};

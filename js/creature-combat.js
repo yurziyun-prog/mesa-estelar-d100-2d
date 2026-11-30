@@ -51,7 +51,7 @@ function refreshCreatureCombatControls(){
    document.getElementById('gmCreatureActivities').hidden=!text;
    document.getElementById('gmCreatureActivityText').textContent=text;
  }
- toggle.checked=Boolean(ent?.autoCreatureAttack);
+ toggle.checked=Boolean(ent&&creatureAutonomyEnabled(ent));
  document.getElementById('gmCreatureAttack').setAttribute('aria-pressed',String(Boolean(ent&&gmCreatureAttack===ent)));
 }
 function armCreatureAttack(){
@@ -136,14 +136,17 @@ function advanceCreatureAttack(attacker,target,floor,now,elapsed,move=null,hunt=
  if(distance<=creatureAttackReach(attacker)){
    return creatureMeleeAttack(attacker,target,floor,now,move,hunt)?'done':'waiting';
  }
- const speed=Math.min(4,elapsed*65);
+ return moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
+}
+function moveCreatureToward(attacker,dx,dy,distance,elapsed){
+ const speed=Math.min(4,distance,elapsed*65);
  const stepX=dx/distance*speed,stepY=dy/distance*speed;
  for(const [x,y] of [[attacker.x+stepX,attacker.y+stepY],[attacker.x+stepX,attacker.y],[attacker.x,attacker.y+stepY]]){
    if((x===attacker.x&&y===attacker.y)||!canWalkStep(attacker,x,y))continue;
    attacker.x=x;attacker.y=y;markEntityWalking(attacker,130);
-   return 'moving';
+   return true;
  }
- return 'blocked';
+ return false;
 }
 const creatureBehaviour=new WeakMap();
 const creatureHungerClock=new WeakMap();
@@ -192,23 +195,52 @@ function fleeCreature(attacker,threat,elapsed){
    break;
  }
 }
+function creatureAutonomyEnabled(actor){
+ return actor.autoCreatureAttack??['Hostil','Neutro'].includes(actor.attitude);
+}
+
+function creatureHasNearbyCompanion(target,players){
+ return players.some(other=>other!==target&&Math.hypot(target.x-other.x,target.y-other.y)<=120);
+}
+
 function chooseCreatureBehaviour(attacker,actors,players,floor,now){
  const memory=creatureBehaviour.get(attacker);
  const threat=memory?.target;
- if(threat&&actors.includes(threat)&&threat.hp>0&&memory.fleeUntil>now)
-   return {target:threat,flee:true};
- if(threat&&actors.includes(threat)&&threat.hp>0&&memory.provokedUntil>now&&Math.hypot(threat.x-attacker.x,threat.y-attacker.y)<=300)
-   return {target:threat};
+ const neutral=attacker.attitude==='Neutro';
+ if(threat&&actors.includes(threat)&&threat.hp>0){
+   if(memory.fleeUntil>now)return {target:threat,flee:true};
+   if(memory.provokedUntil>now&&Math.hypot(threat.x-attacker.x,threat.y-attacker.y)<=300){
+     return {target:threat,flee:neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players)};
+   }
+ }
  if(attacker.attitude==='Hostil'){
    const target=closestCreatureTarget(attacker,players,floor,170);
    if(target)return {target};
  }
- if(attacker.attitude==='Aliado'||!creatureIsOrganic(attacker)||attacker.hunger>30)return null;
+ if(!neutral||!creatureIsOrganic(attacker)||(attacker.hunger??100)>30)return null;
+
+ const fruit=closestCreatureTarget(attacker,floor.props.filter(prop=>
+   prop.type==='fruitTree'&&prop.harvestDay!==worldDay()),floor,160);
+ if(fruit)return {fruit};
  const species=creatureSpeciesKey(attacker);
  const prey=actors.filter(target=>target!==attacker&&target.hp>0&&creatureIsOrganic(target)&&
-   (target.type==='pc'||combatCreature(target))&&creatureSpeciesKey(target)!==species&&creaturePower(target)<creaturePower(attacker)*.82);
- const target=closestCreatureTarget(attacker,prey,floor,120);
- return target?{target,hunt:true}:null;
+   creatureSpeciesKey(target)!==species&&creaturePower(target)<creaturePower(attacker)*.82);
+ const animal=closestCreatureTarget(attacker,prey.filter(target=>target.type!=='pc'&&combatCreature(target)),floor,120);
+ if(animal)return {target:animal,hunt:true};
+ const lonePlayer=closestCreatureTarget(attacker,prey.filter(target=>target.type==='pc'&&
+   !creatureHasNearbyCompanion(target,players)),floor,120);
+ return lonePlayer?{target:lonePlayer,hunt:true}:null;
+}
+
+function forageCreature(attacker,fruit,elapsed){
+ const dx=fruit.x-attacker.x,dy=fruit.y-attacker.y,distance=Math.hypot(dx,dy);
+ if(distance>42){
+   moveCreatureToward(attacker,dx,dy,distance,elapsed);
+   return;
+ }
+ fruit.harvestDay=worldDay();
+ attacker.hunger=Math.min(100,attacker.hunger+35);
+ saveBank(true);
 }
 
 function updateCreatureAutonomy(elapsed){
@@ -225,19 +257,19 @@ function updateCreatureAutonomy(elapsed){
      if(result==='blocked')creatureCombatNotice('O caminho ou a linha de ataque está bloqueada.');
    }
  }
- const manualMovement=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(key=>keys[key]);
+ const controlled=state.mode==='gm'?getGmControlledEntity():activeActor();
  for(const attacker of actors){
-   if(!attacker.autoCreatureAttack||attacker.hp<=0||attacker===orderedAttacker||
+   if(!creatureAutonomyEnabled(attacker)||attacker.hp<=0||attacker===orderedAttacker||attacker===controlled||
       attacker===draggingEntity||attacker===gmCreatureAttack||attacker.sleepPose||!combatCreature(attacker))continue;
-   if(attacker===getGmControlledEntity()&&manualMovement)continue;
    if(creatureIsOrganic(attacker)){
      const seconds=(creatureHungerClock.get(attacker)||0)+elapsed;
-     if(seconds>=30){attacker.hunger=Math.max(0,attacker.hunger-1);creatureHungerClock.set(attacker,seconds-30);}
+     if(seconds>=30){attacker.hunger=Math.max(0,(attacker.hunger??100)-1);creatureHungerClock.set(attacker,seconds-30);}
      else creatureHungerClock.set(attacker,seconds);
    }
    const behaviour=chooseCreatureBehaviour(attacker,actors,players,floor,now);
    if(!behaviour)continue;
-   if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);
+   if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
+   else if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);
    else advanceCreatureAttack(attacker,behaviour.target,floor,now,elapsed,null,behaviour.hunt);
  }
 }
