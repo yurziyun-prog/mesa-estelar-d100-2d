@@ -981,7 +981,7 @@ const productSymbols=[
 ];
 
 function catalogItemImage(icon){
- return icon.art?'assets/item-icons/'+icon.art+(icon.extension||'.webp'):'';
+ return icon.art?'assets/item-icons/'+icon.art+(icon.extension||'.webp')+(icon.art==='pistola_laser'?'?v=sidearm':''):'';
 }
 
 function inventoryIcon(name,productId){
