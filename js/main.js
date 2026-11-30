@@ -176,7 +176,9 @@ function setupInputs() {
         let dx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0);
         let dy=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0);
         if(!dx&&!dy) {dx=ent.facingX||0;dy=ent.facingY||1;}
+        const before={x:ent.x,y:ent.y,floor:ent.floor};
         if(!correctLocalUnsupportedFloor(ent)&&!attemptJump(ent,dx,dy))tryJumpDownFromUnfinishedFloor(ent,dx,dy);
+        queueMasterPosition(ent,before);
       }
       return;
     }
@@ -419,7 +421,9 @@ function updateSimulation(elapsed) {
       const notice=document.getElementById('worldActionStatus');
       if(state.mode==='player')notice.textContent=translateSiteText('Personagem caído. O Mestre pode restaurar seus PV.');
     }
+    const before={x:ent.x,y:ent.y,floor:ent.floor};
     stepControlledActor(ent,elapsed,keys);
+    queueMasterPosition(ent,before);
   }
 }
 function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){

@@ -57,6 +57,7 @@ function setMode(mode) {
     if(priorMode==='architect'||priorMode==='gm')state.modeScenes[priorMode]=state.activeSceneId;
   }
   state.mode=mode;
+  document.getElementById('masterPlayerMarketTab').hidden=guestPage||mode!=='player';
   setMapPanTool(false);
   document.getElementById('mapPanButton').classList.toggle('hidden',mode==='player');
   document.getElementById('recenterButton').classList.toggle('hidden',mode!=='player');
@@ -303,7 +304,7 @@ function findUnsupportedFloorCorrection(actor,scene){
  return null;
 }
 function correctLocalUnsupportedFloor(actor){
- if(guestPage)return false;
+ if(guestPage&&!mesaPreviewActor)return false;
  const scene=state.scenes[actor.sceneId];
  const target=findUnsupportedFloorCorrection(actor,scene);
  if(target===null)return false;

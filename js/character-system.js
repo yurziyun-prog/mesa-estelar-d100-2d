@@ -1249,7 +1249,7 @@ function marketResalePrice(name){
  return price>=2?Math.floor(price*.75):0;
 }
 function sellCharacterMarketItem(index,name,actor=marketActor){
- if(guestPage||!canShop(actor)||actor.inventory[index]!==name||
+ if(guestPage&&!mesaPreviewActor||!canShop(actor)||actor.inventory[index]!==name||
     [...equippedInventoryIndices(actor).values()].includes(index))return false;
  const price=marketResalePrice(name);
  if(price<=0)return false;
@@ -1271,7 +1271,9 @@ function renderCharacterMarket(){
  const root=document.getElementById('marketItems');
  document.getElementById('marketBuyMode').setAttribute('aria-pressed',String(marketMode==='buy'));
  document.getElementById('marketSellMode').setAttribute('aria-pressed',String(marketMode==='sell'));
- const sharedUnavailable=guestPage&&cloudCampaignEnabled;
+ const sharedUnavailable=guestPage&&cloudCampaignEnabled&&!mesaPreviewActor;
+ if(mesaPreviewActor)document.getElementById('marketStatus').textContent=
+   sessionLabel('Prévia · o saldo e as compras são apenas de teste.','预览 · 余额和交易仅用于测试。');
  if(sharedUnavailable)document.getElementById('marketStatus').textContent=
    sessionLabel('Compras e vendas na campanha compartilhada ainda não estão disponíveis.','联机战役暂时无法在商城买卖。');
  if(marketMode==='sell'){
@@ -1286,7 +1288,7 @@ function renderCharacterMarket(){
       renderCharacterMarket();
       document.getElementById('marketStatus').textContent=sessionLabel('Item vendido.','物品已售出。');
      });
-     button.disabled=guestPage;
+     button.disabled=guestPage&&!mesaPreviewActor;
      row.append(label,button);return row;
     });
    root.replaceChildren(...rows);

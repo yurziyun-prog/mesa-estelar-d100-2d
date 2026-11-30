@@ -68,7 +68,12 @@ async function guestLogin(form){
 }
 function guestCommand(action,data={}){
  if(!guestPage)return false;
- if(mesaPreviewActor)return true;
+ if(mesaPreviewActor){
+  if(action==='buy')return false;
+  if(action==='jump')jumpCloudCampaignActor();
+  if(action==='interact')interactCloudCampaignStair();
+  return true;
+ }
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
   if(action==='interact'&&interactCloudCampaignStair())return true;
@@ -264,6 +269,7 @@ function tickPlayerSession(){
  if(cloudCampaignEnabled){
   if(guestPage)return;
   tickCloudCampaignEnvironment();
+  tickCloudMasterPositions();
   tickCloudLiveScene();
  }
  if(guestPage){
@@ -295,8 +301,9 @@ function initPlayerSession(){
   login.addEventListener('cancel',event=>event.preventDefault());
   login.showModal();
  }
- if(guestPage&&!mesaPreviewActor||personalWorkshop&&!workshopPreview){
+ if(guestPage||personalWorkshop&&!workshopPreview){
   document.getElementById('playerModeTabs').hidden=false;
+  document.getElementById('playerMarketTab').hidden=personalWorkshop;
   document.getElementById(personalWorkshop?'personalWorkshopLink':'playerModeLink').setAttribute('aria-current','page');
  }
  if(guestPage&&!mesaPreviewActor&&mesaPageParams.has('retomar')){

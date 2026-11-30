@@ -309,12 +309,16 @@ function watchCloudCampaignPositions(cloud,id){
   for(const change of snapshot.docChanges()){
    const position=change.doc.data();
    if(change.type==='removed'){cloudKnownPositions.delete(change.doc.id);continue;}
+   const previous=cloudKnownPositions.get(change.doc.id);
    cloudKnownPositions.set(change.doc.id,position);
    const actor=state.entities.find(ent=>ent.id===change.doc.id&&ent.sceneId===position.sceneId);
    if(actor)applyCloudAppearance(actor,position.appearance);
-   if(actor&&!guestPage)repairCloudUnsupportedFloor(cloud,id,actor,position).catch(()=>{});
+   if(actor&&!guestPage&&!cloudMasterPositionQueue.has(actor.id))repairCloudUnsupportedFloor(cloud,id,actor,position).catch(()=>{});
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
-    if(!cloudCampaign.transition&&actor.floor!==position.floor&&state.scenes[actor.sceneId]?.floors[position.floor]){
+    if(mesaPreviewActor)continue;
+    const movedByMaster=previous&&position.masterRevision===position.revision&&previous.revision!==position.revision;
+    if((movedByMaster||!cloudCampaign.transition&&actor.floor!==position.floor)&&state.scenes[actor.sceneId]?.floors[position.floor]){
+     cloudCampaign.transition=null;
      actor.floor=position.floor;
      delete actor.stairClimb;
      delete actor.stairClimbProgress;
@@ -325,7 +329,7 @@ function watchCloudCampaignPositions(cloud,id){
     }
     continue;
    }
-   if(actor){
+   if(actor&&!cloudMasterPositionQueue.has(actor.id)){
     const floorChanged=actor.floor!==position.floor;
     if(floorChanged&&state.scenes[actor.sceneId]?.floors[position.floor]){
      actor.floor=position.floor;
@@ -554,7 +558,8 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   document.body.classList.toggle('guest-appearance',!mesaPreviewActor);
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
-  if(!mesaPreviewActor&&recoverBlockedWalkingStart(actor))cloudCampaign.nextWrite=0;
+  if(mesaPreviewActor)correctLocalUnsupportedFloor(actor);
+  if(recoverBlockedWalkingStart(actor)&&!mesaPreviewActor)cloudCampaign.nextWrite=0;
   recenterView(true);
   watchCloudCampaignPositions(cloud,id);
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);
@@ -590,7 +595,7 @@ function cloudCanUseStair(actor,stair){
  return !guestPage||!cloudCampaignEnabled||Boolean(cloudCampaign.stairs?.[cloudStairKey(actor,stair)]);
 }
 function recordCloudStairTransfer(actor,key,origin){
- if(!guestPage||!cloudCampaignEnabled)return;
+ if(!guestPage||!cloudCampaignEnabled||mesaPreviewActor)return;
  cloudCampaign.transition={key,origin};
  cloudCampaign.nextWrite=0;
 }
@@ -608,8 +613,37 @@ function interactCloudCampaignStair(){
  transferOnStair(actor,stair);
  return true;
 }
+const cloudMasterPositionQueue=new Map();
+let cloudMasterPositionBusy=false,cloudMasterPositionNext=0;
+function queueMasterPosition(actor,before){
+ if(guestPage||!cloudCampaign.id||actor?.type!=='pc'||!cloudKnownPositions.has(actor.id))return;
+ const position={...cloudCampaignPosition(actor),floor:actor.floor,sceneId:actor.sceneId};
+ if(position.x===before.x&&position.y===before.y&&position.floor===before.floor)return;
+ cloudMasterPositionQueue.set(actor.id,position);
+}
+function tickCloudMasterPositions(){
+ const now=performance.now();
+ const id=cloudCampaign.id;
+ if(guestPage||!id||cloudMasterPositionBusy||now<cloudMasterPositionNext||!cloudMasterPositionQueue.size)return;
+ cloudMasterPositionNext=now+450;
+ cloudMasterPositionBusy=true;
+ const pending=[...cloudMasterPositionQueue];
+ connectCloudCampaign().then(async cloud=>{
+  if(cloud.auth.currentUser?.uid!==id)return;
+  for(const [actorId,position] of pending){
+   const ref=cloudCampaignRef(cloud,id,'positions',actorId);
+   await cloud.store.runTransaction(cloud.db,async transaction=>{
+    const current=(await transaction.get(ref)).data();
+    if(current?.sceneId!==position.sceneId)return;
+    const revision=current.revision+1;
+    transaction.update(ref,{...position,revision,masterRevision:revision});
+   });
+   if(cloudMasterPositionQueue.get(actorId)===position)cloudMasterPositionQueue.delete(actorId);
+  }
+ }).catch(()=>{cloudMasterPositionNext=performance.now()+2500;}).finally(()=>{cloudMasterPositionBusy=false;});
+}
 function tickCloudCampaignMovement(elapsed){
- if(!cloudCampaign.active||!guestPage||mesaPreviewActor)return;
+ if(!cloudCampaign.active||!guestPage)return;
  applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
@@ -622,6 +656,7 @@ function tickCloudCampaignMovement(elapsed){
    (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
   stepControlledActor(actor,elapsed,keys,!cloudCampaign.stairs);
  }
+ if(mesaPreviewActor)return;
  const now=performance.now();
  if(cloudCampaign.pending||now<cloudCampaign.nextWrite)return;
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
@@ -630,18 +665,19 @@ function tickCloudCampaignMovement(elapsed){
  cloudCampaign.pending=true;
  cloudCampaign.nextWrite=now+900;
  const id=cloudCampaign.id;
+ const masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
  connectCloudCampaign().then(async cloud=>{
   const ref=cloudCampaignRef(cloud,id,'positions',actor.id);
   return cloud.store.runTransaction(cloud.db,async transaction=>{
    const previous=(await transaction.get(ref)).data();
    const originFloor=transition?.origin.floor??next.floor;
-   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==originFloor)throw Error('position-changed');
+   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==originFloor||previous.masterRevision!==masterRevision)throw Error('position-changed');
    const {floor,...coordinates}=next;
    transaction.update(ref,{...coordinates,revision:previous.revision+1,
     ...(transition?{floor,stairLink:transition.key}:{})});
   });
  }).then(()=>{
-  if(cloudCampaign.id===id){
+  if(cloudCampaign.id===id&&cloudKnownPositions.get(actor.id)?.masterRevision===masterRevision){
    cloudCampaign.committed=next;
    if(cloudCampaign.transition===transition)cloudCampaign.transition=null;
   }
