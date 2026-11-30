@@ -121,6 +121,16 @@ function selectProp(prop) {
 function changeFloor(delta) {
  const scene=getScene(),level=floorLevel(scene,state.currentFloor);
  const next=floorIndexForLevel(scene,level+delta,state.mode==='architect');
+ const actor=state.mode==='gm'?getGmControlledEntity():null;
+ if(actor&&creatureIsFlying(actor)){
+   const before={x:actor.x,y:actor.y,floor:actor.floor};
+   if(next<0||!changeCreatureFlightFloor(actor,scene,next)){
+     creatureCombatNotice(sessionLabel('Passagem aérea bloqueada.','这里无法升降。'));
+     return;
+   }
+   queueMasterPosition(actor,before);
+   saveBank(true);
+ }
  if(next<0)return;
  if(next===state.currentFloor)return;
  state.currentFloor=next;

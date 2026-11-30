@@ -107,7 +107,7 @@ function toggleGameSound(){
  applyAudioLevels();
 }
 function playActorStep(ent){
- if(playerHostView||soundMuted||ent!==activeActor()||ent.sceneId!==state.activeSceneId||ent.floor!==state.currentFloor)return;
+ if(creatureIsFlying(ent)||playerHostView||soundMuted||ent!==activeActor()||ent.sceneId!==state.activeSceneId||ent.floor!==state.currentFloor)return;
  const now=performance.now();
  if((actorStepAt.get(ent.id)||0)>now)return;
  const running=ent.stepRunning===true;

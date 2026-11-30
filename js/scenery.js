@@ -606,7 +606,7 @@ function drawIndoorSightMask(floor,interior){
 
 // The same openings that allow a view out also allow a limited view in.
 function exteriorSightThroughOpenings(floor,actor){
- if(state.mode!=='player'||!actor)return [];
+ if(!actor||state.mode!=='player'&&!creatureIsFlying(actor))return [];
  const slabs=floor.areas.filter(isStructuralSlab).concat(floor.buildings||[]);
  const inside=(x,y)=>slabs.some(a=>pointInArchitectArea(a,x,y));
  if(inside(actor.x,actor.y))return [];

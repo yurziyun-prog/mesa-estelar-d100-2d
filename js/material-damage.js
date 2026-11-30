@@ -164,6 +164,7 @@ function pushChance(actor,target,isProp){
  return Math.round(Math.max(5,Math.min(95,46+(actor.attrs?.FOR||10)*3-difficulty)));
 }
 function pushDestination(actor,target,isProp){
+ if(!isProp&&creatureIsRooted(target))return null;
  const angle=Math.atan2(target.y-actor.y,target.x-actor.x);
  const distance=Math.max(26,Math.min(42,18+(actor.attrs?.FOR||10)));
  for(const offset of [0,.85,-.85,1.55,-1.55]){
@@ -258,7 +259,7 @@ function targetCreatureAt(actor,x,y){
  for(const ent of state.entities){
    if(ent===actor||ent.sceneId!==actor.sceneId||ent.floor!==actor.floor||!combatCreature(ent))continue;
    const radius=(ent.creature?creatureMapWidth(ent)/2:27)+3;
-   const dx=(x-ent.x)/radius,dy=(y-ent.y)/radius;
+   const dx=(x-ent.x)/radius,dy=(y-ent.y+creatureHoverHeight(ent,performance.now()))/radius;
    const score=dx*dx+dy*dy;
    if(score<=1&&score<=distance){selected=ent;distance=score;}
  }

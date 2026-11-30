@@ -435,7 +435,7 @@ function updateSimulation(elapsed) {
   }
 }
 function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){
-    if (ent.hp>0&&ent.sceneId === state.activeSceneId&&!actorIncapacitated(ent)) {
+    if (ent.hp>0&&ent.sceneId === state.activeSceneId&&!actorIncapacitated(ent)&&!creatureIsRooted(ent)) {
       if(!guestPage&&correctLocalUnsupportedFloor(ent))return;
       // 攀爬期间锁定水平输入，动画逐帧运行，完成时才进入相邻楼层。
       if(!sameFloorOnly&&advanceStairClimb(ent))return;
@@ -453,19 +453,20 @@ function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){
         ent.facingX=dx/len; ent.facingY=dy/len;
         if(state.mode==='player'&&!isPanning)cameraFollowsActor=true;
         const floor=getScene().floors[ent.floor];
-        const grass=highGrassAt(floor,ent.x,ent.y);
-        const depth=waterDepthAt(floor,ent.x,ent.y);
+        const flying=creatureIsFlying(ent);
+        const grass=!flying&&highGrassAt(floor,ent.x,ent.y);
+        const depth=!flying&&waterDepthAt(floor,ent.x,ent.y);
         const sprinting=!depth&&input.shift&&actorCanSprint(ent);
         if(input.shift&&!depth&&!sprinting&&ent===getSelectedEntity()&&!playerHostView)document.getElementById('worldActionStatus').textContent=exertionMessage(ent);
         const travelSpeed=depth?WALK_SPEED*(depth==='shallow'?.62:.48):(sprinting?SPRINT_SPEED:WALK_SPEED);
-        const footingSlows=grass&&!depth||proneTokenAt(ent,ent.x,ent.y);
+        const footingSlows=!flying&&(grass&&!depth||proneTokenAt(ent,ent.x,ent.y));
         const distance = travelSpeed*actorSpeedFactor(ent)*elapsed*(footingSlows?HIGH_GRASS_SPEED_FACTOR:1);
         const steps = Math.max(1, Math.ceil(distance / MAX_MOVEMENT_STEP));
         const vx = ent.facingX * distance / steps;
         const vy = ent.facingY * distance / steps;
         const beforeX=ent.x,beforeY=ent.y;
         for(let step=0;step<steps;step++){
-          if(!sameFloorOnly&&tryWalkingStair(ent,ent.facingX,ent.facingY))break;
+          if(!flying&&!sameFloorOnly&&tryWalkingStair(ent,ent.facingX,ent.facingY))break;
           if(vx&&canWalkStep(ent,ent.x+vx,ent.y))ent.x+=vx;
           if(vy&&canWalkStep(ent,ent.x,ent.y+vy))ent.y+=vy;
         }

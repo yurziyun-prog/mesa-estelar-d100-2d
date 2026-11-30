@@ -270,7 +270,7 @@ function proneTokenAt(ent,x,y){
 function tokenBlocksStep(ent,x,y){
  const scale=ent.creature?creatureRenderScale(ent):1;
  for(const other of state.entities){
-   if(other===ent||other.sceneId!==ent.sceneId||other.floor!==ent.floor||tokenIsProne(other))continue;
+   if(other===ent||other.sceneId!==ent.sceneId||other.floor!==ent.floor||tokenIsProne(other)||creatureIsFlying(other))continue;
    const otherScale=other.creature?creatureRenderScale(other):1;
    const size=(scale+otherScale)/2;
    const side=15*size,depth=24*size;
@@ -282,8 +282,51 @@ function tokenBlocksStep(ent,x,y){
  }
  return false;
 }
+function flightRoofAt(scene,floor,x,y){
+ return (floor.areas||[]).some(area=>(area.roof||isRoofMaterial(area.mat))&&
+   pointInArchitectArea(effectiveRoofBounds(scene,floor,area),x,y,4));
+}
+
+function canFlyAt(ent,scene,index,x,y){
+ const floor=scene.floors[index];
+ if(!floor)return false;
+ const level=floorLevel(scene,index);
+ const inMap=scene.floors.some((layer,i)=>floorLevel(scene,i)<=level&&
+   [layer.terrainBounds,layer.bounds,...layer.areas,...(layer.buildings||[])].some(area=>area&&pointInArchitectArea(area,x,y)));
+ if(!inMap||flightRoofAt(scene,floor,x,y)||onStructureTop(scene,index,x,y)||chimneyBlocksMovement(scene,index,x,y,7))return false;
+ if(caveWallBlocks(floor,x,y)||buildingWallBlocks(floor,x,y,ent)||
+    floor.walls.some(wall=>wallBlocksAtOpening(floor,wall,x,y,7,ent))||
+    floor.doors.some(door=>closedDoorBlocksStep(door,x,y,ent)))return false;
+ if(floor.windows.some(win=>win.orient==='v'?
+   Math.abs(x-win.x)<16&&Math.abs(y-win.y)<(win.width||40)/2+6:
+   Math.abs(y-win.y)<16&&Math.abs(x-win.x)<(win.width||40)/2+6))return false;
+ return !scene.floors.some((layer,i)=>{
+   const below=level-floorLevel(scene,i);
+   return below>=0&&below<=1&&layer.props.some(p=>{
+     if(!isSizedTree(p.type)||below&&p.treeSize!=='large')return false;
+     const radius=plantTypes.get(p.type)[2]*.79*(p.scale||1)*treeSizeFactor(p);
+     return Math.hypot(x-p.x,y-p.y)<radius;
+   });
+ });
+}
+
+function changeCreatureFlightFloor(ent,scene,next){
+ const current=scene.floors[ent.floor];
+ const target=scene.floors[next];
+ if(!current||!target||!canFlyAt(ent,scene,next,ent.x,ent.y))return false;
+ const upper=target.level>current.level?target:current;
+ if(flightRoofAt(scene,upper,ent.x,ent.y)||onStructureTop(scene,scene.floors.indexOf(upper),ent.x,ent.y)||
+    (upper.buildings||[]).some(room=>room.hasFloor&&buildingDistance(ent.x,ent.y,room)<=0)||
+    upper.areas.some(a=>isStructuralSlab(a)&&pointInArchitectArea(a,ent.x,ent.y)))return false;
+ ent.floor=next;
+ return true;
+}
+
 function canWalkStep(ent,x,y){
- const floor=getScene().floors[ent.floor];
+ if(creatureIsRooted(ent))return false;
+ const scene=getScene();
+ if(creatureIsFlying(ent))return canFlyAt(ent,scene,ent.floor,x,y);
+ const floor=scene.floors[ent.floor];
  if(Math.abs(reliefAt(floor,x,y)-reliefAt(floor,ent.x,ent.y))>.25)return false;
  const depth=waterDepthAt(floor,x,y);
  if(tokenBlocksStep(ent,x,y)||!canMoveTo(ent.floor,x,y,false,depth,null,ent))return false;
@@ -300,7 +343,7 @@ function canWalkStep(ent,x,y){
 }
 function findUnsupportedFloorCorrection(actor,scene){
  const floor=scene?.floors[actor.floor];
- if(!floor||actor.stairClimb||actor.sleepPose||actor.seatPose||liftRides.has(actor))return null;
+ if(!floor||creatureIsRooted(actor)||creatureIsFlying(actor)||actor.stairClimb||actor.sleepPose||actor.seatPose||liftRides.has(actor))return null;
  const {x,y}=actor;
  const level=floorLevel(scene,actor.floor);
  if(level<=0||floor.stairs.some(stair=>Math.hypot(x-stair.x,y-stair.y)<72)||
@@ -331,7 +374,7 @@ function correctLocalUnsupportedFloor(actor){
 const walkingRecoveryAt=new WeakMap();
 function recoverBlockedWalkingStart(actor){
  const floor=getScene().floors[actor.floor];
- if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb)return false;
+ if(!floor||creatureIsRooted(actor)||creatureIsFlying(actor)||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb)return false;
  const now=performance.now();
  if(now<(walkingRecoveryAt.get(actor)||0))return false;
  walkingRecoveryAt.set(actor,now+750);

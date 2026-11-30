@@ -24,8 +24,8 @@ const mesaCreatureProfiles={
  },
  cila:{
   species:['Criatura tentacular','多触须生物'],attitude:'Hostil',
-  description:['Um corpo central cercado de membros móveis, com olhos nas extremidades. Pode acompanhar presas em várias direções.',
-   '中央躯体周围伸出多条活动触肢，末端长着眼睛。它能同时观察多个方向的猎物。']
+  description:['Um corpo central cercado de seis tentáculos extensíveis, cada um terminado numa boca capaz de morder.',
+   '中央躯体伸出六条可以拉长的触手，每条末端都有一张能咬住猎物的嘴。']
  }
 };
 const creatureFormSpecies={
@@ -737,11 +737,12 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
    const arms=[];
    for(let i=0;i<6;i++){
      const angle=i*Math.PI/3+[-.11,.12,-.08,.05,-.13,.09][i];
-     const length=[27,24,25,23,27,24][i]+(attacking&&i===0?5:0);
+     const biting=attacking?.tentacle===i+1||attacking===true&&i===0;
+     const length=[27,24,25,23,27,24][i]+(biting?13*(attacking.extension??1):0);
      const bend=(i%2?1:-1)*3.4+sway(i*1.65,1.5);
      const c=Math.cos(angle),sn=Math.sin(angle);
      const point=(x,y)=>[x*c-y*sn,(x*sn+y*c)*.85];
-     arms.push({point,length,bend});
+     arms.push({point,length,bend,biting});
    }
    g.beginPath();g.moveTo(...arms[0].point(9,-4));
    for(const [i,{point,length,bend}] of arms.entries()){
@@ -752,13 +753,16 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
      g.quadraticCurveTo(...point(10,6),...next(9,-4));
    }
    g.closePath();g.fillStyle=skin;g.fill();g.strokeStyle='#3d313d';g.lineWidth=1.1;g.stroke();
-   for(const {point,length,bend} of arms){
+   for(const {point,length,bend,biting} of arms){
      g.beginPath();g.moveTo(...point(7,-.6));
      g.quadraticCurveTo(...point(15,-3),...point(length-5,bend-.6));
      g.strokeStyle='#cc9c89';g.lineWidth=.85;g.stroke();
      const [x,y]=point(length-.8,bend);
-     ellipse(x,y,1.8,1.25,'#e8bd7e');
-     g.fillStyle='#3c2935';g.fillRect(x-.36,y-.8,.72,1.6);
+     const gap=biting?2.6:1.35;
+     ellipse(x,y,2.3,gap,'#37232e');
+     for(const side of [-1,1]){
+       avatarShape(g,'#efc9a0',[[x-1.15,y+side*gap*.76],[x+.95,y+side*gap*.6],[x,y+side*.22]]);
+     }
    }
    detail('#d6aa98',.9,[[-7,-2],[-4,-5],[0,-6],[5,-4]]);
    detail('#634552',1.15,[[-7,3],[-3,5],[2,5],[7,2]]);
@@ -860,9 +864,21 @@ function creatureMapWidth(ent){
  return (creatureArtKey(ent)==='cila'?55:42)*creatureRenderScale(ent);
 }
 
+function creatureIsRooted(ent){
+ return Boolean(ent.creature&&creatureArtKey(ent)==='cila');
+}
+
+function creatureIsFlying(ent){
+ if(!ent.creature||ent.hp<=0||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose)return false;
+ const key=creatureArtKey(ent);
+ const variant=trumpetDragonVariant(key);
+ if(variant)return variant.winged;
+ return !/galinha|hen/.test(key)&&
+   (ent.creature.form==='winged'||['moth','pterosaur','wasp'].includes(mesaFieldSpecies[key]));
+}
+
 function creatureHoverHeight(ent,now){
- if(!ent.creature||ent.hp<=0||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose||
-    creatureArtKey(ent)!=='mariposa_cinza_de_calico')return 0;
+ if(!creatureIsFlying(ent))return 0;
  const flutter=terrainMotionPreference.matches?0:Math.sin(now/185)*2.6;
  return 22+flutter;
 }

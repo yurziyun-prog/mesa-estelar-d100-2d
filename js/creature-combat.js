@@ -6,17 +6,18 @@ const creatureAttackReady=new WeakMap();
 let creatureStrike=null;
 
 const tokenBattleMotion=new WeakMap();
-function markBattleMotion(ent,kind,dx=0,dy=0){
+function markBattleMotion(ent,kind,dx=0,dy=0,tentacle=0){
  const length=Math.hypot(dx,dy)||1;
- tokenBattleMotion.set(ent,{kind,dx:dx/length,dy:dy/length,started:performance.now()});
+ tokenBattleMotion.set(ent,{kind,dx:dx/length,dy:dy/length,tentacle,started:performance.now()});
 }
 function tokenBattlePose(ent,now){
  const motion=tokenBattleMotion.get(ent);
  if(!motion||terrainMotionPreference.matches)return null;
  const progress=(now-motion.started)/290;
  if(progress<0||progress>=1)return null;
- const force=Math.sin(progress*Math.PI)*(motion.kind==='melee'?8:motion.kind==='fire'?-4:5);
- return {x:motion.dx*force,y:motion.dy*force,kind:motion.kind,tilt:motion.dx*force*.022};
+ const extension=Math.sin(progress*Math.PI);
+ const force=motion.tentacle?0:extension*(motion.kind==='melee'?8:motion.kind==='fire'?-4:5);
+ return {x:motion.dx*force,y:motion.dy*force,kind:motion.kind,tentacle:motion.tentacle,extension,tilt:motion.dx*force*.022};
 }
 
 function gmCombatCreature(){
@@ -28,12 +29,18 @@ function gmCombatCreature(){
 function creatureMoveList(ent){
  const sheet=ent?.mesaSourceSheet;
  const links=Object.fromEntries(String(sheet?.vinculosAtaquesPericias||'').split('|').map(line=>line.split(':')).filter(parts=>parts.length===2));
- return String(sheet?.armasTexto||'').split('|').flatMap(line=>{
+ const moves=String(sheet?.armasTexto||'').split('|').flatMap(line=>{
    const match=line.trim().match(/^(.+?):\s*(\d+d\d+(?:[+-](?:\d+|MD))?|0)$/i);
    if(!match)return [];
    const [,name,damage]=match;
    return [{name,damage,skill:links[name]}];
  });
+ if(!ent||!creatureIsRooted(ent))return moves;
+ const bite=moves.find(move=>/mord|dent/i.test(move.name)&&move.damage!=='0');
+ return [...moves,...Array.from({length:6},(_,i)=>({
+   ...bite,name:sessionLabel('Mordida do tentáculo '+(i+1),'触手 '+(i+1)+' 咬击'),
+   damage:bite?.damage||'1d6+MD',tentacle:i+1
+ }))];
 }
 function creatureCombatNotice(message){
  document.getElementById('gmCreatureStatus').textContent=translateSiteText(message);
@@ -91,7 +98,10 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  creatureStrike={floor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,energy:Boolean(move?.energy),until:now+270};
  playGameSound(move?.energy?'energy':'melee',.29);
  if(roll<=chance)playGameSound('hit',.24);
- markBattleMotion(attacker,'melee',target.x-attacker.x,target.y-attacker.y);
+ const dx=target.x-attacker.x,dy=target.y-attacker.y;
+ const facing=Math.atan2(dy/.85,dx)-(attacker.facingY<0?Math.PI:0);
+ const tentacle=creatureIsRooted(attacker)?move?.tentacle||1+(Math.round(facing/(Math.PI/3))+6)%6:0;
+ markBattleMotion(attacker,'melee',dx,dy,tentacle);
  if(roll<=chance){
    markBattleMotion(target,'hit',target.x-attacker.x,target.y-attacker.y);
    const profile=move?.damage?.match(/^(\d+)d(\d+)(?:([+-])(\d+|MD))?$/i);
@@ -112,13 +122,13 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  return true;
 }
 function creatureAttackReach(attacker){
- return 32+(attacker.creature?creatureMapWidth(attacker)*.22:8);
+ return creatureIsRooted(attacker)?40*creatureRenderScale(attacker):32+(attacker.creature?creatureMapWidth(attacker)*.22:8);
 }
 function handleCreatureAttackClick(x,y){
  const attacker=gmCreatureAttack;
  if(!attacker)return false;
  const target=gmActors().filter(ent=>ent!==attacker&&ent.hp>0&&(ent.type==='pc'||ent.type==='npc'||combatCreature(ent))&&
-   (Math.hypot(ent.x-x,ent.y-y)<24||Math.hypot(ent.x-x,ent.y-15-y)<22))
+   (Math.hypot(ent.x-x,ent.y-y)<24||Math.hypot(ent.x-x,ent.y-creatureHoverHeight(ent,performance.now())-y)<22))
    .sort((a,b)=>Math.hypot(a.x-x,a.y-7-y)-Math.hypot(b.x-x,b.y-7-y))[0];
  if(!gmActors().includes(attacker)||!target){
    creatureCombatNotice('Clique em um alvo vivo: personagem, NPC ou criatura.');
@@ -136,7 +146,7 @@ function advanceCreatureAttack(attacker,target,floor,now,elapsed,move=null,hunt=
  if(distance<=creatureAttackReach(attacker)){
    return creatureMeleeAttack(attacker,target,floor,now,move,hunt)?'done':'waiting';
  }
- return moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
+ return !creatureIsRooted(attacker)&&moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
 }
 function moveCreatureToward(attacker,dx,dy,distance,elapsed){
  const speed=Math.min(4,distance,elapsed*65);
@@ -215,7 +225,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
    }
  }
  if(attacker.attitude==='Hostil'){
-   const target=closestCreatureTarget(attacker,players,floor,170);
+   const target=closestCreatureTarget(attacker,players,floor,creatureIsRooted(attacker)?creatureAttackReach(attacker):170);
    if(target)return {target};
  }
  if(!neutral||!creatureIsOrganic(attacker)||(attacker.hunger??100)>30)return null;
