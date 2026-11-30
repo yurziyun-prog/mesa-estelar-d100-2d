@@ -489,22 +489,43 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking,flying){
    line('#c49b62',1.1,[[-4,2],[0,1],[4,2]]);
    line('#ac885b',.85,[[-2,7],[0,8],[2,7]]);
  }else if(kind==='wasp'){
-   for(const side of [-1,1]){
-     body(side===1?'#a7c8ba':'#688c87',()=>{
-       g.moveTo(1,-3);g.quadraticCurveTo(-12,-22+side*flap,-22,-13+side*flap);
-       g.quadraticCurveTo(-19,-7+side*flap,1,-3);
+   const amber=g.createLinearGradient(-16,-10,-10,10);
+   amber.addColorStop(0,'#edbd69');amber.addColorStop(.58,'#bc8438');amber.addColorStop(1,'#735238');
+   const wing=(far)=>{
+     const offset=flying?flap*(far?.55:1):3;
+     const tipX=flying?(far?-20:-28):-23;
+     const tipY=flying?(far?-17:-20)+offset:-6;
+     body(far?'#698f8e':'#afc7bc',()=>{
+       g.moveTo(2,-3);g.quadraticCurveTo(-7,tipY-2,tipX,tipY);
+       g.quadraticCurveTo(tipX-5,tipY+5,-14,tipY+8);
+       g.quadraticCurveTo(-7,tipY+8,2,-3);
      });
+     line('#708e85',.75,[[0,-3],[-9,tipY+5],[tipX,tipY+1]]);
+   };
+   wing(true);
+   for(const [i,x] of [-2,3,7].entries()){
+     const foot=x-5+i*4+(flying?0:stride*(i%2?1:-1));
+     line('#423c34',1.45,[[x,2],[x-1,flying?6:8],[foot,flying?7:11]]);
    }
-   body('#9c773c',()=>{
-     g.moveTo(-4,0);g.bezierCurveTo(-14,-9,-23,-5,-28,7);
-     g.quadraticCurveTo(-20,6,-15,8);g.quadraticCurveTo(-7,8,-4,0);
+   avatarShape(g,'#493b36',[[-20,1],[-29,3],[-34,7+jaw],[-26,5],[-20,6]]);
+   body(amber,()=>{
+     g.moveTo(-6,-.5);g.quadraticCurveTo(-13,-11,-23,-5);
+     g.quadraticCurveTo(-29,-1,-28,4);
+     g.quadraticCurveTo(-22,9,-15,6);
+     g.quadraticCurveTo(-11,4,-6,-.5);
    });
-   for(const x of [-20,-15,-10])line('#564a3b',2,[[x,-2],[x-1,1],[x-2,5]]);
-   line('#363a37',2,[[0,0],[-6,1],[-9,1]]);
-   body('#58513d',()=>g.ellipse(5,-1,8,5,0,0,Math.PI*2));
-   line('#382f29',1.1,[[9,-3],[14,-8],[20,-7]]);
-   line('#382f29',1.1,[[11,1],[16,3],[19,1-jaw]]);
-   spot('#ecad64',9,-2,1.8,1.5);
+   for(const [x,y] of [[-24,-4],[-19,-6],[-14,-5]])line('#644639',2.1,[[x,y],[x-2,y+4],[x-1,y+8]]);
+   line('#5d4938',2.1,[[-8,1],[-2,.5],[1,0]]);
+   body('#886c48',()=>g.ellipse(4,-1,6,4.8,-.28,0,Math.PI*2));
+   wing(false);
+   body('#6e523e',()=>{
+     g.moveTo(8,-5);g.quadraticCurveTo(14,-7,17,-3);g.lineTo(17,0);
+     g.quadraticCurveTo(12,5,8,1);
+   });
+   spot('#f6ce7a',13,-2.8,2.3,1.7,-.4);
+   spot('#55392f',13.8,-3,.8,1.25,-.4);
+   line('#534037',.95,[[14,-5],[18,-11],[23,-11]]);
+   line('#b38d62',.85,[[15,1],[19,1.5],[21,.3]]);
  }else if(kind==='digger'){
    const shell=g.createLinearGradient(0,-19,0,9);
    shell.addColorStop(0,'#c8ad79');shell.addColorStop(.55,'#8a7557');shell.addColorStop(1,'#564940');
@@ -535,22 +556,40 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking,flying){
    }
    spot('#e6b26b',13,-5,1.1,.8);
  }else if(kind==='mantis'){
-   const shell='#537b63';
-   for(const [i,x] of [-12,-6,1].entries()){
-     const step=stride*(i%2?1:-1);
-     line('#363d37',2,[[x,-1],[x-4,4],[x-7+step,11],[x-4+step,12]]);
-     line(shell,1,[[x-3,3],[x-5,7]]);
+   const carapace=g.createLinearGradient(0,-15,0,10);
+   carapace.addColorStop(0,'#a7b47d');carapace.addColorStop(.52,'#668662');carapace.addColorStop(1,'#425c52');
+   for(const [i,x] of [-18,-11,-4].entries()){
+     const step=stride*(i%2?1:-1),foot=x-5+step;
+     line('#31453c',1.8,[[x,-2],[x-3,-6],[foot-2,-4]]);
+     line('#2c423a',2.35,[[x,1],[x-4,5],[foot,11],[foot+3,11]]);
+     line('#8e9f73',.8,[[x-2,4],[foot,9]]);
    }
-   body(shell,()=>{
-     g.moveTo(-22,2);g.bezierCurveTo(-24,-15,-11,-9,1,-8);
-     g.quadraticCurveTo(7,-8,8,-2);g.quadraticCurveTo(0,9,-22,2);
+   body(carapace,()=>{
+     g.moveTo(-27,4);g.bezierCurveTo(-24,-3,-19,-9,-12,-9);
+     g.quadraticCurveTo(-4,-11,2,-7);
+     g.quadraticCurveTo(1,-13,8,-17);g.lineTo(12,-17);
+     g.quadraticCurveTo(11,-11,9,-7);g.quadraticCurveTo(4,0,-3,3);
+     g.quadraticCurveTo(-14,7,-27,4);
    });
-   for(const x of [-17,-12,-7])line('#8da591',.9,[[x,-8],[x+2,-4],[x+1,1]]);
-   line(shell,4,[[1,-5],[8,-14],[13,-16]]);
-   for(const y of [-12,-6])line('#395645',2.2,[[7,y],[17,y-3],[23,y+5+jaw],[17,y+8+jaw]]);
-   avatarShape(g,'#709b76',[[10,-19],[18,-18],[15,-12],[11,-13]]);
-   line('#395645',1,[[13,-18],[17,-24],[21,-25]]);
-   spot('#e4b96c',15,-16,1.2,.9);
+   for(const [x,y] of [[-20,-4],[-15,-6],[-10,-7],[-5,-7]])line('#a1ad79',.95,[[x,y],[x+2,y+3],[x+1,y+6]]);
+   for(const far of [true,false]){
+     const y=far?-9:-3, reach=far?jaw*.7:jaw*1.7;
+     body(far?'#4c6957':'#76926b',()=>{
+       g.moveTo(4,y+1);g.quadraticCurveTo(9,y-6,16+reach,y-5);
+       g.lineTo(21+reach,y-1);g.quadraticCurveTo(24+reach,y+3,21+reach,y+7);
+       g.lineTo(16+reach,y+9);g.lineTo(18+reach,y+4);
+       g.lineTo(19+reach,y);g.quadraticCurveTo(13+reach,y-3,8,y+2);
+     });
+     if(!far)for(let i=0;i<3;i++)line('#d9c693',.7,[[19+reach-i*.75,y+2+i*1.5],[16+reach-i*.75,y+1+i*1.45]]);
+   }
+   body('#8da779',()=>{
+     g.moveTo(8,-18);g.lineTo(16,-20);g.quadraticCurveTo(20,-18,19,-15);
+     g.lineTo(15,-11);g.lineTo(10,-13);
+   });
+   spot('#edc977',16.5,-16.7,2.2,1.4,-.28);
+   spot('#3d4638',17.1,-16.7,.65,.9);
+   line('#4a5b47',.9,[[13,-19],[16,-25],[21,-26]]);
+   line('#718163',.7,[[11,-18],[11,-23],[14,-25]]);
  }else{
    const skin='#586475';
    const haze=g.createRadialGradient(0,7,2,0,7,29);
