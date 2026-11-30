@@ -332,7 +332,6 @@
           <select class="ctrl" id="gmCreatureMove" style="width:100%"></select>
         </label>
         <button class="btn" type="button" id="gmCreatureAttack" aria-pressed="false" onclick="armCreatureAttack()">Atacar com a criatura</button>
-        <button class="btn" type="button" id="gmCreatureFlight" aria-pressed="false" onclick="toggleCreatureFlight()" hidden>Decolar</button>
         <label class="library-hint"><input id="gmCreatureAuto" type="checkbox" onchange="setCreatureAutonomy(this.checked)"> Ataque autônomo</label>
         <details id="gmCreatureActivities" hidden><summary>Atividades especiais</summary><p id="gmCreatureActivityText" class="library-hint"></p></details>
         <p id="gmCreatureStatus" role="status" class="library-hint"></p>
@@ -565,6 +564,15 @@
     <div id="gmNoCharacter" class="card hidden">
       <div class="section-title">Controle do Mestre</div>
       <div id="gmControlHint" class="library-hint">Tab escolhe · Enter controla · Esc libera</div>
+      <section id="gmFlightControls" hidden>
+        <div class="section-title" id="gmFlightTitle">Voo</div>
+        <div class="row">
+          <button class="btn btn-primary" type="button" id="gmCreatureFlight" onclick="toggleCreatureFlight()">Decolar</button>
+          <button class="btn" type="button" id="gmFlightRise" onclick="changeSelectedCreatureFlightFloor(1)">Subir ▲</button>
+          <button class="btn" type="button" id="gmFlightDescend" onclick="changeSelectedCreatureFlightFloor(-1)">Descer ▼</button>
+        </div>
+        <p id="gmFlightStatus" role="status" class="library-hint"></p>
+      </section>
       <button class="btn" type="button" id="gmRestoreTool" aria-pressed="false" onclick="toggleGmRestore()">Restaurar no mapa</button>
       <p id="gmRestoreStatus" role="status" class="library-hint"></p>
       <p class="library-hint">Clique no botão e depois no alvo ferido ou caído.</p>
@@ -657,13 +665,13 @@
 <script src="js/state.js?v=calico-primate" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=mesa-login-floors" defer></script>
-<script src="js/editor.js?v=selective-flight" defer></script>
+<script src="js/editor.js?v=flight-controls" defer></script>
 <script src="js/kenney-extra-data.js?v=scene-weather" defer></script>
 <script src="js/kenney-extra.js?v=scifi-packs" defer></script>
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=winter-exposure" defer></script>
 <script src="js/world-clock.js?v=armor-communicator" defer></script>
-<script src="js/gameplay.js?v=selective-flight" defer></script>
+<script src="js/gameplay.js?v=flight-controls" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -693,11 +701,11 @@
 <script src="js/material-damage.js?v=selective-flight" defer></script>
 <script src="js/character-catalog.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/item-catalog.js?v=armor-communicator" defer></script>
-<script src="js/mesa-creatures.js?v=selective-flight" defer></script>
+<script src="js/mesa-creatures.js?v=flight-controls" defer></script>
 <script src="js/mesa-character-import.js?v=calico-primate" defer></script>
 <script src="js/equipment-devices.js?v=gear-effects" defer></script>
 <script src="js/character-system.js?v=selective-flight" defer></script>
-<script src="js/creature-combat.js?v=selective-flight" defer></script>
+<script src="js/creature-combat.js?v=flight-controls" defer></script>
 <script src="js/game-audio.js?v=flight-and-cila" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>
 <script src="js/vaelkor-facility.js?v=weather-controls-puzzles" defer></script>

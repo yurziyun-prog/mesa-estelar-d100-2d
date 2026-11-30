@@ -120,26 +120,40 @@ function selectProp(prop) {
 
 function changeFloor(delta) {
  const scene=getScene(),level=floorLevel(scene,state.currentFloor);
- const actor=state.mode==='gm'?getGmControlledEntity():null;
- const nextLevel=level+delta;
- const flying=actor&&creatureIsFlying(actor);
- const previousCount=scene.floors.length;
- const next=floorIndexForLevel(scene,nextLevel,state.mode==='architect'||flying&&nextLevel===1,actor);
- if(flying){
-   const before={x:actor.x,y:actor.y,floor:actor.floor};
-   if(next<0||nextLevel<0||nextLevel>1||!changeCreatureFlightFloor(actor,scene,next)){
-     if(scene.floors.length>previousCount)scene.floors.pop();
-     creatureCombatNotice(sessionLabel('Passagem aérea bloqueada.','这里无法升降。'));
-     return;
-   }
-   queueMasterPosition(actor,before);
-   saveBank(true);
+ const controlled=state.mode==='gm'?getGmControlledEntity():null;
+ if(controlled&&creatureIsFlying(controlled)){
+   changeSelectedCreatureFlightFloor(delta,controlled);
+   return;
  }
- if(next<0)return;
- if(next===state.currentFloor)return;
+ showMapFloor(floorIndexForLevel(scene,level+delta,state.mode==='architect'));
+}
+
+function changeSelectedCreatureFlightFloor(delta,actor=gmFlightCreature()){
+ if(!actor||!creatureIsFlying(actor))return;
+ const scene=getScene(),level=floorLevel(scene,actor.floor)+delta;
+ if(level<0||level>1)return;
+ const previousCount=scene.floors.length;
+ const next=floorIndexForLevel(scene,level,level===1,actor);
+ const before={x:actor.x,y:actor.y,floor:actor.floor};
+ if(next<0||!changeCreatureFlightFloor(actor,scene,next)){
+   if(scene.floors.length>previousCount)scene.floors.pop();
+   creatureFlightNotice(sessionLabel('Passagem aérea bloqueada.','这里无法升降。'));
+   return;
+ }
+ showMapFloor(next);
+ gmPreviewId=actor.id;
+ queueMasterPosition(actor,before);
+ creatureFlightNotice('');
+ refreshGmFocus();
+ saveBank(true);
+}
+
+function showMapFloor(next){
+ if(next<0||next===state.currentFloor)return;
  state.currentFloor=next;
  selectedMapObject=null;architectSelections=[];architectSelectionGesture=null;state.selectedWallIdx=null;
  closeArchitectContextMenu();updateSelectedWallBar();updateFloorLabel();updateArchitectSelectionUI();
+ refreshCreatureFlightControls();
 }
 function updateFloorLabel(){
  const label=document.getElementById('floorLabel');

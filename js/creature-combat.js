@@ -45,8 +45,37 @@ function creatureMoveList(ent){
 function creatureCombatNotice(message){
  document.getElementById('gmCreatureStatus').textContent=translateSiteText(message);
 }
+function gmFlightCreature(){
+ if(state.mode!=='gm')return null;
+ const selected=gmActors().find(actor=>actor.id===(gmPreviewId||gmControlledId||state.selectedEntityId));
+ return selected?.hp>0&&creatureCanFly(selected)?selected:null;
+}
+
+function refreshCreatureFlightControls(){
+ const ent=gmFlightCreature();
+ const panel=document.getElementById('gmFlightControls');
+ panel.hidden=!ent;
+ if(!ent)return;
+ const flying=creatureIsFlying(ent);
+ const level=floorLevel(getScene(),ent.floor);
+ document.getElementById('gmFlightTitle').textContent=sessionLabel('Voo','飞行')+' · '+ent.name;
+ const toggle=document.getElementById('gmCreatureFlight');
+ toggle.textContent=flying?sessionLabel('Pousar','降落'):sessionLabel('Decolar','起飞');
+ toggle.setAttribute('aria-pressed',String(flying));
+ toggle.disabled=actorIncapacitated(ent)||Boolean(ent.sleepPose||ent.seatPose);
+ const rise=document.getElementById('gmFlightRise'),descend=document.getElementById('gmFlightDescend');
+ rise.textContent=sessionLabel('Subir ▲','上升 ▲');
+ descend.textContent=sessionLabel('Descer ▼','下降 ▼');
+ rise.disabled=!flying||level>=1;
+ descend.disabled=!flying||level<=0;
+}
+
+function creatureFlightNotice(message){
+ document.getElementById('gmFlightStatus').textContent=message;
+}
+
 function toggleCreatureFlight(){
- const ent=gmCombatCreature();
+ const ent=gmFlightCreature();
  if(!ent||!creatureCanFly(ent)||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose)return;
  const scene=getScene(),landing=creatureIsFlying(ent);
  const floor=scene.floors[ent.floor];
@@ -56,14 +85,15 @@ function toggleCreatureFlight(){
      !tokenBlocksStep(ent,ent.x,ent.y):
    canFlyAt(ent,scene,ent.floor,ent.x,ent.y);
  if(!possible){
-   creatureCombatNotice(landing?sessionLabel('Pouse em terreno livre e seco.','请在空旷的干地上降落。'):
+   creatureFlightNotice(landing?sessionLabel('Pouse em terreno livre e seco.','请在空旷的干地上降落。'):
      sessionLabel('Não há espaço para decolar aqui.','这里没有足够空间起飞。'));
    return;
  }
  beginEdit();
  ent.creature={...ent.creature,flying:!landing};
  finishEdit();saveBank();
- refreshCreatureCombatControls();
+ creatureFlightNotice('');
+ refreshCreatureFlightControls();
 }
 
 function creatureAttackLevelAllowed(attacker,target,ranged=false){
@@ -93,11 +123,7 @@ function refreshCreatureCombatControls(){
  const ent=gmCombatCreature();
  const toggle=document.getElementById('gmCreatureAuto');
  document.getElementById('gmCreatureCombat').hidden=!ent;
- const flight=document.getElementById('gmCreatureFlight');
- const flying=ent&&creatureIsFlying(ent);
- flight.hidden=!creatureCanFly(ent);
- flight.textContent=flying?sessionLabel('Pousar','降落'):sessionLabel('Decolar','起飞');
- flight.setAttribute('aria-pressed',String(Boolean(flying)));
+ refreshCreatureFlightControls();
  if(displayedCreature!==ent){
    displayedCreature=ent;
    const select=document.getElementById('gmCreatureMove');

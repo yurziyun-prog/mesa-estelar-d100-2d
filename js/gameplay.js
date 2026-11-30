@@ -608,6 +608,7 @@ function getSelectedEntity() {
 }
 
 function updateUI() {
+  refreshCreatureFlightControls();
   const ent = getSelectedEntity();
   document.getElementById('characterLeftPanel').classList.toggle('hidden',state.mode==='architect');
   document.getElementById('characterSkillsPanel').classList.toggle('hidden',state.mode==='gm'&&!getGmControlledEntity());

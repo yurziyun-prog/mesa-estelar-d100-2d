@@ -36,7 +36,7 @@ const creatureFormSpecies={
 };
 
 function trumpetDragonVariant(key){
- const match=/^dragao_trombeta_(alado|corredor)_(domesticado|selvagem)$/.exec(key);
+ const match=/^dragao_trombeta_(alado|corredor)(?:_(domesticado|selvagem))?(?:_\d+)?$/.exec(key);
  return match?{winged:match[1]==='alado',tame:match[2]==='domesticado'}:null;
 }
 
