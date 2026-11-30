@@ -120,11 +120,15 @@ function selectProp(prop) {
 
 function changeFloor(delta) {
  const scene=getScene(),level=floorLevel(scene,state.currentFloor);
- const next=floorIndexForLevel(scene,level+delta,state.mode==='architect');
  const actor=state.mode==='gm'?getGmControlledEntity():null;
- if(actor&&creatureIsFlying(actor)){
+ const nextLevel=level+delta;
+ const flying=actor&&creatureIsFlying(actor);
+ const previousCount=scene.floors.length;
+ const next=floorIndexForLevel(scene,nextLevel,state.mode==='architect'||flying&&nextLevel===1,actor);
+ if(flying){
    const before={x:actor.x,y:actor.y,floor:actor.floor};
-   if(next<0||!changeCreatureFlightFloor(actor,scene,next)){
+   if(next<0||nextLevel<0||nextLevel>1||!changeCreatureFlightFloor(actor,scene,next)){
+     if(scene.floors.length>previousCount)scene.floors.pop();
      creatureCombatNotice(sessionLabel('Passagem aérea bloqueada.','这里无法升降。'));
      return;
    }

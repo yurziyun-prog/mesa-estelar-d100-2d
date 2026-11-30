@@ -386,7 +386,7 @@ function drawCharacterAppearance(g,ent,stride=0,rear=false,facingX=0){
  if(ent.creature){
    if(drawNesCreature(g,ent,stride,facingX))return;
    const now=performance.now(),pose=tokenBattlePose(ent,now);
-   const design={...ent.creature,sex:ent.sex,scale:creatureRenderScale(ent),
+   const design={...ent.creature,flying:creatureIsFlying(ent),sex:ent.sex,scale:creatureRenderScale(ent),
      individualSeed:ent.creature.individualSeed??(ent.spawnedFrom?creatureIndividualSeed(ent.id):undefined)};
    drawMesaCreature(g,design,stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?now:null,
      rear,pose?.tentacle?pose:pose?.kind==='melee',facingX);

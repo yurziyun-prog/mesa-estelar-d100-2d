@@ -45,10 +45,59 @@ function creatureMoveList(ent){
 function creatureCombatNotice(message){
  document.getElementById('gmCreatureStatus').textContent=translateSiteText(message);
 }
+function toggleCreatureFlight(){
+ const ent=gmCombatCreature();
+ if(!ent||!creatureCanFly(ent)||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose)return;
+ const scene=getScene(),landing=creatureIsFlying(ent);
+ const floor=scene.floors[ent.floor];
+ const possible=landing?
+   (floorLevel(scene,ent.floor)<=0||hasBuiltFloorAt(floor,ent.x,ent.y))&&
+     !waterDepthAt(floor,ent.x,ent.y)&&canMoveTo(ent.floor,ent.x,ent.y,false,null,null,ent)&&
+     !tokenBlocksStep(ent,ent.x,ent.y):
+   canFlyAt(ent,scene,ent.floor,ent.x,ent.y);
+ if(!possible){
+   creatureCombatNotice(landing?sessionLabel('Pouse em terreno livre e seco.','请在空旷的干地上降落。'):
+     sessionLabel('Não há espaço para decolar aqui.','这里没有足够空间起飞。'));
+   return;
+ }
+ beginEdit();
+ ent.creature={...ent.creature,flying:!landing};
+ finishEdit();saveBank();
+ refreshCreatureCombatControls();
+}
+
+function creatureAttackLevelAllowed(attacker,target,ranged=false){
+ if(attacker.sceneId!==target.sceneId)return false;
+ const scene=state.scenes[attacker.sceneId]||getScene();
+ const a=floorLevel(scene,attacker.floor),b=floorLevel(scene,target.floor);
+ if(Math.abs(a-b)>1)return false;
+ const airborneTarget=creatureIsFlying(target)&&b>0;
+ if(a!==b&&!airborneTarget)return false;
+ return !airborneTarget||ranged||creatureIsRooted(attacker)||creatureIsFlying(attacker)&&a===b;
+}
+
+function creatureAttackLineBlocked(attacker,target,floor){
+ const dx=target.x-attacker.x,dy=target.y-attacker.y;
+ if(attacker.floor===target.floor)return crossesWall(floor,attacker.x,attacker.y,target.x,target.y);
+ const scene=state.scenes[attacker.sceneId]||getScene();
+ const upper=scene.floors[target.floor];
+ if(!upper)return true;
+ const x=attacker.x+dx*.5,y=attacker.y+dy*.5;
+ return flightRoofAt(scene,upper,x,y)||onStructureTop(scene,target.floor,x,y)||
+   upper.areas.some(area=>isStructuralSlab(area)&&pointInArchitectArea(area,x,y))||
+   (upper.buildings||[]).some(room=>room.hasFloor&&buildingDistance(x,y,room)<=0)||
+   crossesWall(floor,attacker.x,attacker.y,x,y)||crossesWall(upper,x,y,target.x,target.y);
+}
+
 function refreshCreatureCombatControls(){
  const ent=gmCombatCreature();
  const toggle=document.getElementById('gmCreatureAuto');
  document.getElementById('gmCreatureCombat').hidden=!ent;
+ const flight=document.getElementById('gmCreatureFlight');
+ const flying=ent&&creatureIsFlying(ent);
+ flight.hidden=!creatureCanFly(ent);
+ flight.textContent=flying?sessionLabel('Pousar','降落'):sessionLabel('Decolar','起飞');
+ flight.setAttribute('aria-pressed',String(Boolean(flying)));
  if(displayedCreature!==ent){
    displayedCreature=ent;
    const select=document.getElementById('gmCreatureMove');
@@ -88,8 +137,8 @@ function setCreatureAutonomy(enabled){
 }
 
 function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
- if(attacker.hp<=0||target.hp<=0||Math.hypot(target.x-attacker.x,target.y-attacker.y)>creatureAttackReach(attacker)||
-   crossesWall(floor,attacker.x,attacker.y,target.x,target.y))return false;
+ if(attacker.hp<=0||target.hp<=0||!creatureAttackLevelAllowed(attacker,target)||Math.hypot(target.x-attacker.x,target.y-attacker.y)>creatureAttackReach(attacker)||
+   creatureAttackLineBlocked(attacker,target,floor))return false;
  if((creatureAttackReady.get(attacker)||0)>now||!canStartStressedAttack(attacker))return false;
  creatureAttackReady.set(attacker,now+1800);
  const chance=Math.max(5,Math.min(95,attacker.skillsD100?.find(s=>(move?.skill?s.name===move.skill:/combate desarmado/i.test(s.name))&&Number.isFinite(s.total))?.total||
@@ -127,7 +176,7 @@ function creatureAttackReach(attacker){
 function handleCreatureAttackClick(x,y){
  const attacker=gmCreatureAttack;
  if(!attacker)return false;
- const target=gmActors().filter(ent=>ent!==attacker&&ent.hp>0&&(ent.type==='pc'||ent.type==='npc'||combatCreature(ent))&&
+ const target=state.entities.filter(ent=>ent!==attacker&&ent.hp>0&&creatureAttackLevelAllowed(attacker,ent)&&(ent.type==='pc'||ent.type==='npc'||combatCreature(ent))&&
    (Math.hypot(ent.x-x,ent.y-y)<24||Math.hypot(ent.x-x,ent.y-creatureHoverHeight(ent,performance.now())-y)<22))
    .sort((a,b)=>Math.hypot(a.x-x,a.y-7-y)-Math.hypot(b.x-x,b.y-7-y))[0];
  if(!gmActors().includes(attacker)||!target){
@@ -141,12 +190,12 @@ function handleCreatureAttackClick(x,y){
  return true;
 }
 function advanceCreatureAttack(attacker,target,floor,now,elapsed,move=null,hunt=false){
- if(crossesWall(floor,attacker.x,attacker.y,target.x,target.y))return 'blocked';
+ if(!creatureAttackLevelAllowed(attacker,target)||creatureAttackLineBlocked(attacker,target,floor))return 'blocked';
  const dx=target.x-attacker.x,dy=target.y-attacker.y,distance=Math.hypot(dx,dy);
  if(distance<=creatureAttackReach(attacker)){
    return creatureMeleeAttack(attacker,target,floor,now,move,hunt)?'done':'waiting';
  }
- return !creatureIsRooted(attacker)&&moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
+ return attacker.floor===target.floor&&!creatureIsRooted(attacker)&&moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
 }
 function moveCreatureToward(attacker,dx,dy,distance,elapsed){
  const speed=Math.min(4,distance,elapsed*65);
@@ -225,7 +274,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
    }
  }
  if(attacker.attitude==='Hostil'){
-   const target=closestCreatureTarget(attacker,players,floor,creatureIsRooted(attacker)?creatureAttackReach(attacker):170);
+   const target=closestCreatureTarget(attacker,players.filter(player=>creatureAttackLevelAllowed(attacker,player)),floor,creatureIsRooted(attacker)?creatureAttackReach(attacker):170);
    if(target)return {target};
  }
  if(!neutral||!creatureIsOrganic(attacker)||(attacker.hunger??100)>30)return null;
@@ -261,7 +310,7 @@ function updateCreatureAutonomy(elapsed){
  const orderedAttacker=gmCreatureOrder?.attacker;
  if(gmCreatureOrder){
    const {attacker,target,move}=gmCreatureOrder;
-   if(state.mode!=='gm'||attacker.hp<=0||!actors.includes(attacker)||!actors.includes(target)||target.hp<=0)gmCreatureOrder=null;
+   if(state.mode!=='gm'||attacker.hp<=0||!actors.includes(attacker)||!state.entities.includes(target)||!creatureAttackLevelAllowed(attacker,target)||target.hp<=0)gmCreatureOrder=null;
    else {
      const result=advanceCreatureAttack(attacker,target,floor,now,elapsed,move);
      if(result==='done'||result==='blocked')gmCreatureOrder=null;
@@ -277,7 +326,9 @@ function updateCreatureAutonomy(elapsed){
      if(seconds>=30){attacker.hunger=Math.max(0,(attacker.hunger??100)-1);creatureHungerClock.set(attacker,seconds-30);}
      else creatureHungerClock.set(attacker,seconds);
    }
-   const behaviour=chooseCreatureBehaviour(attacker,actors,players,floor,now);
+   const reachablePlayers=creatureIsRooted(attacker)?state.entities.filter(target=>
+     target.type==='pc'&&target.hp>0&&creatureAttackLevelAllowed(attacker,target)):players;
+   const behaviour=chooseCreatureBehaviour(attacker,actors,reachablePlayers,floor,now);
    if(!behaviour)continue;
    if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
    else if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);

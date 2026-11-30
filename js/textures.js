@@ -800,7 +800,9 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     if(chimney.source<level&&level<chimney.top.level)drawChimneySection(chimney.prop,false);
   }
 
-  const tokens=state.entities.filter(e=>e.sceneId===state.activeSceneId&&e.floor===floorIdx);
+  const tokens=state.entities.filter(e=>e.sceneId===state.activeSceneId&&(e.floor===floorIdx||
+    state.mode!=='architect'&&floorIdx===state.currentFloor&&creatureIsFlying(e)&&
+      floorLevel(sc,e.floor)===level+1));
   const actors=tokens.flatMap(ent=>[
     {ent,y:ent.y+(ent.creature?creatureMapWidth(ent)*.16:14),pet:false},
     ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?

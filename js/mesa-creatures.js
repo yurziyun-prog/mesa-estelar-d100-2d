@@ -122,8 +122,13 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
    });
  };
  const wing=far=>{
-   const tip=-20+sway*(far?2:3);
+   const folded=trumpet&&!trumpet.flying;
+   const tip=folded?-12:-20+sway*(far?2:3);
    const membrane=trumpet?(trumpet.tame?'#94a77e':'#aa7868'):'#83a6a6';
+   if(folded){
+     avatarShape(g,far?shadeAvatarColor(membrane,0,.28):membrane,[[3,-5],[-5,-10],[-19,tip],[-15,-6],[-19,-3],[-9,-3],[-8,0]]);
+     return;
+   }
    avatarShape(g,far?shadeAvatarColor(membrane,0,.28):membrane,
     [[1,-3],[-8,-11],[-24,tip],[-20,-9],[-15,-12],[-11,0],[-6,-5],[0,1]]);
    if(!far)line(shadow,1,[[1,-3],[-8,-10],[-24,tip]]);
@@ -723,7 +728,8 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
    g.restore();
    return;
  }
- const trumpet=trumpetDragonVariant(key);
+ const variant=trumpetDragonVariant(key);
+ const trumpet=variant&&{...variant,flying:design.flying};
  if(trumpet||['beast','reptile','insect','winged','mist'].includes(form)&&key!=='cila'){
    drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,facingX<0||!facingX&&rear,attacking);
    g.restore();
@@ -889,13 +895,18 @@ function creatureIsRooted(ent){
  return Boolean(ent.creature&&creatureArtKey(ent)==='cila');
 }
 
-function creatureIsFlying(ent){
- if(!ent.creature||ent.hp<=0||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose)return false;
+function creatureCanFly(ent){
+ if(!ent?.creature)return false;
  const key=creatureArtKey(ent);
  const variant=trumpetDragonVariant(key);
  if(variant)return variant.winged;
  return !/galinha|hen/.test(key)&&
    (ent.creature.form==='winged'||['moth','pterosaur','wasp'].includes(mesaFieldSpecies[key]));
+}
+
+function creatureIsFlying(ent){
+ if(!creatureCanFly(ent)||ent.hp<=0||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose)return false;
+ return ent.creature.flying??!trumpetDragonVariant(creatureArtKey(ent));
 }
 
 function creatureHoverHeight(ent,now){

@@ -252,12 +252,12 @@ function combatCreature(ent){
 function selectedCombatCreature(actor){
  if(!actor||combatTarget?.actor!==actor||actor.sceneId!==state.activeSceneId||actor.floor!==state.currentFloor)return null;
  const target=combatTarget.target;
- return state.entities.includes(target)&&target.sceneId===actor.sceneId&&target.floor===actor.floor?target:null;
+ return state.entities.includes(target)&&creatureAttackLevelAllowed(actor,target,true)?target:null;
 }
 function targetCreatureAt(actor,x,y){
  let selected=null,distance=Infinity;
  for(const ent of state.entities){
-   if(ent===actor||ent.sceneId!==actor.sceneId||ent.floor!==actor.floor||!combatCreature(ent))continue;
+   if(ent===actor||!creatureAttackLevelAllowed(actor,ent,true)||!combatCreature(ent))continue;
    const radius=(ent.creature?creatureMapWidth(ent)/2:27)+3;
    const dx=(x-ent.x)/radius,dy=(y-ent.y+creatureHoverHeight(ent,performance.now()))/radius;
    const score=dx*dx+dy*dy;
@@ -300,8 +300,10 @@ function fireAtCreature(actor,floor,target,weapon){
  if(target.hp<=0){worldNotice('Criatura já derrotada.');return true;}
  if(actor.hp<=0){worldNotice('Personagem caído. O Mestre pode restaurar seus PV.');return true;}
  if(!weapon){worldNotice('Equipe uma arma de disparo.');return true;}
- if(!shotWithinMapRange(Math.hypot(target.x-actor.x,target.y-actor.y),weapon))return true;
- if(crossesWall(floor,actor.x,actor.y,target.x,target.y)){worldNotice('Uma parede bloqueia o alvo.');return true;}
+ if(!creatureAttackLevelAllowed(actor,target,true))return true;
+ const altitude=actor.floor===target.floor?0:LEVEL_METRES*MAP_UNITS_PER_METER;
+ if(!shotWithinMapRange(Math.hypot(target.x-actor.x,target.y-actor.y,altitude),weapon))return true;
+ if(creatureAttackLineBlocked(actor,target,floor)){worldNotice('Uma parede bloqueia o alvo.');return true;}
  if(!canStartStressedAttack(actor)){worldNotice(actorIncapacitated(actor)?exertionMessage(actor):(siteLanguage==='zh-CN'?'还没准备好再次攻击。':'Aguarde para atacar novamente.'));return true;}
  const chance=mapWeaponHitChance(actor,weapon);
  const roll=Math.floor(Math.random()*100)+1;

@@ -527,7 +527,7 @@ function cloudLiveSceneData(scene,sceneId){
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
   id:actor.id,equipmentLights:actor.equipmentLights||{},wearableColors:actor.wearableColors||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
-  ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor)}:{})}:{})
+  ...(actor.type==='npc'?{floor:actor.floor,level:scene.floors[actor.floor]?.level??0,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor),creatureFlying:actor.creature.flying??null}:{})}:{})
  }));
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
   prop.type==='fruitTree'&&prop.harvestDay===worldDay()).map(({x,y,harvestDay})=>({x,y,harvestDay})));
@@ -618,10 +618,18 @@ function applyCloudLiveScene(sceneId,data){
   if(actor.type==='npc'){
    applyCloudAppearance(actor,status.appearance);
    if(Number.isFinite(status.creatureScale))actor.publishedCreatureScale=status.creatureScale;
+   if(actor.creature&&Object.hasOwn(status,'creatureFlying')){
+    if(typeof status.creatureFlying==='boolean')actor.creature.flying=status.creatureFlying;
+    else delete actor.creature.flying;
+   }
   }
-  if(actor.type==='npc'&&scene.floors[status.floor]){
-   actor.floor=status.floor;
-   applyCloudCampaignPosition(actor,status);
+  if(actor.type==='npc'){
+   const index=Number.isInteger(status.level)?
+     floorIndexForLevel(scene,status.level,creatureIsFlying(actor)&&status.level===1,actor):status.floor;
+   if(scene.floors[index]){
+    actor.floor=index;
+    applyCloudCampaignPosition(actor,status);
+   }
   }
  }
  if(sheetChanged)updateUI();
