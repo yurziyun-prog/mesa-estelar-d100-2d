@@ -359,9 +359,9 @@ function drawInsectBody(g,a,ent,half,hips,cloth,stride){
  if(equipped.waist){g.fillStyle='#ced5df';g.fillRect(-2,6,4,3);}
 }
 
-function drawCharacterAppearance(g,ent,stride=0,rear=false){
+function drawCharacterAppearance(g,ent,stride=0,rear=false,facingX=0){
  if(ent.facilityPatrol&&!rear){drawFacilityRobot(g,ent,stride);return;}
- if(ent.creature){drawMesaCreature(g,{...ent.creature,scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null,rear,tokenBattlePose(ent,performance.now())?.kind==='melee');return;}
+ if(ent.creature){drawMesaCreature(g,{...ent.creature,scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null,rear,tokenBattlePose(ent,performance.now())?.kind==='melee',facingX);return;}
  const a=characterAppearance(ent);
  const {form,sex,height,shoulders:half,hips,waist,arms}=characterAnatomy(ent,a);
  const equipped=effectiveWornEquipment(ent);

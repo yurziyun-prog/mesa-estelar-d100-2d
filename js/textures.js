@@ -953,7 +953,7 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
     ctx.fillStyle=hostile?'#f45d54':'#fff5d8';
     for(const x of [-4,4]){ctx.beginPath();ctx.arc(x,-8,2,0,7);ctx.fill();}
     if(beast){ctx.strokeStyle=body;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(8,5);ctx.lineTo(19,13);ctx.stroke();}
-  }else drawCharacterAppearance(ctx,ent,stride,ent.facingY<0);
+  }else drawCharacterAppearance(ctx,ent,stride,ent.facingY<0,ent.facingX||0);
   ctx.restore();
   if(immersed){
     const phase=terrainMotionPreference.matches?0:(now%900)/900;
