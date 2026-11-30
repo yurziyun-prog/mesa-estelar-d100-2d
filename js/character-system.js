@@ -359,9 +359,9 @@ function drawInsectBody(g,a,ent,half,hips,cloth,stride){
  if(equipped.waist){g.fillStyle='#ced5df';g.fillRect(-2,6,4,3);}
 }
 
-function drawCharacterAppearance(g,ent,stride=0){
- if(ent.facilityPatrol){drawFacilityRobot(g,ent,stride);return;}
- if(ent.creature){drawMesaCreature(g,{...ent.creature,scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null);return;}
+function drawCharacterAppearance(g,ent,stride=0,rear=false){
+ if(ent.facilityPatrol&&!rear){drawFacilityRobot(g,ent,stride);return;}
+ if(ent.creature){drawMesaCreature(g,{...ent.creature,scale:creatureRenderScale(ent)},stride,creatureArtKey(ent),ent.hp>0&&!terrainMotionPreference.matches?performance.now():null,rear);return;}
  const a=characterAppearance(ent);
  const {form,sex,height,shoulders:half,hips,waist,arms}=characterAnatomy(ent,a);
  const equipped=effectiveWornEquipment(ent);
@@ -374,7 +374,7 @@ function drawCharacterAppearance(g,ent,stride=0){
  const outfit=equipped.body?(characterItems[equipped.body]?.armor?'uniform':'travel'):professionOutfit(ent.role);
  g.save();
  g.translate(0,18*(1-height));g.scale(1,height);
- if(equipped.pack){
+ if(equipped.pack&&!rear){
    const large=characterItems[equipped.pack]?.capacity>=16;
    avatarShape(g,large?'#735137':'#8a6948',[[-half-4,-8],[-half, -12],[half,-12],[half+4,-8],
      [half+4,5],[half,10],[-half,10],[-half-4,5]]);
@@ -495,6 +495,11 @@ function drawCharacterAppearance(g,ent,stride=0){
      g.beginPath();g.moveTo(side*(half-3),-9);g.lineTo(side*(half-3),4);g.stroke();
    }
  }
+ if(rear){
+   drawCharacterRearDetails(g,ent,a,equipped,cloth,half,hips,stride);
+   g.restore();
+   return;
+ }
  const helmet=characterItems[equipped.head];
  const hat=helmet&&!helmet.armor&&/chapeu|gorro/.test(normalizeEquipmentName(equipped.head));
  const cowboyHat=helmet?.data?.id==='chapeu_cauboi';
@@ -515,6 +520,44 @@ function drawCharacterAppearance(g,ent,stride=0){
    g.save();g.scale(-1,1);drawCharacterHeldItem(g,equipped.leftHand,half+4,8-stride);g.restore();
  }
  g.restore();
+}
+
+function drawCharacterRearDetails(g,ent,a,equipped,cloth,half,hips,stride){
+ const {form}=characterAnatomy(ent,a);
+ const body=characterItems[equipped.body];
+ const cloak=body?.data?.id==='capa_viajante';
+ avatarShape(g,cloth,cloak?
+   [[-half,-8],[half,-8],[hips+5,12],[0,15],[-hips-5,12]]:
+   [[-half,-8],[half,-8],[hips,8],[-hips,8]]);
+ g.strokeStyle=shadeAvatarColor(cloth,0,.3);g.lineWidth=1;
+ g.beginPath();g.moveTo(0,-7);g.lineTo(0,cloak?12:7);g.stroke();
+ if(equipped.pack){
+   const width=characterItems[equipped.pack]?.capacity>=16?11:8;
+   avatarShape(g,'#775337',[[-width,-7],[-width+3,-10],[width-3,-10],[width,-7],[width,8],[width-3,11],[-width+3,11],[-width,8]]);
+   avatarShape(g,'#ab8059',[[-width,-7],[width,-7],[width-1,-1],[0,2],[-width+1,-1]]);
+   g.fillStyle='#d3ac77';g.fillRect(-1,-1,2,5);
+   g.fillStyle='#583c2c';g.fillRect(-width+2,6,width*2-4,2);
+ }
+ const head=equipped.head;
+ const item=characterItems[head];
+ const hat=item&&!item.armor&&/chapeu|gorro/.test(normalizeEquipmentName(head));
+ const helmet=item?.armor||!hat&&a.helmet!=='none'&&!(fullBodyArmorName(ent)&&ent.armorHelmetOff===fullBodyArmorName(ent));
+ const headColor=helmet?wearableItemColor(ent,head,item?.color||a.helmetColor):
+   ['dragon','crocodile','reptilian','insect','robot'].includes(form)||a.hairStyle==='shaved'?a.skin:a.hair;
+ avatarShape(g,headColor,[[-9,-19],[-5,-24],[5,-24],[9,-19],[8,-11],[4,-8],[-4,-8],[-8,-11]]);
+ if(helmet){
+   g.fillStyle=shadeAvatarColor(headColor,0,.35);g.fillRect(-6,-13,12,2);
+ }else if(a.hairStyle==='long'&&!hat&&!['dragon','crocodile','reptilian','insect','robot'].includes(form)){
+   avatarShape(g,a.hair,[[-8,-17],[8,-17],[8,-7],[5,-3],[-6,-4],[-9,-8]]);
+ }
+ if(hat){
+   const cowboy=item.data?.id==='chapeu_cauboi';
+   drawWornHat(g,cowboy,wearableItemColor(ent,head,cowboy?'#805d45':'#57718d'));
+ }
+ if(equipped.leftHand)drawCharacterHeldItem(g,equipped.leftHand,half+4,8+stride);
+ if(equipped.hand){
+   g.save();g.scale(-1,1);drawCharacterHeldItem(g,equipped.hand,half+4,8-stride);g.restore();
+ }
 }
 
 function characterHandStyle(name){

@@ -67,7 +67,7 @@ function mesaCreatureDesign(sheet,seed){
  const palette=['#6c825e','#587b87','#896b5b','#82748d','#a18452','#587268'];
  return {form,scale,seed,color:profile?.color||palette[seed%palette.length]};
 }
-function drawMesaCreature(g,design,stride,key,time=null){
+function drawMesaCreature(g,design,stride,key,time=null,rear=false){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
  const form=profile?.form||design.form,color=profile?.color||design.color;
@@ -88,11 +88,13 @@ function drawMesaCreature(g,design,stride,key,time=null){
  };
  const sway=(phase,amount)=>time===null?0:Math.sin(time/880+seed%19+phase)*amount;
  const eye=(x,y)=>{
+   if(rear&&form==='humanoid')return;
    ellipse(x,y,1.6,1.5,'#ffd27f');
    g.fillStyle='#272626';g.fillRect(x-.32,y-.8,.64,1.65);
  };
  g.save();
  g.scale(scale,scale);
+ if(rear&&form!=='humanoid')g.rotate(Math.PI);
  if(form==='mist'){
    g.save();
    for(let i=0;i<3;i++){
