@@ -965,17 +965,19 @@ const productSymbols=[
  [/capacete/,'⛑️'],[/luva/,'🧤'],[/bota/,'🥾'],[/oculos/,'🥽'],
  [/isqueiro|fosforo/,'🔥'],[/barraca|tenda|abrigo/,'⛺'],
  [/carregador|bateria|celula de energia/,'🔋'],[/microscopio/,'🔬'],
- [/cantil|garrafa/,'🍶'],[/estojo|maleta/,'🧰'],[/seringa|injetor/,'💉']
+ [/cantil|garrafa/,'🍶'],[/estojo|maleta/,'🧰'],[/seringa|injetor/,'💉'],[/kit medico|primeiros socorros/,'🩹'],
+ [/nanogel|cura/,'🧬'],[/racao|provisoes/,'🥫'],[/repar|manutencao/,'🔧'],
+ [/bloco|lingote/,'🧱'],[/amuleto|reliquia/,'🔮']
 ];
 
-function catalogItemImage(name){
- const icon=inventoryIcon(name);
+function catalogItemImage(icon){
  return icon.art?'assets/item-icons/'+icon.art+(icon.extension||'.webp'):'';
 }
 
-function inventoryIcon(name){
+function inventoryIcon(name,productId){
  const item=characterItems[name];
- const id=item?.data?.id;
+ const id=productId||item?.data?.id||name.normalize('NFD')
+  .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
  if(weaponProductSprites.has(id))return {art:id,extension:'.png'};
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const art=[
@@ -1082,15 +1084,17 @@ function renderCharacterEquipment(ent){
    const name=storedName||ent.inventory[index];
    if(slot)button.dataset.slot=slot;
    const illustration=name?clothingInventoryIcon(name):null;
-   const {art,symbol}=name&&!illustration?inventoryIcon(name):{};
+   const artwork=name&&!illustration?inventoryIcon(name):{};
+   const {art,symbol}=artwork;
    if(illustration)button.append(illustration);
    if(!name&&slot)button.append(emptyEquipmentIcon(slot));
    if(art||symbol){
      const icon=document.createElement(art?'img':'span');
      icon.className='inventory-icon';
      icon.setAttribute('aria-hidden','true');
-     if(art){icon.src=catalogItemImage(name);icon.alt='';icon.draggable=false;}
+     if(art){icon.src=catalogItemImage(artwork);icon.alt='';icon.draggable=false;}
      else icon.textContent=symbol;
+     if(artwork.extension==='.png')icon.classList.add('weapon-product-sprite');
      button.append(icon);
    }
    const title=name?characterItemName(name):label;
@@ -1418,12 +1422,13 @@ function marketItemArtwork(item){
  const art=illustration||document.createElement('span');
  art.classList.add('market-art');
  if(illustration)return art;
- const icon=inventoryIcon(item.nome);
- const source=custom||catalogItemImage(item.nome);
+ const icon=inventoryIcon(item.nome,item.id);
+ const source=custom||catalogItemImage(icon);
  if(source){
   const image=document.createElement('img');
   image.alt='';
   image.src=source;
+  if(!custom&&icon.extension==='.png')image.className='weapon-product-sprite';
   image.addEventListener('error',()=>{art.textContent=icon.symbol||'📦';},{once:true});
   art.append(image);
  }else art.textContent=icon.symbol||'📦';
