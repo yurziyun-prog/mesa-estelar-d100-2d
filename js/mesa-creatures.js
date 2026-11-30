@@ -269,29 +269,48 @@ function drawMesaHorror(g,key,stride,rear,attacking){
    else g.lineTo(...points[1]);
    g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.stroke();
  };
- const reach=attacking?3:0;
+ const reach=attacking?4:0;
  const leftFoot=17+stride,rightFoot=17-stride;
- const shoulders=dominant?13:swollen?11:7;
- const waist=swollen?12:dominant?6:4;
- const crown=dominant?-21:swollen?-13:-17;
- contour(skin,()=>{
-   g.moveTo(-4,crown+4);
-   g.bezierCurveTo(-5,crown-5,6,crown-4,6,crown+4);
-   g.quadraticCurveTo(shoulders,crown+1,shoulders,-5);
-   g.quadraticCurveTo(shoulders+4,-2,shoulders+6,8+reach);
-   g.quadraticCurveTo(shoulders+4,14+reach,shoulders+1,9+reach);
-   g.quadraticCurveTo(shoulders,-1,waist,4);
-   g.quadraticCurveTo(waist+1,12,9,rightFoot);
-   g.quadraticCurveTo(6,rightFoot+3,3,rightFoot);
-   g.lineTo(0,7);
-   g.lineTo(-4,leftFoot);
-   g.quadraticCurveTo(-8,leftFoot+2,-10,leftFoot);
-   g.quadraticCurveTo(-waist-1,11,-waist,3);
-   g.quadraticCurveTo(-shoulders,0,-shoulders-1,8+reach);
-   g.quadraticCurveTo(-shoulders-5,13+reach,-shoulders-6,8+reach);
-   g.quadraticCurveTo(-shoulders-4,-6,-shoulders,-10);
-   g.quadraticCurveTo(-7,-12,-4,crown+4);
- });
+ const crown=dominant?-23:swollen?-11:-17;
+ if(dominant){
+   contour(skin,()=>{
+     g.moveTo(-4,-17);g.quadraticCurveTo(-4,-24,2,-24);
+     g.quadraticCurveTo(7,-24,7,-17);
+     g.bezierCurveTo(13,-18,18,-12,18,-7);
+     g.lineTo(22,7+reach);g.quadraticCurveTo(22,11+reach,17,11+reach);
+     g.lineTo(12,1);g.lineTo(8,6);
+     g.lineTo(11,rightFoot);g.lineTo(4,rightFoot+1);
+     g.lineTo(0,9);g.lineTo(-7,leftFoot);g.lineTo(-14,leftFoot);
+     g.quadraticCurveTo(-11,9,-8,4);
+     g.lineTo(-13,0);g.lineTo(-17,10+reach);
+     g.quadraticCurveTo(-21,12+reach,-22,8+reach);
+     g.lineTo(-18,-8);g.quadraticCurveTo(-14,-18,-4,-17);
+   });
+ }else if(swollen){
+   contour(skin,()=>{
+     g.moveTo(-6,-10);g.quadraticCurveTo(-3,-16,4,-12);
+     g.quadraticCurveTo(9,-15,14,-8);
+     g.quadraticCurveTo(20,-1,16,8+reach);
+     g.quadraticCurveTo(14,12+reach,10,10);
+     g.lineTo(10,rightFoot-1);g.quadraticCurveTo(6,rightFoot+1,2,rightFoot-1);
+     g.lineTo(1,12);g.lineTo(-4,12);g.lineTo(-6,leftFoot);g.lineTo(-13,leftFoot);
+     g.quadraticCurveTo(-12,11,-11,8);
+     g.quadraticCurveTo(-18,8+reach,-17,0);
+     g.quadraticCurveTo(-17,-8,-6,-10);
+   });
+ }else{
+   contour(skin,()=>{
+     g.moveTo(-9,-15);g.quadraticCurveTo(-9,-22,-3,-21);
+     g.quadraticCurveTo(2,-20,2,-14);
+     g.quadraticCurveTo(11,-15,12,-8);
+     g.lineTo(17,5+reach);g.quadraticCurveTo(16,10+reach,12,8+reach);
+     g.lineTo(7,-1);g.lineTo(4,5);g.lineTo(8,rightFoot+1);g.lineTo(2,rightFoot+1);
+     g.lineTo(-2,7);g.lineTo(-5,leftFoot);g.lineTo(-11,leftFoot);
+     g.lineTo(-6,4);g.lineTo(-8,-3);g.lineTo(-14,9);
+     g.quadraticCurveTo(-18,10,-17,6);g.lineTo(-13,-8);
+     g.quadraticCurveTo(-12,-12,-9,-15);
+   });
+ }
  if(swollen){
    for(const [x,y,r] of [[-8,-7,4.5],[8,-5,4],[-6,3,3.5],[4,2,5],[1,7,2.1],[-1,-6,2.6]]){
      mark(rear?-x:x,y,r,r*.77,'#57432e');
@@ -301,7 +320,7 @@ function drawMesaHorror(g,key,stride,rear,attacking){
  }else if(dominant){
    for(const side of [-1,1]){
      vein([[side*4,-12],[side*11,-17],[side*13,-15]],bright,1.5);
-     for(let i=0;i<3;i++)vein([[side*(15+i),7+reach],[side*(18+i),12+reach]],'#d0b89b',.9);
+     for(let i=0;i<3;i++)vein([[side*(17+i),8+reach],[side*(19+i),13+reach]],'#d0b89b',.9);
    }
    vein([[-6,-5],[0,-1],[6,-6]],dark,1.1);
  }else{
@@ -316,11 +335,11 @@ function drawMesaHorror(g,key,stride,rear,attacking){
  if(rear){
    vein([[0,crown+5],[-3,-2],[0,6]],dark,1.0);
  }else{
-   const eyeY=crown+1;
-   mark(-2.1,eyeY,1.35,.7,dominant?'#eebd65':'#d1c8ac');
-   if(dominant||swollen)mark(2.1,eyeY+.2,1.3,.65,dominant?'#eebd65':'#d1c8ac');
-   mark(.8,eyeY+3.7,dominant?3.5:2.6,attacking?2.3:1.25,'#372c2a');
-   if(dominant)for(const x of [-1.2,.5,2.1])mark(x,eyeY+3.4,.43,.7,'#dbc0a5');
+   const eyeY=crown+1, faceX=dominant?2:swollen?-.5:-5;
+   mark(faceX-2.1,eyeY,1.35,.7,dominant?'#eebd65':'#d1c8ac');
+   if(dominant||swollen)mark(faceX+2.1,eyeY+.2,1.3,.65,dominant?'#eebd65':'#d1c8ac');
+   mark(faceX,eyeY+3.7,dominant?3.5:2.6,attacking?2.3:1.25,'#372c2a');
+   if(dominant)for(const x of [-1.2,.5,2.1])mark(faceX+x,eyeY+3.4,.43,.7,'#dbc0a5');
  }
 }
 
@@ -891,7 +910,7 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
  // Keep the feet on the same map baseline while giving the dragon a taller silhouette.
  const baseline=flying?13:15;
  g.translate(0,baseline);
- g.scale(1,1.32);
+ g.scale(1,1.85);
  g.translate(0,-baseline);
  if(west)g.scale(-1,1);
  leg(false,true);leg(true,true);
