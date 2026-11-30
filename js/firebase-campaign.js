@@ -288,7 +288,7 @@ function saveCloudLocalLoadout(actor){
  try{
   if(guestAppearanceKey)localStorage.setItem(guestAppearanceKey+':equipment',JSON.stringify({
    equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null,equipmentLights:actor.equipmentLights||{},
-   inventoryCells:actor.inventoryCells||[]
+   inventoryCells:actor.inventoryCells||[],wearableColors:actor.wearableColors||{}
   }));
  }catch{
   worldNotice(sessionLabel('Não foi possível salvar o equipamento neste navegador.','无法在此浏览器保存装备。'));
@@ -409,6 +409,7 @@ function watchCloudWorldActions(cloud,id){
     actor.armorHelmetOff=result.armorHelmetOff;
     if(Number.isFinite(result.hunger))actor.hunger=result.hunger;
     actor.equipmentLights=result.equipmentLights||{};
+    if(result.wearableColors)actor.wearableColors=result.wearableColors;
     if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
     saveCloudLocalLoadout(actor);
    }else updateUI();
@@ -433,6 +434,7 @@ function applyCloudLoadoutCommand(actor,command){
   return true;
  }
  if(typeof name!=='string'||!actor.inventory.includes(name))return false;
+ if(operation==='color')return inActorSession(actor,()=>changeWearableColor(actor,name,command.color));
  const source=Object.hasOwn(characterSlots,fromSlot)&&actor.equipment?.[fromSlot]===name?fromSlot:null;
  if(operation==='stow'){
   if(!source||!Number.isInteger(index)||actor.inventory[index]!==name||
@@ -479,7 +481,7 @@ async function processCloudWorldAction(cloud,id,ref){
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
    inventoryCells:backpackLayout(actor),
    ...(loadoutChanged?{loadoutChanged:true,equipment:{...actor.equipment},armorHelmetOff:actor.armorHelmetOff??null,
-    equipmentLights:{...actor.equipmentLights},hunger:actor.hunger}:{})};
+    equipmentLights:{...actor.equipmentLights},wearableColors:{...actor.wearableColors},hunger:actor.hunger}:{})};
   const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
   if(effect){
    const {floor:effectFloor,until,...visual}=effect;
@@ -508,7 +510,7 @@ async function processCloudWorldAction(cloud,id,ref){
   tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
   tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
-    equipmentLights:result.equipmentLights,hunger:result.hunger??null}:{}),at:store.serverTimestamp()});
+    equipmentLights:result.equipmentLights,wearableColors:result.wearableColors||{},hunger:result.hunger??null}:{}),at:store.serverTimestamp()});
   tx.delete(ref);
  });
  hostActionResults.delete(ref.id);
@@ -524,7 +526,7 @@ function cloudLiveSceneData(scene,sceneId){
   x:door.x,y:door.y,orient:door.orient||'',open:Boolean(door.open)
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
-  id:actor.id,equipmentLights:actor.equipmentLights||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  id:actor.id,equipmentLights:actor.equipmentLights||{},wearableColors:actor.wearableColors||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor)}:{})}:{})
  }));
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
@@ -594,7 +596,10 @@ function applyCloudLiveScene(sceneId,data){
  for(const status of data.actors||[]){
   const actor=actors.get(status.id);
   if(!actor)continue;
-  if(actor.id!==cloudCampaign.actorId&&status.equipmentLights)actor.equipmentLights=status.equipmentLights;
+  if(actor.id!==cloudCampaign.actorId){
+   if(status.equipmentLights)actor.equipmentLights=status.equipmentLights;
+   if(status.wearableColors)actor.wearableColors=status.wearableColors;
+  }
   for(const field of ['seatPose','sleepPose','sleepBed'])if(Object.hasOwn(status,field)){
    if(actor===activeActor()&&JSON.stringify(actor[field]??null)!==JSON.stringify(status[field]))sheetChanged=true;
    actor[field]=status[field];
@@ -972,6 +977,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   try{
    const saved=appearanceKey?JSON.parse(localStorage.getItem(appearanceKey+':equipment')||'null'):null;
    if(saved?.equipment){
+    if(saved.wearableColors)actor.wearableColors=saved.wearableColors;
     if(Array.isArray(saved.inventoryCells))actor.inventoryCells=saved.inventoryCells;
     actor.equipment=Object.fromEntries(Object.entries(saved.equipment).filter(([slot,name])=>
      Object.hasOwn(characterSlots,slot)&&actor.inventory.includes(name)&&canEquipInSlot(name,slot)));

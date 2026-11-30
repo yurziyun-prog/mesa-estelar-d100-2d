@@ -369,7 +369,7 @@ function drawCharacterAppearance(g,ent,stride=0){
  const species=characterIdentity(ent).species;
  const cyborg=species==='Ciborgue';
  const imperial=species==='Robô imperial',piloted=species==='Robô pilotado';
- const cloth=characterItems[equipped.body]?.color||a.clothing;
+ const cloth=equipped.body?wearableItemColor(ent,equipped.body,characterItems[equipped.body]?.color||a.clothing):a.clothing;
  const traveler=characterItems[equipped.body]?.data?.id==='roupa_viajante';
  const outfit=equipped.body?(characterItems[equipped.body]?.armor?'uniform':'travel'):professionOutfit(ent.role);
  g.save();
@@ -395,7 +395,7 @@ function drawCharacterAppearance(g,ent,stride=0){
  const scaled=form==='dragon'||form==='crocodile';
  const mechanical=form==='robot';
  const leg=suit?cloth:mechanical?'#566b7e':scaled?a.skin:'#353e4e';
- const boots=suit?cloth:equipped.feet?'#664937':mechanical?'#394756':scaled?a.skin:'#242a36';
+ const boots=suit?cloth:equipped.feet?wearableItemColor(ent,equipped.feet,'#664937'):mechanical?'#394756':scaled?a.skin:'#242a36';
  g.lineCap='round';
  for(const side of [-1,1]){
    const lift=side*stride;
@@ -496,10 +496,11 @@ function drawCharacterAppearance(g,ent,stride=0){
    }
  }
  const helmet=characterItems[equipped.head];
+ const hat=helmet&&!helmet.armor&&/chapeu|gorro/.test(normalizeEquipmentName(equipped.head));
  const cowboyHat=helmet?.data?.id==='chapeu_cauboi';
- const headAppearance=helmet?.armor?{...a,helmet:'visor',helmetColor:helmet.color}:
-   cowboyHat||suit&&ent.armorHelmetOff===suit?{...a,helmet:'none'}:a;
- drawAvatarHead(g,headAppearance,form,cowboyHat?null:equipped.head,sex);
+ const headAppearance=helmet?.armor?{...a,helmet:'visor',helmetColor:wearableItemColor(ent,equipped.head,helmet.color)}:
+   hat||suit&&ent.armorHelmetOff===suit?{...a,helmet:'none'}:a;
+ drawAvatarHead(g,headAppearance,form,hat?null:equipped.head,sex);
  if(headAppearance.helmet==='none'){
    if(piloted){avatarShape(g,'#38606d',[[-7,-17],[-5,-22],[5,-22],[8,-16],[6,-10],[-6,-10]]);
      g.fillStyle='#8ed5df';g.fillRect(-4,-19,7,1.5);}
@@ -508,7 +509,7 @@ function drawCharacterAppearance(g,ent,stride=0){
      g.fillStyle='#dc6f58';g.fillRect(-5,-15.3,10,1.3);}
    if(species==='Humanoide parasitado')avatarShape(g,'#6d5463',[[0,-24],[9,-25],[12,-17],[8,-11],[4,-17]]);
  }
- if(cowboyHat)drawCowboyHat(g);
+ if(hat)drawWornHat(g,cowboyHat,wearableItemColor(ent,equipped.head,cowboyHat?'#805d45':'#57718d'));
  if(equipped.hand)drawCharacterHeldItem(g,equipped.hand,half+4,(form==='insect'?11:8)+stride);
  if(equipped.leftHand){
    g.save();g.scale(-1,1);drawCharacterHeldItem(g,equipped.leftHand,half+4,8-stride);g.restore();
@@ -884,17 +885,66 @@ function characterItemDetails(name){
 }
 
 const equipmentSlotIcons={head:'⛑️',body:'🛡️',feet:'🥾',hand:'🤚',leftHand:'✋',wrist:'⌚',waist:'🪢',pack:'🎒'};
-function drawCowboyHat(g){
- avatarShape(g,'#795439',[[-17,-19],[-15,-15],[-8,-15],[0,-17],[8,-15],[15,-15],[17,-19],[9,-20],[-9,-20]]);
- avatarShape(g,'#9b6a3f',[[-9,-18],[-8,-26],[-4,-27],[0,-25],[5,-27],[8,-25],[9,-18]]);
- g.fillStyle='#4d332b';g.fillRect(-8,-20,16,2);
+function drawWornHat(g,cowboy,color){
+ const brim=cowboy?[[-17,-19],[-14,-21],[-8,-19],[9,-19],[15,-21],[17,-22],[16,-17],[9,-15],[-10,-15]]:
+  [[-13,-20],[-8,-21],[8,-21],[13,-20],[11,-17],[-11,-17]];
+ const crown=cowboy?[[-9,-19],[-7,-26],[-3,-27],[0,-25],[5,-27],[8,-25],[9,-19]]:
+  [[-8,-20],[-6,-26],[5,-26],[8,-20]];
+ avatarShape(g,shadeAvatarColor(color,0,.25),brim);
+ avatarShape(g,color,crown);
+ g.fillStyle=shadeAvatarColor(color,255,.42);
+ g.fillRect(cowboy?-8:-7,-21,cowboy?16:14,1.6);
 }
-function armorPieceIcon(name,slot){
+
+function canColorWearable(name){
+ return ['head','body','feet'].includes(characterItems[name]?.slot);
+}
+function isWearableColor(value){
+ return typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+}
+function wearableItemColor(ent,name,fallback){
+ const selected=Object.hasOwn(ent.wearableColors||{},name)?ent.wearableColors[name]:null;
+ return isWearableColor(selected)?selected:fallback;
+}
+function changeWearableColor(ent,name,color){
+ if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||
+    !canColorWearable(name)||!ent.inventory.includes(name)||color!==null&&!isWearableColor(color))return false;
+ if(queueCloudLoadoutChange(ent,{operation:'color',name,color}))return true;
+ const local=canEditCloudLoadout(ent);
+ if(!local)beginEdit();
+ const colors=ent.wearableColors??={};
+ if(color===null)delete colors[name];
+ else colors[name]=color.toLowerCase();
+ if(local)saveCloudLocalLoadout(ent);
+ else{finishEdit();updateUI();saveBank();}
+ return true;
+}
+function wearableColorOption(ent,name){
+ return [sessionLabel('Escolher cor','选择颜色'),()=>openWearableColor(ent,name)];
+}
+function openWearableColor(ent,name){
+ const dialog=document.getElementById('wearableColorDialog'),form=dialog.querySelector('form');
+ const item=characterItems[name];
+ const defaultColor=item.slot==='feet'?'#664937':item.armor||!/chapeu|gorro/.test(normalizeEquipmentName(name))?item.color:
+  item.data?.id==='chapeu_cauboi'?'#805d45':'#57718d';
+ form.querySelector('h3').textContent=sessionLabel('Cor do equipamento','装备颜色');
+ form.querySelector('[data-color-item]').textContent=characterItemName(name);
+ form.elements.color.value=wearableItemColor(ent,name,defaultColor||'#664937');
+ form.elements.color.setAttribute('aria-label',sessionLabel('Cor','颜色'));
+ form.querySelector('[type=submit]').textContent=sessionLabel('Aplicar','应用');
+ const reset=form.querySelector('[data-default-color]');
+ reset.textContent=sessionLabel('Restaurar cor original','恢复原色');
+ form.querySelector('[data-cancel-color]').textContent=sessionLabel('Cancelar','取消');
+ reset.onclick=()=>{dialog.close();changeWearableColor(ent,name,null);};
+ form.onsubmit=event=>{event.preventDefault();dialog.close();changeWearableColor(ent,name,form.elements.color.value);};
+ dialog.showModal();
+}
+function armorPieceIcon(name,slot,colorOverride){
  const icon=document.createElement('canvas');
  icon.width=icon.height=72;
  icon.className='inventory-icon';
  icon.setAttribute('aria-hidden','true');
- const g=icon.getContext('2d'),color=characterItems[name].color;
+ const g=icon.getContext('2d'),color=colorOverride||characterItems[name].color;
  g.translate(36,36);g.scale(1.8,1.8);
  if(slot==='head'){
   g.translate(0,14);
@@ -1036,6 +1086,7 @@ function firearmProductIcon(design){
 }
 
 const equipmentProductModels={
+ chapeu:{kind:'hat',color:'#57718d',light:'#9eafbf'},
  saco_dormir:{kind:'bedroll',color:'#607a70',light:'#b8d4aa'},
  cadeira_portatil:{kind:'foldingChair',color:'#5e6b84',light:'#b9d7f0'},
  chapeu_cauboi:{kind:'cowboyHat',color:'#805d45',light:'#e3bc7d'},
@@ -1113,13 +1164,13 @@ const equipmentProductShapes={
  case:[[8,12],[16,12],[18,8],[30,8],[32,12],[40,12],[41,26],[38,29],[10,29],[7,26]]
 };
 
-function equipmentProductIcon(name,id){
+function equipmentProductIcon(name,id,customColor){
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const [,type,accent]=catalogItemTypes.find(([pattern])=>pattern.test(key))||[null,'case','#abc8e2'];
  const {kind=type,color:finish,light=accent}=equipmentProductModels[id]||{};
  const {icon,part,panel}=productIconBrush();
  const palette=['#536a83','#63587f','#4b756f','#78634e','#785964'];
- const color=finish||palette[Array.from(key).reduce((sum,char)=>sum+char.codePointAt(0),0)%palette.length];
+ const color=customColor||finish||palette[Array.from(key).reduce((sum,char)=>sum+char.codePointAt(0),0)%palette.length];
  const shape=equipmentProductShapes[kind];
  part(color,shape);
  if(['blade','sabre','spear','dagger','knife','axe'].includes(kind)){
@@ -1185,12 +1236,12 @@ function equipmentProductIcon(name,id){
  return icon;
 }
 
-function inventoryProductIcon(name,productId){
+function inventoryProductIcon(name,productId,customColor){
  const item=characterItems[name];
  const id=productId||item?.data?.id||name.normalize('NFD')
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
  const model={saco_de_dormir:'saco_dormir',pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser',capa_de_viajante:'capa_viajante',celula_de_energia:'celula_energia'}[id]||id;
- return Object.hasOwn(firearmArtwork,model)?firearmProductIcon(firearmArtwork[model]):equipmentProductIcon(name,model);
+ return Object.hasOwn(firearmArtwork,model)?firearmProductIcon(firearmArtwork[model]):equipmentProductIcon(name,model,customColor);
 }
 
 function suitHelmetActions(ent){
@@ -1261,7 +1312,7 @@ function renderCharacterEquipment(ent){
    const button=document.createElement('button');button.type='button';button.className='inventory-cell';
    const name=storedName||ent.inventory[index];
    if(slot)button.dataset.slot=slot;
-   if(name)button.append(inventoryProductIcon(name));
+   if(name)button.append(inventoryProductIcon(name,undefined,wearableItemColor(ent,name,null)));
    else if(slot)button.append(emptyEquipmentIcon(slot));
    const title=name?characterItemName(name):label;
    button.setAttribute('aria-label',[label,name&&title].filter(Boolean).join(' · '));
@@ -1273,6 +1324,10 @@ function renderCharacterEquipment(ent){
      }else if(slot&&equipmentLightCapable(ent,slot)){
        button.title+=' · '+sessionLabel('Botão direito: ligar ou desligar a luz','右键开关灯');
        button.oncontextmenu=event=>{event.preventDefault();toggleEquipmentLight(ent,slot);};
+     }
+     if(canColorWearable(name)&&!slot){
+       button.title+=' · '+sessionLabel('Botão direito: escolher cor','右键选择颜色');
+       button.oncontextmenu=event=>{event.preventDefault();openEquipmentOptions([wearableColorOption(ent,name)]);};
      }
      button.draggable=true;
      button.ondragstart=event=>{
@@ -1297,7 +1352,7 @@ function renderCharacterEquipment(ent){
    if(armorCoversSlot(ent,slot)){
      const button=cellButton(equipped.get('body'),slotLabel,slot,suit);
      button.dataset.armorCoverage='true';
-     button.replaceChildren(armorPieceIcon(suit,slot));
+     button.replaceChildren(armorPieceIcon(suit,slot,wearableItemColor(ent,suit,null)));
      button.title+=' · '+(siteLanguage==='zh-CN'?'全身护甲的一部分':'Parte da armadura de corpo inteiro');
      button.onclick=()=>{
        const index=equipped.get('body');
@@ -1306,7 +1361,7 @@ function renderCharacterEquipment(ent){
      if(slot==='head'){
        button.oncontextmenu=event=>{
          event.preventDefault();
-         openEquipmentOptions(suitHelmetActions(ent));
+         openEquipmentOptions([...suitHelmetActions(ent),wearableColorOption(ent,suit)]);
        };
        setTarget(button,source=>canEquipInSlot(source.name,'head'),
          source=>characterItemAction(ent,source.name,'equip','head',source.slot));
@@ -1326,6 +1381,7 @@ function renderCharacterEquipment(ent){
        ()=>characterItemAction(ent,ent.equipment.head,'remove','head')]);
      if(suit&&ent.armorHelmetOff===suit)actions.unshift([armorHelmetActionLabel(true),()=>setArmorHelmet(ent,true)]);
      if(lightAction)actions.push(equipmentLightAction(ent,'head'));
+     if(canColorWearable(ent.equipment?.head))actions.push(wearableColorOption(ent,ent.equipment.head));
      if(actions.length){
        button.onclick=previousClick||(()=>openEquipmentOptions(actions));
        button.oncontextmenu=event=>{event.preventDefault();openEquipmentOptions(actions);};
@@ -1333,11 +1389,14 @@ function renderCharacterEquipment(ent){
    }
 
    if(slot==='body'&&suit){
-     button.replaceChildren(armorPieceIcon(suit,slot));
+     button.replaceChildren(armorPieceIcon(suit,slot,wearableItemColor(ent,suit,null)));
      button.oncontextmenu=event=>{
        event.preventDefault();
-       openEquipmentOptions(suitHelmetActions(ent));
+       openEquipmentOptions([...suitHelmetActions(ent),wearableColorOption(ent,suit)]);
      };
+   }
+   if((slot==='body'&&!suit||slot==='feet')&&canColorWearable(ent.equipment?.[slot])){
+     button.oncontextmenu=event=>{event.preventDefault();openEquipmentOptions([wearableColorOption(ent,ent.equipment[slot])]);};
    }
    if(slot==='leftHand'&&twoHandedItem(ent.equipment?.hand)){
      button.textContent='🔒';button.title=siteLanguage==='zh-CN'?'双手武器占用':'Ocupada por arma de duas mãos';button.setAttribute('aria-label',button.title);

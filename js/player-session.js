@@ -102,7 +102,7 @@ function playerSnapshot(actor,{publicOnly=false}={}){
   }
   for(const chest of floor.chests)chest.loot=[];
  }
- const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
+ const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','wearableColors','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
   ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
@@ -118,8 +118,8 @@ function installPlayerSnapshot(message){
  const prior=guestLastUpdate&&getSelectedEntity();
  const actor=payload.entities.find(ent=>ent.id===guestActorId);
  if(!actor)return;
- const sheetChanged=!prior||JSON.stringify([prior.hp,prior.hunger,prior.credits,prior.inventory,prior.hen?.packed,prior.equipment,prior.equipmentLights,prior.armorHelmetOff,prior.unreadCommunications,prior.communications])!==
-  JSON.stringify([actor.hp,actor.hunger,actor.credits,actor.inventory,actor.hen?.packed,actor.equipment,actor.equipmentLights,actor.armorHelmetOff,actor.unreadCommunications,actor.communications]);
+ const sheetChanged=!prior||JSON.stringify([prior.hp,prior.hunger,prior.credits,prior.inventory,prior.hen?.packed,prior.equipment,prior.wearableColors,prior.equipmentLights,prior.armorHelmetOff,prior.unreadCommunications,prior.communications])!==
+  JSON.stringify([actor.hp,actor.hunger,actor.credits,actor.inventory,actor.hen?.packed,actor.equipment,actor.wearableColors,actor.equipmentLights,actor.armorHelmetOff,actor.unreadCommunications,actor.communications]);
  const changedPlace=!prior||prior.sceneId!==actor.sceneId||prior.floor!==actor.floor;
  const contactsChanged=JSON.stringify(guestCommunicationContacts)!==JSON.stringify(payload.communicationContacts||[]);
  guestCommunicationContacts=payload.communicationContacts||[];
