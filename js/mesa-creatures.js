@@ -356,8 +356,58 @@ function drawImperialSentinel(stride,rear,plate,limb,detail){
 const mesaFieldSpecies={
  insetoide_predador:'mantis',escavador_de_carapaca:'digger',predador_de_vespera:'wasp',
  mariposa_cinza_de_calico:'moth',montariapterodatil:'pterosaur',montaria_pterodatil:'pterosaur',
- cacador_de_nevoa:'hunter',cacador_da_nevoa:'hunter',lagarto_de_galeria:'lizard'
+ cacador_de_nevoa:'hunter',cacador_da_nevoa:'hunter'
 };
+
+function drawGalleryLizard(g,stride,time,west,attacking){
+ const sway=time===null?0:Math.sin(time/330);
+ const stretch=attacking?3:0;
+ const belly=g.createLinearGradient(0,-10,0,10);
+ belly.addColorStop(0,'#a1a27b');belly.addColorStop(.58,'#687b67');belly.addColorStop(1,'#495b51');
+ const shape=(color,path)=>{
+   g.beginPath();path();g.closePath();g.fillStyle=color;g.fill();
+   g.strokeStyle='#303932';g.lineJoin='round';g.lineWidth=1;g.stroke();
+ };
+ g.save();
+ if(west)g.scale(-1,1);
+ for(const far of [true,false]){
+   for(const front of [true,false]){
+     const root=front?10:-13;
+     const x=root+(front?4:-5)+stride*(front===far?1:-1);
+     const y=far?-8:10;
+     shape(far?'#485d50':'#718368',()=>{
+       g.moveTo(root,-1);g.quadraticCurveTo(x-4,y*.2,x-2,y*.76);
+       g.lineTo(x-4,y);g.lineTo(x+3,y);g.quadraticCurveTo(x+4,y*.7,x+2,y*.48);
+       g.quadraticCurveTo(root+4,1,root+3,-2);
+     });
+     if(!far){
+       g.fillStyle='#c9bd8e';
+       for(let i=-2;i<=2;i+=2)g.fillRect(x+i,y-.1,1,1.4);
+     }
+   }
+   if(!far)break;
+   shape(belly,()=>{
+     g.moveTo(-38,3+sway);
+     g.bezierCurveTo(-28,10,-23,-3,-15,-6);
+     g.quadraticCurveTo(-4,-10,9,-5);
+     g.lineTo(13,-7);g.quadraticCurveTo(20,-10,25+stretch,-6);
+     g.lineTo(29+stretch,-4);g.quadraticCurveTo(30+stretch,1,24+stretch,2);
+     g.quadraticCurveTo(18+stretch,4,12,2);
+     g.quadraticCurveTo(5,7,-9,5);
+     g.quadraticCurveTo(-16,3,-21,5);g.quadraticCurveTo(-32,12,-38,3+sway);
+   });
+   for(const [x,y] of [[-27,4],[-22,1],[-16,-3],[-10,-5],[-4,-6],[3,-5]]){
+     g.strokeStyle='#405d52';g.lineWidth=2;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+2,y+2,x+1,y+5);g.stroke();
+   }
+   for(const [x,y] of [[-14,-2],[-9,1],[-5,-2],[-2,2],[4,-1],[8,0],[17,-5]]){
+     g.fillStyle='#c4b887';g.fillRect(x,y,1.6,1.15);
+   }
+   g.beginPath();g.fillStyle='#dfb968';g.ellipse(21+stretch,-5.1,2,1.45,0,0,Math.PI*2);g.fill();
+   g.fillStyle='#2d3331';g.fillRect(20.7+stretch,-6,.65,1.8);
+   g.strokeStyle='#3f4538';g.lineWidth=.85;g.beginPath();g.moveTo(21+stretch,.2);g.lineTo(28+stretch,-.65);g.stroke();
+ }
+ g.restore();
+}
 
 function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
  const flap=time===null?0:Math.sin(time/115)*3;
@@ -467,38 +517,28 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
    }
    spot('#e4b96c',digger?6:15,digger?-5:-16,1.2,.9);
  }else{
-   const lizard=kind==='lizard', hunter=kind==='hunter';
-   const skin=lizard?'#61745f':hunter?'#586475':'#43586b';
-   if(!lizard){
-     const haze=g.createRadialGradient(0,7,2,0,7,29);
-     haze.addColorStop(0,'#8fbace66');haze.addColorStop(1,'#8fbace00');
-     g.fillStyle=haze;g.fillRect(-30,-20,60,56);
-   }
-   const depth=lizard?6:hunter?17:11;
+   const skin='#586475';
+   const haze=g.createRadialGradient(0,7,2,0,7,29);
+   haze.addColorStop(0,'#8fbace66');haze.addColorStop(1,'#8fbace00');
+   g.fillStyle=haze;g.fillRect(-30,-20,60,56);
    for(const side of [-1,1]){
-     const foot=depth+stride*side;
-     line('#2d4145',lizard?3.2:4.2,[[side*9,0],[side*13,depth/2],[side*11,foot],[side*16,foot]]);
-     line(skin,lizard?2.4:3.1,[[side*9,0],[side*13,depth/2],[side*11,foot],[side*16,foot]]);
+     const foot=17+stride*side;
+     line('#2d4145',4.2,[[side*9,0],[side*13,8.5],[side*11,foot],[side*16,foot]]);
+     line(skin,3.1,[[side*9,0],[side*13,8.5],[side*11,foot],[side*16,foot]]);
    }
    body(skin,()=>{
-     g.moveTo(-32,lizard?8:1);
+     g.moveTo(-32,1);
      g.bezierCurveTo(-22,8,-18,-5,-11,-6);
-     g.bezierCurveTo(-3,lizard?-8:-15,3,-11,8,-7);
-     g.quadraticCurveTo(14,hunter?-19:-10,17,hunter?-12:-6);
-     g.lineTo(lizard?27:22,lizard?-2:-4);
+     g.bezierCurveTo(-3,-15,3,-11,8,-7);
+     g.quadraticCurveTo(14,-19,17,-12);
+     g.lineTo(22,-4);
      g.quadraticCurveTo(22,2+jaw,13,1+jaw);
      g.bezierCurveTo(6,6,-8,6,-15,4);
-     g.quadraticCurveTo(-24,11,-32,lizard?8:1);
+     g.quadraticCurveTo(-24,11,-32,1);
    });
-   if(lizard)for(const x of [-12,-8,-4,0,4])line('#a7b28b',1,[[x,-5],[x+1,-2]]);
-   else if(hunter){
-     avatarShape(g,skin,[[9,-8],[9,-20],[13,-14],[16,-16],[17,-9]]);
-     line('#8499a7',.85,[[-9,-6],[-3,-10],[4,-8]]);
-   }else{
-     line('#8292a0',1,[[-12,-3],[-6,-9],[0,-9],[6,-6]]);
-     line('#b0d7d5',.75,[[14,0],[19,1],[21,-1]]);
-   }
-   spot(lizard?'#dec78b':'#a5f4e4',hunter?16:18,hunter?-9:-4,1.7,.75);
+   avatarShape(g,skin,[[9,-8],[9,-20],[13,-14],[16,-16],[17,-9]]);
+   line('#8499a7',.85,[[-9,-6],[-3,-10],[4,-8]]);
+   spot('#a5f4e4',16,-9,1.7,.75);
  }
  g.restore();
 }
@@ -827,6 +867,11 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
    g.restore();
    return;
  }
+ if(key==='lagarto_de_galeria'){
+   drawGalleryLizard(g,stride,time,facingX<0||!facingX&&rear,attacking);
+   g.restore();
+   return;
+ }
  const fieldSpecies=mesaFieldSpecies[key];
  if(fieldSpecies){
    drawMesaFieldSpecies(g,fieldSpecies,stride,time,facingX<0||!facingX&&rear,attacking);
@@ -980,7 +1025,10 @@ function creatureArtKey(ent){
 }
 
 function creatureRenderScale(ent){
- if(creatureArtKey(ent)==='macaco_de_calico'){
+ const key=creatureArtKey(ent);
+ const dragon=trumpetDragonVariant(key);
+ if(dragon)return dragon.tame?1.02:1.22;
+ if(key==='macaco_de_calico'){
    const seed=ent.creature?.individualSeed??ent.creature?.seed??0;
    return 1.32+((seed>>>12)%5)*.015;
  }
