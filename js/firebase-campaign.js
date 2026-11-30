@@ -767,8 +767,9 @@ async function enterCloudCampaignMaster(cloud,user,credentials){
  if(master.auth.currentUser?.uid!==user.uid){
   await master.authSdk.signInWithEmailAndPassword(master.auth,...credentials);
  }
- if(mesaPreviewActor){
-  await loadCloudGuestActor(cloud,user,user.uid,mesaPreviewActor);
+ const actorId=mesaPreviewActor||mesaLiveActor;
+ if(actorId){
+  await loadCloudGuestActor({...master,store:master.storeSdk},master.auth.currentUser,user.uid,actorId);
  }else{
   const destination=mesaPageParams.get('destino');
   location.replace(mesaEntryUrl(destination==='ver'?{oficina:'ver'}:destination==='oficina'?{oficina:'1'}:{mestre:'1'}));
@@ -838,7 +839,7 @@ async function cloudCampaignGuestLogin(form,resume=false){
   const user=auth.currentUser;
   if(!user){sessionStatus('');return;}
   if(!actorId&&!resume&&await enterCloudCampaignMaster(cloud,user,credentials))return;
-  if(mesaPreviewActor)throw Error('master-required');
+  if(mesaPreviewActor||mesaLiveActor)throw Error('master-required');
   const access=(await store.getDocFromServer(store.doc(db,'mesa2dPlayerAccess',user.uid))).data();
   if(mesaPageParams.get('destino')==='oficina'&&(access?.approved===true||access?.actorIds?.length)){
    location.replace(mesaEntryUrl({oficina:'1'}));return;
@@ -894,6 +895,11 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   if(!position)throw Error('no-character');
   const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
   const sceneData=sceneDoc.data();
+  if(!sceneData?.snapshot)throw Error('no-scene');
+  const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
+  const environment=masterView?null:
+   (await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc))).data();
+  const practice=!masterView&&!cloudHostIsOnline(environment);
   const snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));
   snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
   clearTransientStairClimbs(snapshot.entities);
@@ -965,8 +971,13 @@ async function resumeMesaMasterPreview(){
   const user=cloud.auth.currentUser;
   if(!await isCloudMaster(cloud,user))throw Error('master-required');
   await loadCloudGuestActor(cloud,user,user.uid,actorId);
- }catch{
-  sessionStatus(sessionLabel('Publique este personagem antes de abrir a prévia.','请先发布此角色，再打开预览。'));
+ }catch(error){
+  const message=error.message==='master-required'?
+   sessionLabel('Entre com a conta do Mestre para abrir esta visão.','请用主持人账号登录此视角。'):
+   ['no-character','no-scene'].includes(error.message)?
+   sessionLabel('Publique este personagem e seu cenário em Acesso de jogador.','请在「玩家访问」里发布此角色和地图。'):
+   sessionLabel('Não foi possível carregar esta visão. Confira a conexão e tente novamente.','无法加载此视角，请检查连接后重试。');
+  sessionStatus(message);
  }
 }
 function cloudStairLinks(scene){
