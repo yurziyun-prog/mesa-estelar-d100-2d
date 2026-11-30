@@ -76,6 +76,16 @@
       </div>
 
       <div id="gmSceneControls" class="hidden">
+        <section class="card">
+          <div class="section-title">Criaturas NES · 30</div>
+          <div id="gmNesPreview" aria-hidden="true" style="width:64px;height:64px;background-image:url('assets/creatures/nes-bestiary.png');background-size:256px 3840px;image-rendering:pixelated"></div>
+          <select id="gmSpawnSelect" class="ctrl" aria-label="Criatura NES" onchange="updateGmNesPreview()"></select>
+          <select id="gmNesPalette" class="ctrl" aria-label="Paleta" onchange="updateGmNesPreview()">
+            <option value="0">Paleta original</option>
+            <option value="1">Paleta alternativa</option>
+          </select>
+          <button class="btn btn-primary" type="button" onclick="armGmPlacement()">Colocar criatura NES</button>
+        </section>
         <div class="row">
           <button class="btn btn-gold" style="flex:1;" onclick="armGmRosterPlacement()">📍 Colocar</button>
         </div>
@@ -85,10 +95,6 @@
           <option value="all">Todos os personagens</option><option value="monster">Monstros</option>
         </select>
         <div id="gmPullEntitiesList"></div>
-        <div class="row">
-          <select id="gmSpawnSelect" class="ctrl" aria-label="Criaturas pixel art"></select>
-          <button class="btn" type="button" onclick="armGmPlacement()">Colocar criatura pixel art</button>
-        </div>
       </div>
     </div>
 
@@ -656,11 +662,11 @@
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=winter-exposure" defer></script>
 <script src="js/world-clock.js?v=armor-communicator" defer></script>
-<script src="js/gameplay.js?v=nes-creatures" defer></script>
+<script src="js/gameplay.js?v=nes-full-bestiary" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
-<script src="js/textures.js?v=nes-creatures" defer></script>
+<script src="js/textures.js?v=nes-full-bestiary" defer></script>
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
@@ -689,7 +695,7 @@
 <script src="js/mesa-creatures.js?v=field-species" defer></script>
 <script src="js/mesa-character-import.js?v=calico-primate" defer></script>
 <script src="js/equipment-devices.js?v=gear-effects" defer></script>
-<script src="js/character-system.js?v=nes-creatures" defer></script>
+<script src="js/character-system.js?v=nes-full-bestiary" defer></script>
 <script src="js/creature-combat.js?v=gear-effects" defer></script>
 <script src="js/game-audio.js?v=campaign-tools" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>

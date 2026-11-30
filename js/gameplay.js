@@ -712,6 +712,22 @@ const GM_TEMPLATES = [
   {id:'nes-mite',name:'Aracnídeo de Circuito',role:'Monstro',type:'npc',icon:'🕷️',color:'#63849a',hp:12,attitude:'Neutro',creature:{form:'insect',seed:1,nesRow:1,scale:.82},species:'Artrópode alienígena'},
   {id:'nes-crawler',name:'Rastejante Clorofílico',role:'Monstro',type:'npc',icon:'🐾',color:'#638355',hp:14,attitude:'Neutro',creature:{form:'beast',seed:2,nesRow:2},species:'Fera alienígena'}
 ];
+const nesSpecies=[
+ ['Autômato Índigo','humanoid',true],['Tanque de Areia','beast',true],['Nave Violeta','winged',true],
+ ['Rover Âmbar','beast',true],['Ácaro Esmeralda','insect'],['Mutante Verde','humanoid'],
+ ['Torre Cobalto','rock',true],['Medusa Violeta','winged'],['Pistoleira Estelar','humanoid'],
+ ['Vigia Rubro','humanoid'],['Andarilho de Esteiras','beast',true],['Pinçador Azul','insect'],
+ ['Tanque Esmeralda','beast',true],['Esporo Voador','winged'],['Serpe Jade','serpent'],
+ ['Serpe Rubra','serpent'],['Tentaculoso Verde','slime'],['Ciborgue de Sucata','humanoid'],
+ ['Fera Cristalina','beast'],['Limo Verde','slime'],['Guardião do Machado','humanoid'],
+ ['Limo Carmesim','slime'],['Limo de Âmbar','slime'],['Autômato Pesado','humanoid',true],
+ ['Predador Violeta','humanoid'],['Mutante de Carapaça','humanoid'],['Larva de Cristal','insect']
+];
+GM_TEMPLATES.push(...nesSpecies.map(([name,form,mechanical],index)=>({
+  id:'nes-species-'+(index+3),name,role:'Monstro',type:'npc',icon:mechanical?'🤖':'🐾',hp:mechanical?22:14,
+  attitude:mechanical?'Hostil':'Neutro',species:mechanical?'Robô':'Criatura alienígena',
+  creature:{form,color:'#648278',seed:index+3,nesRow:index+3}
+})));
 let gmPlacementTemplate = null;
 let gmRosterPlacementIds = null;
 function refreshGmSpawnList(){
@@ -726,11 +742,24 @@ function refreshGmSpawnList(){
     sel.append(option);
   }
   if(GM_TEMPLATES.some(t=>t.id===old)) sel.value=old;
+  updateGmNesPreview();
+}
+function selectedGmNesTemplate(){
+  const id=document.getElementById('gmSpawnSelect').value;
+  return GM_TEMPLATES.find(t=>t.id===id&&t.creature);
+}
+function updateGmNesPreview(){
+  const template=selectedGmNesTemplate();
+  if(!template)return;
+  const variant=Number(document.getElementById('gmNesPalette').value);
+  document.getElementById('gmNesPreview').style.backgroundPosition=
+    '0 -'+(template.creature.nesRow+variant*30)*64+'px';
 }
 function armGmPlacement(){
-  const select = document.getElementById('gmSpawnSelect');
-  gmPlacementTemplate = GM_TEMPLATES.find(t=>t.id===select?.value&&t.creature);
-  if(!gmPlacementTemplate)return;
+  const template=selectedGmNesTemplate();
+  if(!template)return;
+  const nesVariant=Number(document.getElementById('gmNesPalette').value);
+  gmPlacementTemplate={...template,creature:{...template.creature,nesVariant}};
   gmRosterPlacementIds = null;
   logEvent('📍 Clique no mapa para colocar '+gmPlacementTemplate.name+'.');
 }

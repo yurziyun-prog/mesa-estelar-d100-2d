@@ -360,18 +360,23 @@ function drawInsectBody(g,a,ent,half,hips,cloth,stride){
 }
 
 const nesCreatureSheet=new Image();
-nesCreatureSheet.src='assets/creatures/nes-selection.png';
+nesCreatureSheet.src='assets/creatures/nes-bestiary.png';
+
+function hasNesDeathFrame(ent){
+ const row=ent.creature?.nesRow;
+ return Number.isInteger(row)&&row>=0&&row<30&&(row<22||row>25)&&Boolean(nesCreatureSheet.naturalWidth);
+}
 
 function drawNesCreature(g,ent,stride,facingX){
  const row=ent.creature.nesRow;
- if(!Number.isInteger(row)||row<0||row>=3||!nesCreatureSheet.naturalWidth)return false;
+ if(!Number.isInteger(row)||row<0||row>=30||!nesCreatureSheet.naturalWidth)return false;
  const moving=stride!==0&&!terrainMotionPreference.matches;
- const frame=ent.hp<=0?3:moving?[0,1,2,1][Math.floor(performance.now()/120)%4]:0;
+ const frame=ent.hp<=0?(hasNesDeathFrame(ent)?3:0):moving?[0,1,2,1][Math.floor(performance.now()/120)%4]:0;
  const size=40*creatureRenderScale(ent);
  g.save();
  g.imageSmoothingEnabled=false;
  if(facingX<0)g.scale(-1,1);
- g.drawImage(nesCreatureSheet,frame*32,row*32,32,32,-size/2,14-size,size,size);
+ g.drawImage(nesCreatureSheet,frame*32,(row+(ent.creature.nesVariant===1?30:0))*32,32,32,-size/2,14-size,size,size);
  g.restore();
  return true;
 }
