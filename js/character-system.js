@@ -957,6 +957,16 @@ const weaponProductSprites=new Set([
  'rifle_laser','rifle_precisao_laser','rifle_phaser'
 ]);
 
+const meleeProductArtwork={
+ espada_forca:{art:'espada_forca',extension:'.png'},
+ espada_longa:{art:'rpg_sword'},
+ faca_utilitaria:{art:'rpg_knife'},
+ lanca_choque:{art:'lanca_choque',extension:'.png'},
+ adaga:{art:'rpg_dagger'},
+ sabre:{art:'sabre',extension:'.png'},
+ machado_utilitario:{art:'rpg_axe_small'}
+};
+
 const productSymbols=[
  [/drone/,'🛸'],[/datalink|antena|radio/,'📡'],[/terminal|computador|tablet/,'💻'],
  [/scanner|sensor|detector/,'🔍'],[/binoculo|luneta/,'🔭'],
@@ -980,6 +990,7 @@ function inventoryIcon(name,productId){
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
  const model={pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser'}[id]||id;
  if(weaponProductSprites.has(model))return {art:model,extension:'.png'};
+ if(Object.hasOwn(meleeProductArtwork,id))return {...meleeProductArtwork[id],melee:true};
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const art=[
    [/machado|picareta/,'rpg_axe_small'],[/adaga/,'rpg_dagger'],[/faca/,'rpg_knife'],
@@ -1096,6 +1107,7 @@ function renderCharacterEquipment(ent){
      if(art){icon.src=catalogItemImage(artwork);icon.alt='';icon.draggable=false;}
      else icon.textContent=symbol;
      if(artwork.extension==='.png')icon.classList.add('weapon-product-sprite');
+     if(artwork.melee)icon.classList.add('melee-product-sprite');
      button.append(icon);
    }
    const title=name?characterItemName(name):label;
@@ -1429,7 +1441,8 @@ function marketItemArtwork(item){
   const image=document.createElement('img');
   image.alt='';
   image.src=source;
-  if(!custom&&icon.extension==='.png')image.className='weapon-product-sprite';
+  if(!custom&&icon.extension==='.png')image.classList.add('weapon-product-sprite');
+  if(!custom&&icon.melee)image.classList.add('melee-product-sprite');
   image.addEventListener('error',()=>{art.textContent=icon.symbol||'📦';},{once:true});
   art.append(image);
  }else art.textContent=icon.symbol||'📦';

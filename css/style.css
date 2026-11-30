@@ -711,3 +711,7 @@ body:not(.personal-workshop) .workshop-share,
   filter: drop-shadow(0 0 1px #b4cedf) drop-shadow(0 1px 2px #050a14);
 }
 .market-item summary:has(.weapon-product-sprite) .market-art { width:54px; }
+.melee-product-sprite {
+  filter: brightness(1.38) drop-shadow(0 0 1px #93a9bd) drop-shadow(0 1px 2px #050a14);
+}
+.market-item summary:has(.melee-product-sprite) .market-art { width:54px; }
