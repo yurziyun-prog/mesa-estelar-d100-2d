@@ -277,12 +277,18 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
 }
 
 function canEditCloudLoadout(actor){
- return guestPage&&cloudCampaign.active&&actor===activeActor()&&Boolean(guestAppearanceKey);
+ return guestPage&&cloudCampaign.active&&actor===activeActor()&&Boolean(guestAppearanceKey||mesaLiveActor);
+}
+function queueCloudLoadoutChange(actor,loadout){
+ if(!guestPage||mesaPreviewActor||cloudPractice||!cloudWorldActionsReady||actor!==activeActor())return false;
+ submitCloudWorldAction('interact',{loadout});
+ return true;
 }
 function saveCloudLocalLoadout(actor){
  try{
-  localStorage.setItem(guestAppearanceKey+':equipment',JSON.stringify({
-   equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null,equipmentLights:actor.equipmentLights||{}
+  if(guestAppearanceKey)localStorage.setItem(guestAppearanceKey+':equipment',JSON.stringify({
+   equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null,equipmentLights:actor.equipmentLights||{},
+   inventoryCells:actor.inventoryCells||[]
   }));
  }catch{
   worldNotice(sessionLabel('Não foi possível salvar o equipamento neste navegador.','无法在此浏览器保存装备。'));
@@ -388,7 +394,7 @@ function watchCloudWorldActions(cloud,id){
  const {store,db}=cloud;
  if(guestPage){
   cloudWorldActionsReady=false;
-  stopCloudActionResult=store.onSnapshot(cloudCampaignRef(cloud,id,'actionResults',cloudCampaign.actorId),snapshot=>{
+  stopCloudActionResult=store.onSnapshot(cloudCampaignRef(cloud,id,'actionResults',cloudCampaign.actorId),{includeMetadataChanges:true},snapshot=>{
    if(!snapshot.metadata.fromCache)cloudWorldActionsReady=true;
    const result=snapshot.data();
    const actor=activeActor();
@@ -396,8 +402,15 @@ function watchCloudWorldActions(cloud,id){
    if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
     actor.inventory=result.inventory;
     actor.inventoryCells=result.inventoryCells;
-    updateUI();
    }
+   if(result.loadoutChanged&&result.equipment){
+    actor.equipment=Object.fromEntries(Object.entries(result.equipment).filter(([slot,name])=>
+     actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
+    actor.armorHelmetOff=result.armorHelmetOff;
+    actor.equipmentLights=result.equipmentLights||{};
+    if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
+    saveCloudLocalLoadout(actor);
+   }else updateUI();
    if(result.notice&&Date.now()-(result.at?.toMillis()||0)<15000)worldNotice(result.notice);
   },()=>{});
   return;
@@ -409,6 +422,26 @@ function watchCloudWorldActions(cloud,id){
     .catch(error=>console.warn('Mesa: ação em espera',error.code||error.message));
   }
  },()=>{});
+}
+
+function applyCloudLoadoutCommand(actor,command){
+ const {name,operation,slot,fromSlot,index,cell}=command;
+ if(typeof name!=='string'||!actor.inventory.includes(name))return false;
+ const source=Object.hasOwn(characterSlots,fromSlot)&&actor.equipment?.[fromSlot]===name?fromSlot:null;
+ if(operation==='stow'){
+  if(!source||!Number.isInteger(index)||actor.inventory[index]!==name||
+     equippedInventoryIndices(actor).get(source)!==index||!Number.isInteger(cell)||
+     cell<0||cell>=POCKET_CELLS+backpackCapacity(actor))return false;
+  inActorSession(actor,()=>moveBackpackItem(actor,index,cell,source));
+  return actor.equipment?.[source]!==name;
+ }
+ if(operation==='remove'){
+  if(!Object.hasOwn(characterSlots,slot)||actor.equipment?.[slot]!==name)return false;
+ }else if(operation==='equip'){
+  if(!Object.hasOwn(characterSlots,slot)||!canEquipInSlot(name,slot)||slot==='feet'&&armorCoversSlot(actor,slot))return false;
+ }else return false;
+ inActorSession(actor,()=>characterItemAction(actor,name,operation,slot,source));
+ return true;
 }
 
 async function processCloudWorldAction(cloud,id,ref){
@@ -428,13 +461,17 @@ async function processCloudWorldAction(cloud,id,ref){
   const peer={actorId:actor.id,cloud:true};
   const previousShot=mapShot,previousStrike=creatureStrike;
   const pose={x:actor.x,y:actor.y,floor:actor.floor};
-  performPlayerCommand(peer,action,data);
+  const loadoutChanged=action==='interact'&&data?.loadout&&applyCloudLoadoutCommand(actor,data.loadout);
+  if(!(action==='interact'&&data?.loadout))performPlayerCommand(peer,action,data);
+  else if(!loadoutChanged)peer.notice=sessionLabel('Não foi possível equipar este item.','无法装备这件物品。');
   queueMasterPosition(actor,pose);
   const after=marketInventoryCounts(actor.inventory||[]);
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
-   inventoryCells:backpackLayout(actor)};
+   inventoryCells:backpackLayout(actor),
+   ...(loadoutChanged?{loadoutChanged:true,equipment:{...actor.equipment},armorHelmetOff:actor.armorHelmetOff??null,
+    equipmentLights:{...actor.equipmentLights}}:{})};
   const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
   if(effect){
    const {floor:effectFloor,until,...visual}=effect;
@@ -461,7 +498,9 @@ async function processCloudWorldAction(cloud,id,ref){
   }
   tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
   tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
-  tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,at:store.serverTimestamp()});
+  tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
+   ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
+    equipmentLights:result.equipmentLights}:{}),at:store.serverTimestamp()});
   tx.delete(ref);
  });
  hostActionResults.delete(ref.id);
@@ -924,6 +963,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   try{
    const saved=appearanceKey?JSON.parse(localStorage.getItem(appearanceKey+':equipment')||'null'):null;
    if(saved?.equipment){
+    if(Array.isArray(saved.inventoryCells))actor.inventoryCells=saved.inventoryCells;
     actor.equipment=Object.fromEntries(Object.entries(saved.equipment).filter(([slot,name])=>
      Object.hasOwn(characterSlots,slot)&&actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
     actor.armorHelmetOff=saved.armorHelmetOff===fullBodyArmorName(actor)?saved.armorHelmetOff:null;

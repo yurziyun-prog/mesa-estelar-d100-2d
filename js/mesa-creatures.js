@@ -67,6 +67,41 @@ function mesaCreatureDesign(sheet,seed){
  const palette=['#6c825e','#587b87','#896b5b','#82748d','#a18452','#587268'];
  return {form,scale,seed,color:profile?.color||palette[seed%palette.length]};
 }
+const creaturePortraitAssets=new Map();
+
+function drawCatalogCreature(g,key,design,stride,time){
+ // The old mist-predator thumbnail depicts a different body plan.
+ const file=key==='predador_de_nevoa'||!Object.hasOwn(mesaCreatureArt,key)?null:mesaCreatureArt[key];
+ if(!file)return false;
+ let sprite=creaturePortraitAssets.get(file);
+ if(!sprite){
+  sprite=new Image();
+  sprite.onload=()=>{
+   const selected=getSelectedEntity();
+   if(selected?.creature&&creatureArtKey(selected)===key)drawCharacterPortrait('characterPortrait',selected);
+  };
+  sprite.src='assets/creatures/'+file;
+  creaturePortraitAssets.set(file,sprite);
+ }
+ if(!sprite.complete||!sprite.naturalWidth)return false;
+ const phase=time===null?0:Math.sin(time/530+design.seed%17);
+ const winged=design.form==='winged',fluid=design.form==='slime';
+ g.save();
+ if(time!==null&&(winged||fluid)){
+  const glow=g.createRadialGradient(0,8,1,0,8,21);
+  glow.addColorStop(0,winged?'#8fe9cb32':'#c8e67b35');
+  glow.addColorStop(1,'#8fe9cb00');
+  g.fillStyle=glow;
+  g.fillRect(-21,-13,42,42);
+ }
+ g.translate(0,winged?phase*1.7:Math.abs(stride)*-.6);
+ g.rotate(stride*.019);
+ g.scale(1+phase*(fluid?.075:.015),1-phase*(fluid?.065:.018));
+ g.drawImage(sprite,-22,-22,44,44);
+ g.restore();
+ return true;
+}
+
 function drawMesaCreature(g,design,stride,key,time=null){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
@@ -89,6 +124,7 @@ function drawMesaCreature(g,design,stride,key,time=null){
  };
  g.save();
  g.scale(scale,scale);
+ if(drawCatalogCreature(g,key,{form,seed},stride,time)){g.restore();return;}
  if(form==='mist'){
    g.save();
    for(let i=0;i<3;i++){

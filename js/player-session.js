@@ -78,7 +78,7 @@ function guestCommand(action,data={}){
   return true;
  }
  if(mesaPreviewActor){
-  if(action==='buy')return false;
+  if(['buy','equip','light','armor-helmet'].includes(action))return false;
   if(action==='jump')jumpCloudCampaignActor();
   if(action==='interact'&&!interactCloudCampaignStair())interactCloudDoor();
   return true;

@@ -698,7 +698,9 @@ async function saveCharacterEditor(event){
 }
 
 function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
- const localLoadout=canEditCloudLoadout(ent)&&['equip','remove'].includes(action);
+ const equipmentChange=['equip','remove'].includes(action);
+ if(equipmentChange&&queueCloudLoadoutChange(ent,{operation:action,name,slot:chosenSlot,fromSlot}))return;
+ const localLoadout=canEditCloudLoadout(ent)&&equipmentChange;
  if(!localLoadout&&guestCommand('equip',{name,operation:action,slot:chosenSlot,fromSlot}))return;
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!ent.inventory.includes(name))return;
  const item=characterItems[name];
@@ -835,6 +837,7 @@ function transferCharacterStorage(ent,kind,index,toStorage){
 
 function moveBackpackItem(ent,index,cell,fromSlot){
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!ent.inventory[index])return;
+ if(fromSlot&&queueCloudLoadoutChange(ent,{operation:'stow',name:ent.inventory[index],index,cell,fromSlot}))return;
  const positions=backpackLayout(ent);
  const occupant=positions.indexOf(cell);
  if(fromSlot&&occupant>=0&&occupant!==index&&![...equippedInventoryIndices(ent).values()].includes(occupant))return;
@@ -847,7 +850,9 @@ function moveBackpackItem(ent,index,cell,fromSlot){
  if(occupant>=0)positions[occupant]=positions[index];
  positions[index]=cell;
  ent.inventoryCells=positions;
- finishEdit();updateUI();saveBank();
+ finishEdit();
+ if(canEditCloudLoadout(ent))saveCloudLocalLoadout(ent);
+ else{updateUI();saveBank();}
 }
 
 function characterItemDetails(name){
@@ -1186,7 +1191,7 @@ function renderCharacterEquipment(ent){
    details.append(title,stats);
    const action=(label,key,targetSlot=slot)=>characterActionButton(label,()=>{
      selectedInventoryItem=null;
-     characterItemAction(ent,name,key,targetSlot);
+     characterItemAction(ent,name,key,targetSlot,key==='equip'?slot:null);
      showSelection();
    });
    if(slot)details.append(action('Tirar','remove'));
@@ -1196,8 +1201,8 @@ function renderCharacterEquipment(ent){
      for(const [label,run] of suitHelmetActions(ent))details.append(characterActionButton(label,run));
    }
    else if(item?.slot){
-     details.append(action('Equipar','equip'));
-     if(canEquipInSlot(name,'leftHand'))details.append(action(siteLanguage==='zh-CN'?'装备到左手':'Equipar na mão esquerda','equip','leftHand'));
+     if(slot!==item.slot)details.append(action(item.slot==='hand'?sessionLabel('Equipar na mão direita','装备到右手'):'Equipar','equip',item.slot));
+     if(slot!=='leftHand'&&canEquipInSlot(name,'leftHand'))details.append(action(siteLanguage==='zh-CN'?'装备到左手':'Equipar na mão esquerda','equip','leftHand'));
    }
    if(!slot){
      const store=kind=>{selectedInventoryItem=null;transferCharacterStorage(ent,kind,index,true);};
