@@ -1017,6 +1017,14 @@ function firearmProductIcon(design){
  return icon;
 }
 
+const equipmentProductModels={
+ capa_viajante:{kind:'cloak',color:'#58715e',light:'#eac181'},
+ casaco_termico:{kind:'thermalCoat',color:'#576e8d',light:'#d7e6f1'},
+ capacete_blast:{kind:'blastHelmet',color:'#647991',light:'#8df0ff'},
+ cartucho_blaster:{kind:'cartridge',color:'#705754',light:'#ffab72'},
+ celula_energia:{kind:'energyCell',color:'#4f6c74',light:'#aaf9d7'}
+};
+
 const catalogItemTypes=[
  [/espada de forca/,'blade','#73edff'],[/espada/,'blade','#d2e2ef'],
  [/sabre/,'sabre','#e9c781'],[/lanca|cajado/,'spear','#91ecad'],
@@ -1026,7 +1034,7 @@ const catalogItemTypes=[
  [/scanner|analisador|datalink|terminal|navegador/,'scanner','#8eebd5'],
  [/comunicador|comlink|radio/,'radio','#a1e1fb'],[/relogio|despertador/,'clock','#cbbaff'],
  [/mochila|bolsa/,'pack','#e2b984'],[/capacete|respirador/,'helmet','#88dced'],
- [/armadura|biomesh|colete|escudo/,'armor','#9dc0e2'],[/roupa|capa|casaco/,'clothes','#e2c390'],
+ [/armadura|biomesh|colete|escudo/,'armor','#9dc0e2'],[/capa|manto/,'cloak','#eac181'],[/casaco/,'thermalCoat','#d7e6f1'],[/roupa/,'clothes','#e2c390'],
  [/bota/,'boots','#d6ac7c'],[/chapeu|gorro/,'hat','#e3c88d'],[/cinto/,'belt','#ead08c'],
  [/kit medico|socorros/,'medical','#ffb3bc'],[/nanogel|antidoto|pocao/,'vial','#b1f2bc'],
  [/extintor|espuma|oxigenio/,'tank','#f1ac9a'],[/agua|cerveja|cafe/,'bottle','#a4dffc'],
@@ -1051,6 +1059,11 @@ const equipmentProductShapes={
  radio:[[13,9],[16,9],[16,5],[19,5],[19,9],[34,9],[37,13],[37,26],[32,29],[13,29],[10,24],[10,13]],
  clock:[[19,5],[29,5],[30,11],[34,14],[34,22],[30,25],[29,31],[19,31],[18,25],[14,22],[14,14],[18,11]],
  pack:[[14,10],[19,8],[19,6],[29,6],[29,8],[35,10],[38,16],[37,27],[32,30],[13,30],[10,25],[11,15]],
+ cloak:[[9,30],[14,21],[16,13],[18,7],[22,4],[27,4],[31,7],[33,13],[35,21],[40,30],[36,32],[29,31],[24,33],[18,31],[13,32]],
+ thermalCoat:[[12,10],[19,7],[20,5],[28,5],[30,7],[36,10],[42,24],[36,27],[32,20],[32,31],[16,31],[16,20],[12,27],[6,24]],
+ blastHelmet:[[10,22],[11,14],[15,8],[24,5],[33,8],[37,13],[39,20],[37,27],[31,30],[16,30],[10,27]],
+ cartridge:[[17,8],[31,8],[34,13],[32,24],[26,30],[19,30],[15,26],[18,20],[15,14]],
+ energyCell:[[8,13],[13,10],[34,10],[39,13],[43,13],[43,23],[39,23],[34,26],[13,26],[8,23]],
  helmet:[[9,18],[12,11],[20,7],[30,7],[37,12],[39,22],[35,28],[14,28],[9,24]],
  armor:[[10,9],[18,7],[23,11],[29,7],[38,10],[37,19],[33,20],[33,29],[14,29],[14,20],[10,18]],
  clothes:[[9,12],[19,7],[24,11],[29,7],[39,12],[42,21],[36,23],[33,19],[33,29],[15,29],[15,19],[12,23],[6,21]],
@@ -1070,17 +1083,39 @@ const equipmentProductShapes={
  case:[[8,12],[16,12],[18,8],[30,8],[32,12],[40,12],[41,26],[38,29],[10,29],[7,26]]
 };
 
-function equipmentProductIcon(name){
+function equipmentProductIcon(name,id){
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const [,kind,light]=catalogItemTypes.find(([pattern])=>pattern.test(key))||[null,'case','#abc8e2'];
+ const [,type,accent]=catalogItemTypes.find(([pattern])=>pattern.test(key))||[null,'case','#abc8e2'];
+ const {kind=type,color:finish,light=accent}=equipmentProductModels[id]||{};
  const {icon,part,panel}=productIconBrush();
  const palette=['#536a83','#63587f','#4b756f','#78634e','#785964'];
- const color=palette[Array.from(key).reduce((sum,char)=>sum+char.codePointAt(0),0)%palette.length];
+ const color=finish||palette[Array.from(key).reduce((sum,char)=>sum+char.codePointAt(0),0)%palette.length];
  const shape=equipmentProductShapes[kind];
  part(color,shape);
  if(['blade','sabre','spear','dagger','knife','axe'].includes(kind)){
    part(light,shape.slice(1,-1));
    part('#5e4c42',[[8,23],[16,19],[19,22],[11,28]]);
+ }else if(kind==='cloak'){
+   part('#344e46',[[15,28],[19,13],[24,16],[22,29]]);
+   part('#799078',[[25,16],[29,13],[34,28],[27,30]]);
+   part('#2b403d',[[18,10],[22,6],[27,6],[31,10],[28,15],[24,17],[20,14]]);
+   part(light,[[22,14],[26,14],[27,16],[24,18],[21,16]]);
+ }else if(kind==='thermalCoat'){
+   part(light,[[20,6],[28,6],[31,10],[25,13],[18,11]]);
+   panel('#30455f',23,12,2,17);panel(light,23,13,1,15);
+   panel('#30455f',17,20,5,3);panel('#30455f',26,20,5,3);
+   panel(light,9,23,4,2);panel(light,35,23,4,2);
+ }else if(kind==='blastHelmet'){
+   part('#26384e',[[12,15],[35,14],[37,20],[33,25],[17,25],[12,22]]);
+   part('#415970',[[15,25],[31,25],[35,29],[15,29]]);
+   panel(light,16,16,16,3);panel('#b9c9dc',20,9,9,2);
+ }else if(kind==='cartridge'){
+   panel('#31394b',18,10,13,4);
+   for(const y of [16,20,24])panel(light,20,y,7,2);
+ }else if(kind==='energyCell'){
+   panel('#304458',14,12,20,12);panel(light,17,15,14,6);
+   panel('#283a49',20,16,2,4);panel('#283a49',25,16,2,4);
+   panel(light,39,15,2,6);
  }else if(kind==='medical'){
    panel(light,21,16,6,10);panel(light,19,18,10,5);
  }else if(kind==='boots'){
@@ -1104,8 +1139,8 @@ function inventoryProductIcon(name,productId){
  const item=characterItems[name];
  const id=productId||item?.data?.id||name.normalize('NFD')
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
- const model={pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser'}[id]||id;
- return Object.hasOwn(firearmArtwork,model)?firearmProductIcon(firearmArtwork[model]):equipmentProductIcon(name);
+ const model={pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser',capa_de_viajante:'capa_viajante',celula_de_energia:'celula_energia'}[id]||id;
+ return Object.hasOwn(firearmArtwork,model)?firearmProductIcon(firearmArtwork[model]):equipmentProductIcon(name,model);
 }
 
 function suitHelmetActions(ent){
