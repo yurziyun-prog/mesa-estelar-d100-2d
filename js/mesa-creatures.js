@@ -660,31 +660,38 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  }
  if(rear&&form!=='humanoid')g.rotate(Math.PI);
  if(key==='cila'){
-   const curl=g.createLinearGradient(-4,-4,21,6);
-   curl.addColorStop(0,'#634857');curl.addColorStop(.55,'#ac776f');curl.addColorStop(1,'#cc9a7f');
+   const skin=g.createLinearGradient(-9,-10,12,12);
+   skin.addColorStop(0,'#a8827a');skin.addColorStop(.48,'#896369');skin.addColorStop(1,'#614857');
+   // One outline around the mantle and all six limbs keeps the roots continuous.
+   const arms=[];
    for(let i=0;i<6;i++){
-     g.save();g.rotate(i*Math.PI/3-.17);
-     const side=i%2?1:-1;
-     const extent=attacking&&i<2?4:0;
-     const tip=side*5.5+sway(i*1.65,1.7);
-     g.beginPath();g.moveTo(4,-3);
-     g.bezierCurveTo(11,-8*side,15,-5*side,18,tip-2);
-     g.bezierCurveTo(21+extent,tip-5,26+extent,tip-3,26+extent,tip);
-     g.bezierCurveTo(26+extent,tip+4,22+extent,tip+5,20+extent,tip+2);
-     g.bezierCurveTo(15,tip+3,13,1,5,4);
-     g.closePath();g.fillStyle=curl;g.fill();g.strokeStyle='#3b303d';g.lineWidth=1;g.stroke();
-     detail('#764d54',.85,[[9,side*-2],[12,side*-1.5],[15,tip*.3]]);
-     detail('#edbda2',.75,[[15,tip*.3-1],[18,tip-1],[21+extent,tip-1.7]]);
-     ellipse(23+extent,tip,2.3,1.65,'#eacc8c',side*.15);
-     g.fillStyle='#332633';g.fillRect(22.7+extent,tip-1.1,.8,2.2);
-     g.fillStyle='#fff1c2';g.fillRect(23.5+extent,tip-.9,.55,.55);
-     g.restore();
+     const angle=i*Math.PI/3+[-.11,.12,-.08,.05,-.13,.09][i];
+     const length=[27,24,25,23,27,24][i]+(attacking&&i===0?5:0);
+     const bend=(i%2?1:-1)*3.4+sway(i*1.65,1.5);
+     const c=Math.cos(angle),sn=Math.sin(angle);
+     const point=(x,y)=>[x*c-y*sn,(x*sn+y*c)*.85];
+     arms.push({point,length,bend});
    }
-   ellipse(0,0,11,8.4,'#77515f');
-   ellipse(-2,-2,7.6,5.7,'#a06d6d',-.25);
-   detail('#e2a697',.9,[[-8,-2],[-5,-5],[0,-6],[4,-4]]);
-   detail('#533746',1.15,[[-7,3],[-3,5],[2,5],[7,2]]);
-   for(const [x,y,r] of [[-5,-1,1.45],[-2,-3,1.65],[2,-3,1.15],[4,0,1.5],[-1,1,1.55],[-4,3,1.1],[2,3,1.1]])ellipse(x,y,r,r*.65,'#704956');
+   g.beginPath();g.moveTo(...arms[0].point(9,-4));
+   for(const [i,{point,length,bend}] of arms.entries()){
+     g.bezierCurveTo(...point(15,-6),...point(length-6,bend-4),...point(length,bend-2));
+     g.quadraticCurveTo(...point(length+3,bend),...point(length,bend+2));
+     g.bezierCurveTo(...point(length-7,bend+3),...point(15,3),...point(9,4));
+     const next=arms[(i+1)%arms.length].point;
+     g.quadraticCurveTo(...point(10,6),...next(9,-4));
+   }
+   g.closePath();g.fillStyle=skin;g.fill();g.strokeStyle='#3d313d';g.lineWidth=1.1;g.stroke();
+   for(const {point,length,bend} of arms){
+     g.beginPath();g.moveTo(...point(7,-.6));
+     g.quadraticCurveTo(...point(15,-3),...point(length-5,bend-.6));
+     g.strokeStyle='#cc9c89';g.lineWidth=.85;g.stroke();
+     const [x,y]=point(length-.8,bend);
+     ellipse(x,y,1.8,1.25,'#e8bd7e');
+     g.fillStyle='#3c2935';g.fillRect(x-.36,y-.8,.72,1.6);
+   }
+   detail('#d6aa98',.9,[[-7,-2],[-4,-5],[0,-6],[5,-4]]);
+   detail('#634552',1.15,[[-7,3],[-3,5],[2,5],[7,2]]);
+   for(const [x,y,r] of [[-4,-1,1.1],[-1,-3,1.2],[3,-1,1],[1,2,1.1]])ellipse(x,y,r,r*.65,'#704956');
  }else if(form==='slime'){
    ellipse(-10,9,8,4,color);ellipse(11,10,7,3.5,color);
    ellipse(0,5,16,9,color);
@@ -780,6 +787,13 @@ function creatureRenderScale(ent){
 
 function creatureMapWidth(ent){
  return (creatureArtKey(ent)==='cila'?55:42)*creatureRenderScale(ent);
+}
+
+function creatureHoverHeight(ent,now){
+ if(!ent.creature||ent.hp<=0||actorIncapacitated(ent)||ent.sleepPose||ent.seatPose||
+    creatureArtKey(ent)!=='mariposa_cinza_de_calico')return 0;
+ const flutter=terrainMotionPreference.matches?0:Math.sin(now/185)*2.6;
+ return 22+flutter;
 }
 
 function drawCreatureGroundShadow(g,ent,x,y,lift){

@@ -893,6 +893,8 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
     const t=Math.max(0,Math.min(1,1-(ent.fallUntil-now)/430));
     lift=-Math.sin(Math.PI*t)*11; // stumble and recover after dropping through an open shaft
   }
+  const hover=creatureHoverHeight(ent,now);
+  if(hover)lift=Math.max(lift,hover);
   const immersed=water&&!ent.stairClimb&&lift<9;
   const swimming=immersed&&water==='deep';
   if(immersed)lift-=swimming?9:4;
