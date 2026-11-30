@@ -125,7 +125,7 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
  };
  const wing=far=>{
    const tip=-20+sway*(far?2:3);
-   const membrane=trumpet?(trumpet.tame?'#94a77e':'#aa7868'):'#83a6a6';
+   const membrane=trumpet?(trumpet.tame?'#bdc990':'#c48e79'):'#a3c3c5';
    avatarShape(g,far?shadeAvatarColor(membrane,0,.28):membrane,
     [[1,-3],[-8,-11],[-24,tip],[-20,-9],[-15,-12],[-11,0],[-6,-5],[0,1]]);
    if(!far)line(shadow,1,[[1,-3],[-8,-10],[-24,tip]]);
@@ -185,7 +185,8 @@ function drawGroundCreatureProfile(g,{form,color,key,seed},trumpet,stride,time,w
      line('#604933',2.3,[[8,-7],[14,-4]]);
      line('#efce8a',1,[[10,-6],[11.5,-5]]);
    }
-   line('#ffcc87',1.5,[[16,-12],[17.5,-12]]);
+   line('#342927',2.8,[[16,-12],[17.5,-12]]);
+   line('#ffe4a0',1.4,[[16,-12],[17.5,-12]]);
    const opening=attacking?1:time===null?.14:.12+.88*Math.pow((1+Math.sin(time/660+seed%13))/2,4);
    const radius=1.6+opening*2.4,length=3+opening*4;
    g.save();g.translate(20,-9);g.scale(.72,1);
@@ -491,67 +492,27 @@ function drawMesaFieldSpecies(g,kind,stride,time,west,attacking){
  g.restore();
 }
 
-// Palette compartilhada com os sprites NES, com tons terrosos para a fauna de Mesa Estelar.
-const mesaPixelPalette=[
- 0x151311,0x201b15,0x162041,0x30280e,0x102408,0x004058,0x563c32,0x503000,
- 0x744940,0x78664e,0xa58964,0xc2a57c,0x881400,0xa80020,0xe40058,0xe45c10,0xf87858,0xf85898,
- 0x005800,0x526b43,0x798455,0x8cc729,0x00a844,0x58d854,0xb8f818,
- 0x008888,0x487783,0x00fcfc,0x3cbcfc,0xa4e4fc,0x4428bc,0x6844fc,0x9878f8,0xd8b8f8,
- 0x594d60,0x786a83,0x4f5663,0x7c7c7c,0xbcbcbc,0xf8f8f8,0xac7c00,0xf8b800,0xf8d878,0xf0d0b0
-];
-const mesaPixelColors=new Uint32Array(1<<15);
+// Rasterize the original artwork at a finer pixel grid, preserving narrow features and shading.
 let mesaCreaturePixels;
 
-function mesaPixelColor(red,green,blue){
- const key=(red>>3)<<10|(green>>3)<<5|(blue>>3);
- if(mesaPixelColors[key])return mesaPixelColors[key]-1;
- const r=(key>>10)*8+4, g=((key>>5)&31)*8+4, b=(key&31)*8+4;
- let closest=0,distance=Infinity;
- for(const color of mesaPixelPalette){
-   const dr=r-(color>>16),dg=g-((color>>8)&255),db=b-(color&255);
-   const delta=2*dr*dr+3*dg*dg+db*db;
-   if(delta<distance){distance=delta;closest=color;}
- }
- mesaPixelColors[key]=closest+1;
- return closest;
-}
-
 function drawPixelMesaCreature(g,design,stride,key,time,rear,attacking,facingX){
+ const width=100,height=80,pixelsPerUnit=1.25;
  if(!mesaCreaturePixels){
    const surface=document.createElement('canvas');
-   surface.width=40;surface.height=32;
-   mesaCreaturePixels=surface.getContext('2d',{willReadFrequently:true});
+   surface.width=width;surface.height=height;
+   mesaCreaturePixels=surface.getContext('2d');
  }
  const pixels=mesaCreaturePixels;
- pixels.clearRect(0,0,40,32);
+ pixels.clearRect(0,0,width,height);
  pixels.save();
- pixels.translate(20,16);pixels.scale(.5,.5);
+ pixels.translate(width/2,height/2);
+ pixels.scale(pixelsPerUnit,pixelsPerUnit);
  drawMesaCreature(pixels,{...design,scale:1},stride,key,time,rear,attacking,facingX);
  pixels.restore();
- const sprite=pixels.getImageData(0,0,40,32);
- const rgba=sprite.data;
- const mist=key.includes('nevoa')||design.form==='mist';
- for(let i=0;i<rgba.length;i+=4){
-   const alpha=rgba[i+3];
-   if(alpha<128){
-     if(!mist)rgba[i+3]=0;
-     continue;
-   }
-   const mean=(rgba[i]+rgba[i+1]+rgba[i+2])/3;
-   const color=mesaPixelColor(
-     Math.max(0,Math.min(255,mean+1.18*(rgba[i]-mean))),
-     Math.max(0,Math.min(255,mean+1.18*(rgba[i+1]-mean))),
-     Math.max(0,Math.min(255,mean+1.18*(rgba[i+2]-mean)))
-   );
-   rgba[i]=color>>16;
-   rgba[i+1]=(color>>8)&255;
-   rgba[i+2]=color&255;
-   rgba[i+3]=255;
- }
- pixels.putImageData(sprite,0,0);
- const scale=design.scale;
- g.save();g.imageSmoothingEnabled=false;
- g.drawImage(pixels.canvas,-40*scale,-32*scale,80*scale,64*scale);
+ const unit=design.scale/pixelsPerUnit;
+ g.save();
+ g.imageSmoothingEnabled=false;
+ g.drawImage(pixels.canvas,-width*unit/2,-height*unit/2,width*unit,height*unit);
  g.restore();
 }
 
