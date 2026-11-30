@@ -164,7 +164,7 @@ function pushChance(actor,target,isProp){
  return Math.round(Math.max(5,Math.min(95,46+(actor.attrs?.FOR||10)*3-difficulty)));
 }
 function pushDestination(actor,target,isProp){
- if(!isProp&&creatureIsRooted(target))return null;
+ if(!isProp&&(creatureIsRooted(target)||riddenDragon(target)||dragonRider(target)))return null;
  const angle=Math.atan2(target.y-actor.y,target.x-actor.x);
  const distance=Math.max(26,Math.min(42,18+(actor.attrs?.FOR||10)));
  for(const offset of [0,.85,-.85,1.55,-1.55]){

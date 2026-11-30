@@ -173,7 +173,9 @@ function cloudCampaignPosition(actor){
 function applyCloudCampaignPosition(actor,position){
  const moved=actor.x!==position.x||actor.y!==position.y;
  for(const field of cloudPositionFields)actor[field]=position[field];
- if(moved){actor.stepRunning=position.running===true;markEntityWalking(actor,1250);}
+ const dragon=riddenDragon(actor);
+ if(dragon)copyDragonPosition(actor,dragon);
+ if(moved){const walker=dragon||actor;walker.stepRunning=position.running===true;markEntityWalking(walker,1250);}
 }
 // Environment uses a small document separate from the published map geometry.
 const cloudEnvironmentDoc='__ambiente__';
@@ -526,7 +528,7 @@ function cloudLiveSceneData(scene,sceneId){
   x:door.x,y:door.y,orient:door.orient||'',open:Boolean(door.open)
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
-  id:actor.id,equipmentLights:actor.equipmentLights||{},wearableColors:actor.wearableColors||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  id:actor.id,dragonMountId:actor.dragonMountId??null,...(actor.dragonMountId?{mountedLevel:scene.floors[actor.floor]?.level??0}:{}),equipmentLights:actor.equipmentLights||{},wearableColors:actor.wearableColors||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,level:scene.floors[actor.floor]?.level??0,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor),creatureFlying:actor.creature.flying??null}:{})}:{})
  }));
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
@@ -604,6 +606,15 @@ function applyCloudLiveScene(sceneId,data){
    if(actor===activeActor()&&JSON.stringify(actor[field]??null)!==JSON.stringify(status[field]))sheetChanged=true;
    actor[field]=status[field];
   }
+  if(Object.hasOwn(status,'dragonMountId')&&actor.dragonMountId!==status.dragonMountId){
+   actor.dragonMountId=status.dragonMountId;
+   if(actor.id===cloudCampaign.actorId)sheetChanged=true;
+  }
+  if(actor.id===cloudCampaign.actorId&&status.dragonMountId&&Number.isInteger(status.mountedLevel)&&
+    floorLevel(scene,actor.floor)!==status.mountedLevel){
+   const index=floorIndexForLevel(scene,status.mountedLevel,status.mountedLevel===1,actor);
+   if(index>=0){actor.floor=index;state.currentFloor=index;updateFloorLabel();sheetChanged=true;}
+  }
   if(status.hen){
    const hen=sergioHen(actor);
    if(hen){
@@ -619,6 +630,7 @@ function applyCloudLiveScene(sceneId,data){
    applyCloudAppearance(actor,status.appearance);
    if(Number.isFinite(status.creatureScale))actor.publishedCreatureScale=status.creatureScale;
    if(actor.creature&&Object.hasOwn(status,'creatureFlying')){
+    if(activeActor()?.dragonMountId===actor.id&&actor.creature.flying!==(status.creatureFlying??undefined))sheetChanged=true;
     if(typeof status.creatureFlying==='boolean')actor.creature.flying=status.creatureFlying;
     else delete actor.creature.flying;
    }

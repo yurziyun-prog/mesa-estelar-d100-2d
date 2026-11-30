@@ -85,7 +85,7 @@ function guestCommand(action,data={}){
  }
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
-  if(action==='interact'&&(interactCloudCampaignStair()||interactCloudDoor()))return true;
+  if(action==='interact'&&!data.riding&&(interactCloudCampaignStair()||interactCloudDoor()))return true;
   if(guestToken&&cloudWorldActions.has(action)){submitCloudWorldAction(action,data);return true;}
   if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta ação ainda não está disponível na campanha online.','当前战役尚不支持这个动作。'));
   return true;
@@ -102,7 +102,7 @@ function playerSnapshot(actor,{publicOnly=false}={}){
   }
   for(const chest of floor.chests)chest.loot=[];
  }
- const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','wearableColors','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
+ const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','wearableColors','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed','dragonMountId'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
   ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
@@ -202,6 +202,7 @@ function performPlayerCommand(peer,action,data){
   const floor=getScene().floors[actor.floor];
   if(action==='hen')henAction(actor,data.operation,data.food);
   if(action==='buy'&&typeof data.id==='string')result=buyCharacterMarketItem(data.id,actor);
+  if(action==='interact'&&typeof data.riding==='string'){performDragonRiding(actor,data.riding,data.target);return;}
   if(action==='interact'&&actor.sleepPose)awakenEntity(actor);
   else if(action==='interact'&&!actor.seatPose)interactNearby(actor,null,true);
   if(action==='interact'&&actor.seatPose)standFromSeat(actor);
@@ -210,7 +211,7 @@ function performPlayerCommand(peer,action,data){
    characterItemAction(actor,data.name,data.operation,data.slot,from);
   }
   if(!actor.sleepPose&&!actor.seatPose&&!liftRides.has(actor)){
-   if(action==='jump'){
+   if(action==='jump'&&!riddenDragon(actor)){
     const dx=Number(Boolean(peer.keys.d||peer.keys.arrowright))-Number(Boolean(peer.keys.a||peer.keys.arrowleft));
     const dy=Number(Boolean(peer.keys.s||peer.keys.arrowdown))-Number(Boolean(peer.keys.w||peer.keys.arrowup));
     if(!attemptJump(actor,dx||(!dy?actor.facingX||0:0),dy||(!dx?actor.facingY||1:0)))tryJumpDownFromUnfinishedFloor(actor,dx,dy);

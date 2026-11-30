@@ -173,6 +173,7 @@ function setupInputs() {
     }
     const binding=controlKey(e);
     if(guestPage&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();return;}
+    if(binding===' '&&riddenDragon(activeActor())){e.preventDefault();return;}
     if(binding===' '&&guestPage){e.preventDefault();if(!e.repeat)guestCommand('jump');return;}
     if(binding===' ' && activeActor()) {
       e.preventDefault();
@@ -274,6 +275,14 @@ function setupInputs() {
       const ent = activeActor();
       if (!ent || ent.sceneId !== state.activeSceneId) return;
       const floor=getScene().floors[ent.floor];
+      if(worldAction==='dragonBite'){
+        const target=targetCreatureAt(ent,wx,wy);
+        if(!target)return;
+        selectCombatCreature(ent,target);
+        chooseWorldAction('dragonBite');
+        requestDragonRiding('bite');
+        return;
+      }
       if(guestPage){
         if(worldAction&&worldAction!=='shoot'){guestCommand(worldAction,{x:wx,y:wy});return;}
         const target=targetCreatureAt(ent,wx,wy);
@@ -434,9 +443,17 @@ function updateSimulation(elapsed) {
     queueMasterPosition(ent,before);
   }
 }
-function stepControlledActor(ent,elapsed,input,sameFloorOnly=false){
+function stepControlledActor(ent,elapsed,input,sameFloorOnly=false,mountInput=false){
+    if(!mountInput&&dragonRider(ent))return;
+    const dragon=riddenDragon(ent);
+    if(dragon&&!actorIncapacitated(ent)){
+      stepControlledActor(dragon,elapsed,input,true,true);
+      copyDragonPosition(dragon,ent);
+      if(state.mode==='player'&&!isPanning)cameraFollowsActor=true;
+      return;
+    }
     if (ent.hp>0&&ent.sceneId === state.activeSceneId&&!actorIncapacitated(ent)&&!creatureIsRooted(ent)) {
-      if(!guestPage&&correctLocalUnsupportedFloor(ent))return;
+      if(!guestPage&&!dragonRider(ent)&&correctLocalUnsupportedFloor(ent))return;
       // 攀爬期间锁定水平输入，动画逐帧运行，完成时才进入相邻楼层。
       if(!sameFloorOnly&&advanceStairClimb(ent))return;
       if(!sameFloorOnly&&trackHoverLift(ent))return;

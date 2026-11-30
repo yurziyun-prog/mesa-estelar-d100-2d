@@ -288,7 +288,7 @@ function proneTokenAt(ent,x,y){
 function tokenBlocksStep(ent,x,y){
  const scale=ent.creature?creatureRenderScale(ent):1;
  for(const other of state.entities){
-   if(other===ent||other.sceneId!==ent.sceneId||other.floor!==ent.floor||tokenIsProne(other)||creatureIsFlying(other))continue;
+   if(other===ent||(ent.id&&other.dragonMountId===ent.id)||other.sceneId!==ent.sceneId||other.floor!==ent.floor||tokenIsProne(other)||creatureIsFlying(other))continue;
    const otherScale=other.creature?creatureRenderScale(other):1;
    const size=(scale+otherScale)/2;
    const side=15*size,depth=24*size;
@@ -361,7 +361,7 @@ function canWalkStep(ent,x,y){
 }
 function findUnsupportedFloorCorrection(actor,scene){
  const floor=scene?.floors[actor.floor];
- if(!floor||creatureIsRooted(actor)||creatureIsFlying(actor)||actor.stairClimb||actor.sleepPose||actor.seatPose||liftRides.has(actor))return null;
+ if(!floor||riddenDragon(actor)||creatureIsRooted(actor)||creatureIsFlying(actor)||actor.stairClimb||actor.sleepPose||actor.seatPose||liftRides.has(actor))return null;
  const {x,y}=actor;
  const level=floorLevel(scene,actor.floor);
  if(level<=0||floor.stairs.some(stair=>Math.hypot(x-stair.x,y-stair.y)<72)||
@@ -517,9 +517,134 @@ function collectMapFood(entity,floor){
  return true;
 }
 
+const dragonHandlingRetry=new WeakMap();
+
+function dragonRider(dragon){
+ return state.entities.find(actor=>actor.dragonMountId===dragon.id&&actor.sceneId===dragon.sceneId&&actor.floor===dragon.floor&&actor.hp>0);
+}
+
+function riddenDragon(actor){
+ if(!actor?.dragonMountId||actor.hp<=0)return null;
+ return state.entities.find(dragon=>dragon.id===actor.dragonMountId&&dragon.sceneId===actor.sceneId&&
+   dragon.floor===actor.floor&&dragon.hp>0&&!actorIncapacitated(dragon)&&!dragon.sleepPose&&
+   trumpetDragonVariant(creatureArtKey(dragon))?.tame)||null;
+}
+
+function nearbyRideableDragon(actor){
+ if(!actor)return null;
+ const floor=state.scenes[actor.sceneId]?.floors[actor.floor];
+ if(!floor)return null;
+ return state.entities.filter(dragon=>dragon.creature&&dragon.sceneId===actor.sceneId&&dragon.floor===actor.floor&&
+   dragon.hp>0&&!actorIncapacitated(dragon)&&!dragon.sleepPose&&!creatureIsFlying(dragon)&&!dragonRider(dragon)&&
+   trumpetDragonVariant(creatureArtKey(dragon))?.tame&&Math.hypot(actor.x-dragon.x,actor.y-dragon.y)<=60&&
+   !crossesWall(floor,actor.x,actor.y,dragon.x,dragon.y))
+   .sort((a,b)=>Math.hypot(actor.x-a.x,actor.y-a.y)-Math.hypot(actor.x-b.x,actor.y-b.y))[0]||null;
+}
+
+function copyDragonPosition(from,to){
+ Object.assign(to,{x:from.x,y:from.y,floor:from.floor,facingX:from.facingX||0,facingY:from.facingY||0});
+}
+
+function refreshDragonRidingControls(){
+ const actor=activeActor(),dragon=riddenDragon(actor);
+ const panel=document.getElementById('dragonRiding');
+ panel.hidden=state.mode!=='player'||actor?.type!=='pc';
+ if(panel.hidden)return;
+ const mount=document.getElementById('dragonRideToggle');
+ mount.textContent=dragon?sessionLabel('Desmontar','下坐骑'):sessionLabel('Montar dragão','骑龙');
+ const winged=dragon&&creatureCanFly(dragon),flying=winged&&creatureIsFlying(dragon);
+ document.getElementById('dragonRideFlight').hidden=!winged;
+ document.getElementById('dragonRideFlight').textContent=flying?sessionLabel('Pousar','降落'):sessionLabel('Decolar','起飞');
+ const level=dragon?floorLevel(getScene(),dragon.floor):0;
+ document.getElementById('dragonRideUp').hidden=!flying||level>=1;
+ document.getElementById('dragonRideDown').hidden=!flying||level<=0;
+ const bite=document.getElementById('dragonRideAttack');
+ bite.hidden=!dragon;
+ bite.textContent=sessionLabel('Mandar morder','命令咬击');
+ document.getElementById('dragonRideUp').textContent=sessionLabel('Subir ▲','上升 ▲');
+ document.getElementById('dragonRideDown').textContent=sessionLabel('Descer ▼','下降 ▼');
+}
+
+function requestDragonRiding(operation){
+ const actor=activeActor();if(!actor)return;
+ const target=operation==='bite'?selectedCombatCreature(actor)?.id:null;
+ if(operation==='bite'&&!target){
+   chooseWorldAction('dragonBite');
+   worldNotice(sessionLabel('Clique no alvo da mordida.','点击要让龙咬的目标。'));
+   return;
+ }
+ if(guestPage&&!cloudPractice&&!mesaPreviewActor&&cloudCampaignEnabled){
+   if(guestToken&&cloudWorldActionsReady)submitCloudWorldAction('interact',{riding:operation,...(target?{target}:{})});
+   else worldNotice(sessionLabel('Aguarde a conexão com o Mestre.','请等待与主持人连接。'));
+   return;
+ }
+ if(!guestCommand('interact',{riding:operation,...(target?{target}:{})}))performDragonRiding(actor,operation,target);
+}
+
+function performDragonRiding(actor,operation,targetId){
+ if(actor.type!=='pc'||actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||
+    actor.stairClimb||liftRides.has(actor))return;
+ const scene=getScene(),dragon=riddenDragon(actor),floor=scene.floors[actor.floor];
+ if(operation==='toggle'&&!dragon){
+   const target=nearbyRideableDragon(actor);
+   if(!target){worldNotice(sessionLabel('Aproxime-se de um dragão-trombeta domesticado livre.','请靠近一只空闲的家养号角龙。'));return;}
+   const now=performance.now();
+   if(now<(dragonHandlingRetry.get(actor)||0))return;
+   dragonHandlingRetry.set(actor,now+2200);
+   const configured=actor.skillsD100?.find(skill=>skill.id==='adestramento'||/^(adestramento|domestica[cç][aã]o)( de animais)?$/i.test(skill.name));
+   const base=mesaSkillBase('CAR+POD',actor.attrs);
+   const total=Number.isFinite(configured?.total)?configured.total:base;
+   const skill={...configured,name:'Adestramento',total:Math.max(1,Math.min(95,total))};
+   if(!rollD100Skill(actor,skill)){worldNotice(sessionLabel('Falha em Adestramento. O dragão recusou o comando.','驯兽检定失败，龙拒绝服从。'));return;}
+   beginEdit();actor.dragonMountId=target.id;copyDragonPosition(target,actor);finishEdit();saveBank();updateUI();
+   worldNotice(sessionLabel('Adestramento bem-sucedido. Você montou em '+target.name+'.','驯兽检定成功。你骑上了 '+target.name+'。'));
+   return;
+ }
+ if(!dragon)return;
+ if(operation==='bite'){
+   const target=state.entities.find(ent=>ent.id===targetId&&ent!==dragon&&ent!==actor&&ent.sceneId===actor.sceneId);
+   if(!target){worldNotice(sessionLabel('Selecione um alvo para o dragão atacar.','请先选择龙要攻击的目标。'));return;}
+   if(!creatureMeleeAttack(dragon,target,floor,performance.now()))
+     worldNotice(sessionLabel('O dragão precisa estar ao alcance e pronto para atacar.','龙需要靠近目标，并准备好下一次攻击。'));
+   return;
+ }
+ if(operation==='toggle'){
+   if(creatureIsFlying(dragon)){worldNotice(sessionLabel('Pouse antes de desmontar.','请先降落再下来。'));return;}
+   const distance=creaturePassageRadius(dragon)+18;
+   const position=[[-distance,0],[distance,0],[0,distance],[0,-distance]]
+     .map(([dx,dy])=>({x:actor.x+dx,y:actor.y+dy}))
+     .find(({x,y})=>!crossesWall(floor,actor.x,actor.y,x,y)&&
+       !waterDepthAt(floor,x,y)&&canMoveTo(actor.floor,x,y,false,null,null,actor)&&!tokenBlocksStep(actor,x,y));
+   if(!position){worldNotice(sessionLabel('Leve o dragão a um local livre para desmontar.','请把龙带到空地再下来。'));return;}
+   beginEdit();delete actor.dragonMountId;Object.assign(actor,position);finishEdit();
+ }else if(operation==='flight'&&creatureCanFly(dragon)){
+   const flying=creatureIsFlying(dragon);
+   if(flying?waterDepthAt(floor,dragon.x,dragon.y)||
+       (floorLevel(scene,dragon.floor)>0&&!hasBuiltFloorAt(floor,dragon.x,dragon.y))||
+       !canMoveTo(dragon.floor,dragon.x,dragon.y,false,null,null,dragon)||tokenBlocksStep(dragon,dragon.x,dragon.y):
+       !canFlyAt(dragon,scene,dragon.floor,dragon.x,dragon.y)){
+     worldNotice(sessionLabel('Não há espaço seguro para decolar ou pousar aqui.','这里没有安全的起降空间。'));return;
+   }
+   beginEdit();dragon.creature.flying=!flying;finishEdit();
+ }else if((operation==='up'||operation==='down')&&creatureIsFlying(dragon)){
+   const level=floorLevel(scene,dragon.floor)+(operation==='up'?1:-1);
+   if(level<0||level>1)return;
+   const count=scene.floors.length;
+   beginEdit();
+   const next=floorIndexForLevel(scene,level,level===1,dragon);
+   if(!changeCreatureFlightFloor(dragon,scene,next)){
+     if(scene.floors.length>count)scene.floors.pop();
+     finishEdit();worldNotice(sessionLabel('Passagem aérea bloqueada.','这里无法升降。'));return;
+   }
+   copyDragonPosition(dragon,actor);showMapFloor(next);finishEdit();
+ }else return;
+ saveBank();updateUI();
+}
+
 function interactNearby(entity,clickedSeat=null,remote=false) {
   const floor = getScene().floors[entity.floor];
   if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
+  if(riddenDragon(entity)){worldNotice(sessionLabel('Desmonte antes de interagir.','请先下坐骑再互动。'));return;}
   if(entity.seatPose){standFromSeat(entity);return;}
   if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
@@ -627,6 +752,7 @@ function getSelectedEntity() {
 
 function updateUI() {
   refreshCreatureFlightControls();
+  refreshDragonRidingControls();
   const ent = getSelectedEntity();
   document.getElementById('characterLeftPanel').classList.toggle('hidden',state.mode==='architect');
   document.getElementById('characterSkillsPanel').classList.toggle('hidden',state.mode==='gm'&&!getGmControlledEntity());

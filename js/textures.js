@@ -803,14 +803,23 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   const tokens=state.entities.filter(e=>e.sceneId===state.activeSceneId&&(e.floor===floorIdx||
     state.mode!=='architect'&&floorIdx===state.currentFloor&&creatureIsFlying(e)&&
       floorLevel(sc,e.floor)===level+1));
-  const actors=tokens.flatMap(ent=>[
+  const actors=tokens.filter(ent=>!riddenDragon(ent)).flatMap(ent=>[
     {ent,y:ent.y+(ent.creature?creatureMapWidth(ent)*.16:14),pet:false},
     ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?
       [{ent,y:ent.hen.y+3,pet:true}]:[])
   ]);
   for(const {ent,pet} of actors.sort((a,b)=>a.y-b.y)){
     if(pet)drawSergioHen(ent);
-    else drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));
+    else{
+      drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));
+      const rider=dragonRider(ent);
+      if(rider&&riddenDragon(rider)===ent){
+        ctx.save();ctx.translate(ent.x,ent.y-14*creatureRenderScale(ent)-creatureHoverHeight(ent,performance.now()));
+        ctx.scale(.75,.75);
+        drawCharacterAppearance(ctx,rider,0,ent.facingY<0,ent.facingX||0);
+        ctx.restore();
+      }
+    }
   }
   // 镂空楼梯对下方人物显示台阶遮挡；攀爬时人物绘制在台阶上方。
   floor.stairs.filter(s=>s.dir!=='down'&&stairVisualShape(s.shape)==='open' &&

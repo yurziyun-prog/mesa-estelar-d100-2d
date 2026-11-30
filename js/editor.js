@@ -129,7 +129,7 @@ function changeFloor(delta) {
 }
 
 function changeSelectedCreatureFlightFloor(delta,actor=gmFlightCreature()){
- if(!actor||!creatureIsFlying(actor))return;
+ if(!actor||!creatureIsFlying(actor)||dragonRider(actor))return;
  const scene=getScene(),level=floorLevel(scene,actor.floor)+delta;
  if(level<0||level>1)return;
  const previousCount=scene.floors.length;

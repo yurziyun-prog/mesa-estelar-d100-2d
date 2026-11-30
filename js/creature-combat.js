@@ -48,7 +48,7 @@ function creatureCombatNotice(message){
 function gmFlightCreature(){
  if(state.mode!=='gm')return null;
  const selected=gmActors().find(actor=>actor.id===(gmPreviewId||gmControlledId||state.selectedEntityId));
- return selected?.hp>0&&creatureCanFly(selected)?selected:null;
+ return selected?.hp>0&&creatureCanFly(selected)&&!dragonRider(selected)?selected:null;
 }
 
 function refreshCreatureFlightControls(){
@@ -346,7 +346,7 @@ function updateCreatureAutonomy(elapsed){
  const controlled=state.mode==='gm'?getGmControlledEntity():activeActor();
  for(const attacker of actors){
    if(!creatureAutonomyEnabled(attacker)||attacker.hp<=0||attacker===orderedAttacker||attacker===controlled||
-      attacker===draggingEntity||attacker===gmCreatureAttack||attacker.sleepPose||!combatCreature(attacker))continue;
+      dragonRider(attacker)||attacker===draggingEntity||attacker===gmCreatureAttack||attacker.sleepPose||!combatCreature(attacker))continue;
    if(creatureIsOrganic(attacker)){
      const seconds=(creatureHungerClock.get(attacker)||0)+elapsed;
      if(seconds>=30){attacker.hunger=Math.max(0,(attacker.hunger??100)-1);creatureHungerClock.set(attacker,seconds-30);}
