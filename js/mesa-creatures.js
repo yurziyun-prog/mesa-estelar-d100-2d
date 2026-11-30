@@ -888,6 +888,11 @@ function drawTrumpetDragon(g,variant,stride,time,west,attacking){
    });
  };
  g.save();
+ // Keep the feet on the same map baseline while giving the dragon a taller silhouette.
+ const baseline=flying?13:15;
+ g.translate(0,baseline);
+ g.scale(1,1.32);
+ g.translate(0,-baseline);
  if(west)g.scale(-1,1);
  leg(false,true);leg(true,true);
  if(winged&&flying)wing(true);
