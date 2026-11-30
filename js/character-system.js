@@ -951,8 +951,32 @@ function clothingInventoryIcon(name){
  }
  return icon;
 }
+const weaponProductSprites=new Set([
+ 'blaster_palma','canhao_plasma_portatil','carabina_blaster','carabina_laser','lancador_laser_pesado',
+ 'pistola_blaster','pistola_gauss','pistola_laser','pistola_phaser','rifle_blaster','rifle_gauss',
+ 'rifle_laser','rifle_precisao_laser','rifle_phaser'
+]);
+
+const productSymbols=[
+ [/drone/,'🛸'],[/datalink|antena|radio/,'📡'],[/terminal|computador|tablet/,'💻'],
+ [/scanner|sensor|detector/,'🔍'],[/binoculo|luneta/,'🔭'],
+ [/cortador|solda/,'🛠️'],[/espuma|selante/,'🧴'],[/extintor/,'🧯'],[/filtro/,'🧪'],
+ [/corda|cabo/,'🪢'],[/gancho/,'🪝'],[/lanterna|tocha/,'🔦'],[/bussola/,'🧭'],
+ [/capacete/,'⛑️'],[/luva/,'🧤'],[/bota/,'🥾'],[/oculos/,'🥽'],
+ [/isqueiro|fosforo/,'🔥'],[/barraca|tenda|abrigo/,'⛺'],
+ [/carregador|bateria|celula de energia/,'🔋'],[/microscopio/,'🔬'],
+ [/cantil|garrafa/,'🍶'],[/estojo|maleta/,'🧰'],[/seringa|injetor/,'💉']
+];
+
+function catalogItemImage(name){
+ const icon=inventoryIcon(name);
+ return icon.art?'assets/item-icons/'+icon.art+(icon.extension||'.webp'):'';
+}
+
 function inventoryIcon(name){
  const item=characterItems[name];
+ const id=item?.data?.id;
+ if(weaponProductSprites.has(id))return {art:id,extension:'.png'};
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const art=[
    [/machado|picareta/,'rpg_axe_small'],[/adaga/,'rpg_dagger'],[/faca/,'rpg_knife'],
@@ -964,6 +988,8 @@ function inventoryIcon(name){
    [/agua|bebida/,'food_bottle'],[/racao|comida/,'food_bread'],[/chave/,'rpg_key'],
    [/miner|cristal/,'rpg_mineral'],[/moeda/,'rpg_coin']
  ].find(([pattern])=>pattern.test(key))?.[1];
+ const symbol=productSymbols.find(([pattern])=>pattern.test(key))?.[1];
+ if(symbol)return {symbol};
  if(art)return {art};
  if(/chapeu de cauboi/.test(key))return {symbol:'🤠'};
  if(/medic|socorro/.test(key))return {symbol:'🩹'};
@@ -978,7 +1004,13 @@ function inventoryIcon(name){
  if(/kit|ferramenta/.test(key))return {symbol:'🧰'};
  if(item?.slot==='hand')return {symbol:characterHandStyle(name)==='gun'?'🔫':'⚔️'};
  if(item?.slot)return {symbol:equipmentSlotIcons[item.slot]};
- return {art:'rpg_chest'};
+ if(/bau|cofre|arca/.test(key))return {art:'rpg_chest'};
+ const categories={
+  'Científico':'🧫','Itens Médicos':'🩺','Energia':'⚡','Tecnologia':'⚙️','Comunicação':'📻',
+  'Comunicações':'📻','Ferramentas':'🧰','Exploração':'🧭','Mineração':'⛏️','Sobrevivência':'⛺',
+  'Alimentos e Bebidas':'🥫','Comida':'🥫','Munição':'🔸'
+ };
+ return {symbol:categories[item?.data?.categoria]||'📦'};
 }
 
 function suitHelmetActions(ent){
@@ -1057,7 +1089,7 @@ function renderCharacterEquipment(ent){
      const icon=document.createElement(art?'img':'span');
      icon.className='inventory-icon';
      icon.setAttribute('aria-hidden','true');
-     if(art){icon.src='assets/item-icons/'+art+'.webp';icon.alt='';icon.draggable=false;}
+     if(art){icon.src=catalogItemImage(name);icon.alt='';icon.draggable=false;}
      else icon.textContent=symbol;
      button.append(icon);
    }
@@ -1386,19 +1418,15 @@ function marketItemArtwork(item){
  const art=illustration||document.createElement('span');
  art.classList.add('market-art');
  if(illustration)return art;
- const tech=[
-  [/drone/i,'🛸'],[/data.?link|terminal|computador/i,'📡'],
-  [/cortador|solda/i,'🛠️'],[/espuma|selante/i,'🧴'],[/extintor/i,'🧯']
- ].find(([pattern])=>pattern.test(item.nome))?.[1];
  const icon=inventoryIcon(item.nome);
- const source=custom||(!tech&&icon.art&&icon.art!=='rpg_chest'?'assets/item-icons/'+icon.art+'.webp':'');
+ const source=custom||catalogItemImage(item.nome);
  if(source){
   const image=document.createElement('img');
   image.alt='';
   image.src=source;
-  image.addEventListener('error',()=>{art.textContent=tech||icon.symbol||'📦';},{once:true});
+  image.addEventListener('error',()=>{art.textContent=icon.symbol||'📦';},{once:true});
   art.append(image);
- }else art.textContent=tech||icon.symbol||'📦';
+ }else art.textContent=icon.symbol||'📦';
  return art;
 }
 
