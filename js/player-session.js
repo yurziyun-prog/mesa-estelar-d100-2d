@@ -223,17 +223,7 @@ function performPlayerCommand(peer,action,data){
   }
   if(action==='shoot'&&!actor.sleepPose&&!actor.seatPose&&!liftRides.has(actor)){
    const target=state.entities.find(ent=>ent.id===data.target&&ent!==actor&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor&&ent.type!=='pc');
-   if(target){
-    const weapon=equippedMapGun(actor);
-    if(weapon)fireAtCreature(actor,floor,target,weapon);
-    else if(peer.cloud){
-     const reach=creatureAttackReach(actor);
-     if(Math.hypot(target.x-actor.x,target.y-actor.y)<=reach&&
-        !crossesWall(floor,actor.x,actor.y,target.x,target.y)&&canStartStressedAttack(actor)){
-      creatureMeleeAttack(actor,target,floor,performance.now());
-     }else worldNotice(sessionLabel('Aproxime-se para atacar.','请靠近目标再攻击。'));
-    }
-   }
+   if(target)attackMapCreature(actor,floor,target,{allowUnarmed:Boolean(peer.cloud)});
   }
  });
  const notice=document.getElementById('worldActionStatus');

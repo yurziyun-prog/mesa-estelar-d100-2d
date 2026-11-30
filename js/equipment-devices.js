@@ -86,6 +86,7 @@ function equipmentLightAction(ent,slot){
 }
 function toggleEquipmentLight(ent,slot){
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!equipmentLightCapable(ent,slot))return;
+ if(queueCloudLoadoutChange(ent,{operation:'light',slot}))return;
  const personal=canEditCloudLoadout(ent);
  if(!personal&&guestCommand('light',{slot}))return;
  if(!personal)beginEdit();

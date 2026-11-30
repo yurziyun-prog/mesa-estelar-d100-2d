@@ -407,6 +407,7 @@ function watchCloudWorldActions(cloud,id){
     actor.equipment=Object.fromEntries(Object.entries(result.equipment).filter(([slot,name])=>
      actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
     actor.armorHelmetOff=result.armorHelmetOff;
+    if(Number.isFinite(result.hunger))actor.hunger=result.hunger;
     actor.equipmentLights=result.equipmentLights||{};
     if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
     saveCloudLocalLoadout(actor);
@@ -426,6 +427,11 @@ function watchCloudWorldActions(cloud,id){
 
 function applyCloudLoadoutCommand(actor,command){
  const {name,operation,slot,fromSlot,index,cell}=command;
+ if(operation==='light'){
+  if(!['head','wrist','hand','leftHand'].includes(slot)||!equipmentLightCapable(actor,slot))return false;
+  inActorSession(actor,()=>toggleEquipmentLight(actor,slot));
+  return true;
+ }
  if(typeof name!=='string'||!actor.inventory.includes(name))return false;
  const source=Object.hasOwn(characterSlots,fromSlot)&&actor.equipment?.[fromSlot]===name?fromSlot:null;
  if(operation==='stow'){
@@ -435,7 +441,9 @@ function applyCloudLoadoutCommand(actor,command){
   inActorSession(actor,()=>moveBackpackItem(actor,index,cell,source));
   return actor.equipment?.[source]!==name;
  }
- if(operation==='remove'){
+ if(operation==='use'){
+  if(characterItems[name]?.use!=='food'||actor.hunger>=100)return false;
+ }else if(operation==='remove'){
   if(!Object.hasOwn(characterSlots,slot)||actor.equipment?.[slot]!==name)return false;
  }else if(operation==='equip'){
   if(!Object.hasOwn(characterSlots,slot)||!canEquipInSlot(name,slot)||slot==='feet'&&armorCoversSlot(actor,slot))return false;
@@ -471,7 +479,7 @@ async function processCloudWorldAction(cloud,id,ref){
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
    inventoryCells:backpackLayout(actor),
    ...(loadoutChanged?{loadoutChanged:true,equipment:{...actor.equipment},armorHelmetOff:actor.armorHelmetOff??null,
-    equipmentLights:{...actor.equipmentLights}}:{})};
+    equipmentLights:{...actor.equipmentLights},hunger:actor.hunger}:{})};
   const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
   if(effect){
    const {floor:effectFloor,until,...visual}=effect;
@@ -500,7 +508,7 @@ async function processCloudWorldAction(cloud,id,ref){
   tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
   tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
-    equipmentLights:result.equipmentLights}:{}),at:store.serverTimestamp()});
+    equipmentLights:result.equipmentLights,hunger:result.hunger??null}:{}),at:store.serverTimestamp()});
   tx.delete(ref);
  });
  hostActionResults.delete(ref.id);
@@ -516,7 +524,7 @@ function cloudLiveSceneData(scene,sceneId){
   x:door.x,y:door.y,orient:door.orient||'',open:Boolean(door.open)
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
-  id:actor.id,seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  id:actor.id,equipmentLights:actor.equipmentLights||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor)}:{})}:{})
  }));
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
@@ -560,7 +568,7 @@ function applyCloudLiveScene(sceneId,data){
    const visual={...effect,floor:scene.floors[effect.floor],until:performance.now()+270};
    if(effect.kind==='shot')mapShot=visual;
    else creatureStrike=visual;
-   playGameSound(effect.kind==='melee'?'melee':effect.energy?'energy':'shot',.29);
+   playGameSound(effect.kind==='melee'?(effect.energy?'energy':'melee'):effect.energy?'energy':'shot',.29);
   }
  }
  for(const [floorIndex,doors] of (data.doors||[]).entries()){
@@ -586,6 +594,7 @@ function applyCloudLiveScene(sceneId,data){
  for(const status of data.actors||[]){
   const actor=actors.get(status.id);
   if(!actor)continue;
+  if(actor.id!==cloudCampaign.actorId&&status.equipmentLights)actor.equipmentLights=status.equipmentLights;
   for(const field of ['seatPose','sleepPose','sleepBed'])if(Object.hasOwn(status,field)){
    if(actor===activeActor()&&JSON.stringify(actor[field]??null)!==JSON.stringify(status[field]))sheetChanged=true;
    actor[field]=status[field];

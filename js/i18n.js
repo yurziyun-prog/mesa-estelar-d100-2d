@@ -62,6 +62,7 @@ Clique em uma criatura para disparar.|点击怪物即可开火。
 O personagem não pode disparar agora.|角色现在无法开火。
 Disparo errou.|射击未命中。
 Disparar arma|开火
+Atacar|攻击
 Equipe uma arma de disparo.|请先装备一把枪。
 Criatura derrotada.|怪物已被击倒。
 Criatura já derrotada.|这个怪物已经被击倒。

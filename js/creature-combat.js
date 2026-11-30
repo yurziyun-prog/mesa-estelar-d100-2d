@@ -88,8 +88,8 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  const chance=Math.max(5,Math.min(95,attacker.skillsD100?.find(s=>(move?.skill?s.name===move.skill:/combate desarmado/i.test(s.name))&&Number.isFinite(s.total))?.total||
    (attacker.attrs.FOR+attacker.attrs.DES)));
  const roll=Math.floor(Math.random()*100)+1;
- creatureStrike={floor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,until:now+270};
- playGameSound('melee',.29);
+ creatureStrike={floor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,energy:Boolean(move?.energy),until:now+270};
+ playGameSound(move?.energy?'energy':'melee',.29);
  if(roll<=chance)playGameSound('hit',.24);
  markBattleMotion(attacker,'melee',target.x-attacker.x,target.y-attacker.y);
  if(roll<=chance){
@@ -100,7 +100,7 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
    for(let i=0;i<Number(profile?.[1]||1);i++)damage+=1+Math.floor(Math.random()*Number(profile?.[2]||6));
    if(!profile||profile[4]?.toUpperCase()==='MD')damage+=bonus;
    else if(profile[4])damage+=Number(profile[3]+profile[4]);
-   damage=damageAfterArmor(target,Math.max(0,damage));
+   damage=damageAfterArmor(target,Math.max(0,damage),move?.penetration||0);
    beginEdit();target.hp=Math.max(0,target.hp-damage);
    noteCreatureAttacked(target,attacker,damage);
    if(hunt&&target.hp<=0)attacker.hunger=Math.min(100,attacker.hunger+55);
@@ -276,12 +276,20 @@ function updateCreatureAutonomy(elapsed){
 }
 function drawCreatureStrike(floor){
  if(creatureStrike?.floor!==floor)return;
- const {x0,y0,x,y,hit,until}=creatureStrike;
+ const {x0,y0,x,y,hit,energy,until}=creatureStrike;
  const remaining=(until-performance.now())/270;
  if(remaining<=0)return;
  const angle=Math.atan2(y-y0,x-x0);
  ctx.save();ctx.translate(x,y-4);ctx.rotate(angle);
  ctx.globalAlpha=remaining;ctx.strokeStyle=hit?'#ffc097':'#c5c8c4';ctx.lineWidth=2;
+ if(energy){
+  for(const [width,color] of [[12,'#38dfff48'],[7,'#4ee8fdbb'],[2.5,'#edffff']]){
+   ctx.lineWidth=width;ctx.strokeStyle=color;ctx.beginPath();
+   ctx.moveTo(-23,-17+9*(1-remaining));
+   ctx.quadraticCurveTo(5,-19,12,13);ctx.stroke();
+  }
+  ctx.restore();return;
+ }
  for(const offset of [-4,0,4]){
    ctx.beginPath();ctx.moveTo(-16,offset-7);ctx.quadraticCurveTo(-2,offset-5,3,offset+4);ctx.stroke();
  }

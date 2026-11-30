@@ -391,7 +391,7 @@ function lightFromLowerStairs(floor){
 const darknessLayer=document.createElement('canvas');
 
 function drawNightLighting(floor,interior,darkness){
- if(!darkness)return;
+ if(!darkness){renderSceneryLights(floor,interior,true);return;}
  if(darknessLayer.width!==canvas.width||darknessLayer.height!==canvas.height){
    darknessLayer.width=canvas.width;darknessLayer.height=canvas.height;
  }
@@ -420,17 +420,21 @@ function drawNightLighting(floor,interior,darkness){
  ctx.drawImage(darknessLayer,0,0);
 }
 
-function renderSceneryLights(floor,interior){
+function renderSceneryLights(floor,interior,daylight=false){
  if(!floor)return;
  const actorLights=state.entities.filter(ent=>ent.sceneId===state.activeSceneId&&ent.floor===state.currentFloor&&
    ent.hp>0&&['head','wrist','hand','leftHand'].some(slot=>equipmentLightOn(ent,slot)))
-   .map(prop=>({prop,radius:108,strength:.8}));
- const emitters=[...floor.props.map(sceneryEmitter).filter(Boolean),...lightFromLowerStairs(floor),...actorLights];
+   .map(prop=>{
+    const hand=equipmentLightOn(prop,'hand')||equipmentLightOn(prop,'leftHand');
+    return {prop,radius:hand?190:108,strength:hand?.98:.8,cone:hand?(prop.facingX||prop.facingY?Math.atan2(prop.facingY||0,prop.facingX||0):Math.PI/2):null};
+   });
+ const emitters=daylight?actorLights.filter(light=>light.cone!==null):
+  [...floor.props.map(sceneryEmitter).filter(Boolean),...lightFromLowerStairs(floor),...actorLights];
  if(!emitters.length)return;
  const walls=lightWallsWithOpenings(floor);
  ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
- ctx.globalCompositeOperation='destination-out';
- for(const {prop,radius,strength=1,fire} of emitters){
+ ctx.globalCompositeOperation=daylight?'screen':'destination-out';
+ for(const {prop,radius,strength=1,fire,cone=null} of emitters){
    const x=prop.x,y=prop.y,r=radius*(prop.scale||1),zoom=state.camera.zoom;
    if(x*zoom+state.camera.x<-r*zoom||y*zoom+state.camera.y<-r*zoom||
       x*zoom+state.camera.x>canvas.width+r*zoom||y*zoom+state.camera.y>canvas.height+r*zoom)continue;
@@ -441,19 +445,24 @@ function renderSceneryLights(floor,interior){
    ctx.save();
    if(interior)clipCaveInterior(floor,interior);
    ctx.beginPath();
+   if(cone!==null)ctx.moveTo(x,y);
    for(let i=0;i<96;i++){
-     const angle=i*Math.PI/48,dx=Math.cos(angle),dy=Math.sin(angle);
+     const angle=cone===null?i*Math.PI/48:cone-.42+i*.84/95;
+     const dx=Math.cos(angle),dy=Math.sin(angle);
      let distance=r;
      for(const wall of nearby)distance=rayWallDistance(x,y,dx,dy,wall,distance);
-     if(i===0)ctx.moveTo(x+dx*distance,y+dy*distance);
+     if(i===0&&cone===null)ctx.moveTo(x+dx*distance,y+dy*distance);
      else ctx.lineTo(x+dx*distance,y+dy*distance);
    }
    ctx.closePath();ctx.clip();
    const gradient=ctx.createRadialGradient(x,y,0,x,y,r);
+   if(daylight){gradient.addColorStop(0,'#ffedc83d');gradient.addColorStop(1,'#fff0ba00');}
+   else{
    gradient.addColorStop(0,'rgba(0,0,0,.97)');
    gradient.addColorStop(.28,fire?'rgba(0,0,0,.85)':'rgba(0,0,0,.65)');
    gradient.addColorStop(.60,fire?'rgba(0,0,0,.52)':'rgba(0,0,0,.25)');
    gradient.addColorStop(1,'rgba(0,0,0,0)');
+   }
    ctx.fillStyle=gradient;
    const flicker=terrainMotionPreference.matches?1:.91+.09*Math.sin(performance.now()/140+x);
    ctx.globalAlpha=flicker*strength;

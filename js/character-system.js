@@ -14,6 +14,7 @@ const characterSlots={head:'Cabeça',body:'Tronco',feet:'Pés',hand:'Mão direit
 const characterItems=Object.assign(Object.create(null),legacyCharacterItems);
 for(const data of mesaItemCatalog){
  const {id,categoria}=data;
+ const food=/^racao|^refeicao/.test(id)||['Alimentos e Bebidas','Comida'].includes(categoria)&&!/^agua|bolsa_agua/.test(id);
  const slot=isCommunicator(data.nome)||id==='relogio_pulso'||id==='despertador_portatil'?'wrist':id==='mochila_avancada'?'pack':categoria==='Armas'?'hand':id==='lanterna'?'hand':
    /capacete|chapeu/.test(id)?'head':id==='botas_couro'?'feet':id==='cinto_utilitario'?'waist':
    ['Armaduras','Roupas'].includes(categoria)?'body':null;
@@ -21,7 +22,7 @@ for(const data of mesaItemCatalog){
    biomesh_leve:'#626d8a',capa_viajante:'#465e45',roupa_viajante:'#936c49',coleto_balistico:'#454b52'}[id]
    ||(categoria==='Armaduras'?'#70849a':'#8b6853');
  characterItems[data.nome]={data,slot,color,capacity:id==='mochila_avancada'?16:undefined,armor:categoria==='Armaduras',
-   use:id==='lanterna'?'light':/^racao/.test(id)?'food':null};
+   use:id==='lanterna'?'light':food?'food':null};
 }
 function characterItemName(name){
  return siteLanguage==='zh-CN'&&characterItems[name]?.data?.nome_zh||translateSiteText(name);
@@ -524,6 +525,9 @@ function characterHandStyle(name){
  if(/pistola|rifle|carabina|revolver|blaster|escopeta|fuzil|gauss|canhao/.test(key)||data?.municoesCompativeis)return 'gun';
  return 'blade';
 }
+function isEnergyBlade(name){
+ return characterItems[name]?.data?.familiaArma==='lamina_energia';
+}
 function drawCharacterHeldItem(g,name,x,y){
  g.save();
  g.translate(x,y);
@@ -532,6 +536,12 @@ function drawCharacterHeldItem(g,name,x,y){
  if(characterItems[name]?.use==='light'){
    g.fillStyle='#996c32';g.fillRect(-3,-8,6,10);
    g.fillStyle='#f0cf84';g.fillRect(-2,-6,4,5);
+ }else if(isEnergyBlade(name)){
+   g.lineCap='round';
+   for(const [width,color] of [[10,'#4ee9ff33'],[6,'#41cfff9c'],[2.3,'#e5ffff']]){
+    g.lineWidth=width;g.strokeStyle=color;g.beginPath();g.moveTo(0,-5);g.lineTo(0,-24);g.stroke();
+   }
+   avatarShape(g,'#566b7e',[[-2.4,-6],[2.4,-6],[2,3],[-2,3]]);
  }else if(style==='shield'){
    avatarShape(g,'#748b9c',[[-7,-8],[7,-8],[6,1],[0,7],[-6,1]]);
  }else if(style==='gun'){
@@ -699,7 +709,7 @@ async function saveCharacterEditor(event){
 
 function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
  const equipmentChange=['equip','remove'].includes(action);
- if(equipmentChange&&queueCloudLoadoutChange(ent,{operation:action,name,slot:chosenSlot,fromSlot}))return;
+ if((equipmentChange||action==='use'&&characterItems[name]?.use==='food')&&queueCloudLoadoutChange(ent,{operation:action,name,slot:chosenSlot,fromSlot}))return;
  const localLoadout=canEditCloudLoadout(ent)&&equipmentChange;
  if(!localLoadout&&guestCommand('equip',{name,operation:action,slot:chosenSlot,fromSlot}))return;
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!ent.inventory.includes(name))return;
@@ -721,7 +731,10 @@ function characterItemAction(ent,name,action,chosenSlot=null,fromSlot=null){
    if(item.use==='light'){toggleEquipmentLight(ent,slot);return;}
    if(item.use==='food'&&ent.hunger>=100||item.use==='heal'&&ent.hp>=ent.maxHp)return;
    if(!localLoadout)beginEdit();
-   if(item.use==='food')ent.hunger=Math.min(100,ent.hunger+(item.nutrition??25));
+   if(item.use==='food'){
+    ent.hunger=Math.min(100,ent.hunger+(item.nutrition??25));
+    worldNotice(sessionLabel('Saciedade: ','饱腹度：')+ent.hunger+'%');
+   }
    if(item.use==='heal')ent.hp=Math.min(ent.maxHp,ent.hp+5);
    const index=ent.inventory.indexOf(name);
    ent.inventory.splice(index,1);
@@ -1023,6 +1036,12 @@ function firearmProductIcon(design){
 }
 
 const equipmentProductModels={
+ saco_dormir:{kind:'bedroll',color:'#607a70',light:'#b8d4aa'},
+ cadeira_portatil:{kind:'foldingChair',color:'#5e6b84',light:'#b9d7f0'},
+ chapeu_cauboi:{kind:'cowboyHat',color:'#805d45',light:'#e3bc7d'},
+ drone_reconhecimento:{kind:'reconDrone',color:'#527683',light:'#8ef4ff'},
+ drone1:{kind:'utilityDrone',color:'#75667e',light:'#e8b3fc'},
+ espada_forca:{kind:'energyBlade',color:'#41607a',light:'#affaff'},
  capa_viajante:{kind:'cloak',color:'#58715e',light:'#eac181'},
  casaco_termico:{kind:'thermalCoat',color:'#576e8d',light:'#d7e6f1'},
  capacete_blast:{kind:'blastHelmet',color:'#647991',light:'#8df0ff'},
@@ -1045,12 +1064,18 @@ const catalogItemTypes=[
  [/extintor|espuma|oxigenio/,'tank','#f1ac9a'],[/agua|cerveja|cafe/,'bottle','#a4dffc'],
  [/racao|refeicao|fruta|peixe|ovo|comida/,'ration','#dec791'],
  [/bateria|celula|municao|cartucho|gerador/,'battery','#c6ef98'],
- [/holofote|lanterna/,'lamp','#f9dea0'],[/abrigo|saco de dormir|cadeira/,'camp','#a8d2a5'],
+ [/holofote|lanterna/,'lamp','#f9dea0'],[/saco de dormir/,'bedroll','#b8d4aa'],[/cadeira/,'foldingChair','#b9d7f0'],[/abrigo/,'camp','#a8d2a5'],
  [/chave/,'key','#f4d890'],[/reliquia|cristal/,'relic','#d7b6ff'],
  [/kit|ferramenta|cabo|algema|sonda/,'case','#abc8e2']
 ];
 
 const equipmentProductShapes={
+ bedroll:[[8,17],[14,11],[34,9],[40,11],[42,17],[41,22],[36,25],[15,28],[9,26],[6,22]],
+ foldingChair:[[10,7],[14,6],[20,18],[34,18],[39,29],[36,31],[29,23],[22,23],[14,31],[10,30],[17,21],[12,12]],
+ cowboyHat:[[5,22],[10,19],[15,20],[18,10],[22,8],[26,11],[31,9],[34,20],[40,19],[44,17],[43,24],[36,27],[14,27],[8,25]],
+ reconDrone:[[6,10],[15,10],[19,15],[29,15],[34,10],[43,10],[43,15],[36,18],[32,24],[16,24],[12,18],[6,15]],
+ utilityDrone:[[10,12],[15,12],[17,7],[22,6],[26,10],[31,6],[36,7],[38,12],[41,14],[38,23],[31,27],[17,27],[11,23],[7,15]],
+ energyBlade:[[7,24],[16,18],[18,16],[38,6],[42,7],[42,11],[21,22],[17,22],[10,28]],
  blade:[[7,23],[19,18],[37,9],[44,8],[39,14],[20,24],[11,28]],
  sabre:[[7,24],[14,21],[34,11],[42,6],[39,14],[20,25],[11,28]],
  spear:[[5,26],[31,13],[32,8],[44,7],[40,17],[35,16],[7,29]],
@@ -1100,6 +1125,26 @@ function equipmentProductIcon(name,id){
  if(['blade','sabre','spear','dagger','knife','axe'].includes(kind)){
    part(light,shape.slice(1,-1));
    part('#5e4c42',[[8,23],[16,19],[19,22],[11,28]]);
+ }else if(kind==='bedroll'){
+   part(light,[[11,18],[16,14],[36,12],[38,15],[34,19],[15,22],[11,22]]);
+   part('#354b49',[[10,18],[15,18],[18,21],[18,25],[13,28],[9,25],[7,22]]);
+   panel(light,11,21,4,4);
+ }else if(kind==='foldingChair'){
+   part(light,[[12,7],[16,7],[23,17],[18,21],[15,17]]);
+   part('#718aa2',[[18,18],[33,18],[36,23],[20,23]]);
+ }else if(kind==='cowboyHat'){
+   part(light,[[17,16],[32,16],[33,20],[16,20]]);
+ }else if(kind==='reconDrone'){
+   panel(light,7,11,8,2);panel(light,34,11,8,2);
+   part('#26394e',[[19,17],[29,17],[28,23],[20,23]]);
+   panel(light,22,18,4,3);
+ }else if(kind==='utilityDrone'){
+   panel(light,16,10,6,4);panel(light,27,10,6,4);
+   part('#4c505a',[[16,19],[32,19],[32,28],[16,28]]);
+   panel('#eab57c',20,22,8,2);
+ }else if(kind==='energyBlade'){
+   part('#4cdbec',[[16,17],[38,6],[42,7],[42,11],[20,23]]);
+   part(light,[[18,18],[39,8],[40,9],[19,20]]);
  }else if(kind==='cloak'){
    part('#344e46',[[15,28],[19,13],[24,16],[22,29]]);
    part('#799078',[[25,16],[29,13],[34,28],[27,30]]);
@@ -1144,7 +1189,7 @@ function inventoryProductIcon(name,productId){
  const item=characterItems[name];
  const id=productId||item?.data?.id||name.normalize('NFD')
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
- const model={pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser',capa_de_viajante:'capa_viajante',celula_de_energia:'celula_energia'}[id]||id;
+ const model={saco_de_dormir:'saco_dormir',pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser',capa_de_viajante:'capa_viajante',celula_de_energia:'celula_energia'}[id]||id;
  return Object.hasOwn(firearmArtwork,model)?firearmProductIcon(firearmArtwork[model]):equipmentProductIcon(name,model);
 }
 
@@ -1240,6 +1285,7 @@ function renderCharacterEquipment(ent){
      };
      button.onclick=()=>{
        selectedInventoryItem={entity:ent,index,name};
+       if(['hand','leftHand'].includes(slot)&&equipmentLightCapable(ent,slot))toggleEquipmentLight(ent,slot);
        showSelection();
      };
    }

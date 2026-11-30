@@ -271,13 +271,29 @@ function selectCombatCreature(actor,target){
  combatTarget={actor,target};
  worldNotice(translateSiteText('Alvo selecionado.')+' '+target.name+' · '+target.hp+'/'+target.maxHp+' PV');
 }
+function attackMapCreature(actor,floor,target,{allowUnarmed=false}={}){
+ const name=[actor.equipment?.hand,actor.equipment?.leftHand].find(isEnergyBlade);
+ if(name){
+  const data=characterItems[name].data;
+  const move={name,damage:data.dano,penetration:Number(data.penetracao)||0,energy:true};
+  if(!creatureMeleeAttack(actor,target,floor,performance.now(),move)){
+   worldNotice(sessionLabel('Aproxime-se do alvo ou aguarde o próximo ataque.','请靠近目标，或等待下次攻击。'));
+  }
+  return;
+ }
+ const gun=equippedMapGun(actor);
+ if(gun||!allowUnarmed)fireAtCreature(actor,floor,target,gun);
+ else if(!creatureMeleeAttack(actor,target,floor,performance.now())){
+  worldNotice(sessionLabel('Aproxime-se para atacar.','请靠近目标再攻击。'));
+ }
+}
 function useMapFireButton(){
  const actor=activeActor();
  const target=selectedCombatCreature(actor);
- if(!target){chooseWorldAction('shoot');worldNotice('Clique em uma criatura para disparar.');return;}
+ if(!target){chooseWorldAction('shoot');worldNotice(sessionLabel('Clique em uma criatura para atacar.','点击怪物进行攻击。'));return;}
  if(guestCommand('shoot',{target:target.id}))return;
  if(actor.sleepPose||liftRides.has(actor)){worldNotice('O personagem não pode disparar agora.');return;}
- fireAtCreature(actor,getScene().floors[actor.floor],target,equippedMapGun(actor));
+ attackMapCreature(actor,getScene().floors[actor.floor],target);
 }
 function fireAtCreature(actor,floor,target,weapon){
  if(target.hp<=0){worldNotice('Criatura já derrotada.');return true;}
@@ -340,7 +356,7 @@ function inspectOrDamage(actor,floor,x,y,action=worldAction){
    const creature=targetCreatureAt(actor,x,y);
    if(creature){
      selectCombatCreature(actor,creature);
-     fireAtCreature(actor,floor,creature,weapon);
+     attackMapCreature(actor,floor,creature);
      return;
    }
  }
