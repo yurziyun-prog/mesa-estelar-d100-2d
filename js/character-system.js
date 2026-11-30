@@ -978,7 +978,8 @@ function inventoryIcon(name,productId){
  const item=characterItems[name];
  const id=productId||item?.data?.id||name.normalize('NFD')
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
- if(weaponProductSprites.has(id))return {art:id,extension:'.png'};
+ const model={pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser'}[id]||id;
+ if(weaponProductSprites.has(model))return {art:model,extension:'.png'};
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const art=[
    [/machado|picareta/,'rpg_axe_small'],[/adaga/,'rpg_dagger'],[/faca/,'rpg_knife'],
