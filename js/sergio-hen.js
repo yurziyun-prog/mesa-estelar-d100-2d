@@ -69,11 +69,10 @@ function updateSergioHen(elapsed){
   nextHenCall=performance.now()+22000+Math.random()*14000;
   playGameSound('hen',.095);
  }
- if(guestPage)return;
  const owner=state.entities.find(ent=>ent.type==='pc'&&normalizeEquipmentName(ent.name).trim()==='sergio leone');
  const hen=sergioHen(owner);if(!hen)return;
  const day=worldDay();
- if(day>hen.lastDay){hen.eggs+=day-hen.lastDay;hen.lastDay=day;saveBank(true);}
+ if(!guestPage&&day>hen.lastDay){hen.eggs+=day-hen.lastDay;hen.lastDay=day;saveBank(true);}
  if(hen.packed||!owner.sceneId)return;
  advanceHen(owner,hen,elapsed,performance.now());
 }

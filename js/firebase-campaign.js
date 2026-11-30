@@ -131,7 +131,7 @@ let cloudClockEdit=0;
 
 function tickCloudCampaignEnvironment(){
  const now=performance.now();
- if(!cloudCampaignEnabled||guestPage||state.mode!=='gm'||!cloudCampaign.id||
+ if(!cloudCampaignEnabled||guestPage||!cloudCampaign.id||
    cloudEnvironmentWriting||now<cloudEnvironmentCheck)return;
  cloudEnvironmentCheck=now+750;
  const id=cloudCampaign.id;
@@ -257,14 +257,14 @@ function cloudLiveSceneData(scene,sceneId){
   x:door.x,y:door.y,orient:door.orient||'',open:Boolean(door.open)
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
-  id:actor.id,...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  id:actor.id,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{})}:{})
  }));
  return {doors,actors};
 }
 function tickCloudLiveScene(){
  const now=performance.now();
- if(guestPage||state.mode!=='gm'||!cloudCampaign.id||cloudLivePending||now<cloudLiveNext)return;
+ if(guestPage||state.mode==='architect'||!cloudCampaign.id||cloudLivePending||now<cloudLiveNext)return;
  cloudLiveNext=now+1600;
  const campaignId=cloudCampaign.id,sceneId=state.activeSceneId,scene=state.scenes[sceneId];
  if(!scene)return;
@@ -305,6 +305,13 @@ function applyCloudLiveScene(sceneId,data){
  for(const status of data.actors||[]){
   const actor=actors.get(status.id);
   if(!actor)continue;
+  if(status.hen){
+   const hen=sergioHen(actor);
+   if(hen){
+    if(hen.packed&&!status.hen.packed)delete hen.sceneId;
+    Object.assign(hen,status.hen);
+   }
+  }
   if(Number.isFinite(status.hp)&&Number.isFinite(status.maxHp)){
    if(actor.id===cloudCampaign.actorId&&(actor.hp!==status.hp||actor.maxHp!==status.maxHp))sheetChanged=true;
    actor.hp=status.hp;actor.maxHp=status.maxHp;
@@ -889,6 +896,17 @@ function openCloudCampaignHost(){
  dialog.querySelector('output').textContent='';
  dialog.showModal();
 }
+async function resumeCloudCampaignHost(){
+ const cloud=await connectCloudCampaign();
+ const user=cloud.auth.currentUser;
+ if(!user||user.isAnonymous)return;
+ const campaign=await cloud.store.getDocFromServer(cloudCampaignRef(cloud,user.uid));
+ if(!campaign.exists()||campaign.data().ownerUid!==user.uid||cloudCampaign.id)return;
+ cloudCampaign.id=user.uid;
+ watchCloudCampaignPositions(cloud,user.uid);
+ tickCloudCampaignEnvironment();
+ tickCloudLiveScene();
+}
 function initCloudCampaign(){
  if(!cloudCampaignEnabled)return;
  if(guestPage){
@@ -977,8 +995,7 @@ function initCloudCampaign(){
    await cloud.authSdk.signInWithEmailAndPassword(cloud.auth,email.value.trim(),secret);
    form.hidden=true;
    output.textContent=cloudCampaignText('Mestre conectado.','主持人已登录。');
-   cloudCampaign.id=cloud.auth.currentUser.uid;
-   watchCloudCampaignPositions(cloud,cloudCampaign.id);
+   await resumeCloudCampaignHost();
   });
  };
  const publish=characterActionButton(cloudCampaignText('Publicar na nuvem','发布至云端'),()=>{
@@ -999,10 +1016,7 @@ function initCloudCampaign(){
  });
  invite.before(form,publish,review,preview,approvals);
  connectCloudCampaign().then(cloud=>{
-  if(cloud.auth.currentUser&&!cloud.auth.currentUser.isAnonymous){
-   form.hidden=true;
-   cloudCampaign.id=cloud.auth.currentUser.uid;
-   watchCloudCampaignPositions(cloud,cloudCampaign.id);
-  }
+  form.hidden=Boolean(cloud.auth.currentUser&&!cloud.auth.currentUser.isAnonymous);
+  return resumeCloudCampaignHost();
  }).catch(()=>{});
 }
