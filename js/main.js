@@ -388,12 +388,12 @@ function gameLoop(now) {
   const elapsed = lastFrameTime===null ? 1/60 : Math.min(.15,(now-lastFrameTime)/1000);
   lastFrameTime = now;
   animTick += 0.03;
-  if(!guestPage)advanceMapDaylight(elapsed);
+  if(!guestPage||cloudPractice&&!cloudPracticeSwitching)advanceMapDaylight(elapsed);
   updateSergioHen(elapsed);
   updateExposures(elapsed);
   updateSimulation(elapsed);
   updateVaelkorHazards(Date.now(),elapsed);
-  if(!guestPage){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
+  if(!guestPage||cloudPractice&&!cloudPracticeSwitching){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
   followCamera();
   render();
   requestAnimationFrame(gameLoop);

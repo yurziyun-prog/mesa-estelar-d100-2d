@@ -6,6 +6,29 @@ const cloudCampaign={
 };
 const cloudCampaignEnabled=Boolean(globalThis.mesa2dCampaignFirebase&&!personalWorkshop);
 const cloudPositionFields=['x','y','facingX','facingY'];
+const cloudHostLeaseMs=95000;
+let cloudPractice=false;
+let cloudPracticeSwitching=false;
+let cloudHostSeenAt=0;
+let cloudHostPresenceCheck=0;
+function cloudHostIsOnline(data,now=Date.now()){
+ const stamp=(data?.hostSeenAt||data?.sentAt)?.toMillis();
+ return Number.isFinite(stamp)&&now-stamp<cloudHostLeaseMs;
+}
+function tickCloudPracticePresence(){
+ if(!cloudCampaign.active||mesaPreviewActor||mesaLiveActor||cloudPracticeSwitching)return;
+ const now=Date.now();
+ if(now<cloudHostPresenceCheck)return;
+ cloudHostPresenceCheck=now+2000;
+ const offline=now-cloudHostSeenAt>=cloudHostLeaseMs;
+ if(offline===cloudPractice)return;
+ const {id,actorId}=cloudCampaign;
+ cloudPracticeSwitching=true;
+ connectCloudCampaign().then(async cloud=>{
+  await loadCloudGuestActor(cloud,cloud.auth.currentUser,id,actorId);
+  for(const key of Object.keys(keys))keys[key]=false;
+ }).catch(()=>{}).finally(()=>{cloudPracticeSwitching=false;});
+}
 function cloudCampaignText(pt,zh){return sessionLabel(pt,zh);}
 
 function connectCloudCampaign(){
@@ -172,13 +195,13 @@ function tickCloudCampaignEnvironment(){
  const minute=worldClockStamp();
  const previous=cloudEnvironmentLast;
  if(previous?.id===id&&previous.signature===signature&&
-   (!automatic||minute===previous.minute||now-previous.sentAt<12000))return;
+   now-previous.sentAt<30000&&(!automatic||minute===previous.minute||now-previous.sentAt<12000))return;
  cloudEnvironmentWriting=true;
  connectCloudCampaign().then(cloud=>{
   if(cloud.auth.currentUser?.uid!==id||cloudCampaign.id!==id)return false;
   return cloud.store.setDoc(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc),{
    weather,music,minute,automatic,rate,calendarEpoch:state.worldCalendarEpoch??DEFAULT_WORLD_DATE,
-   windStrength:state.windStrength??.35,sentAt:cloud.store.serverTimestamp()
+   windStrength:state.windStrength??.35,sentAt:cloud.store.serverTimestamp(),hostSeenAt:cloud.store.serverTimestamp()
   }).then(()=>true);
  }).then(written=>{
   if(written)cloudEnvironmentLast={id,signature,minute,sentAt:now};
@@ -236,6 +259,8 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
  cloudCampaign.stopEnvironment=cloud.store.onSnapshot(ref,snapshot=>{
   if(cloudCampaign.id!==id||!snapshot.exists())return;
   const environment=snapshot.data();
+  cloudHostSeenAt=(environment.hostSeenAt||environment.sentAt)?.toMillis()||0;
+  if(cloudPractice){tickCloudPracticePresence();return;}
   cloudCampaign.environment=environment.weather;
   setOnlineMusic(environment.music?.[sceneId]);
   applyCloudCampaignWeather(state.scenes[sceneId],sceneId);
@@ -339,7 +364,7 @@ const hostActionResults=new Map();
 
 async function submitCloudWorldAction(action,data){
  const actor=activeActor();
- if(actionSending||!cloudCampaign.id||!actor)return;
+ if(actionSending||cloudPractice||cloudPracticeSwitching||!cloudCampaign.id||!actor)return;
  actionSending=true;
  try{
   const cloud=await connectCloudCampaign();
@@ -584,6 +609,7 @@ function stopCloudCampaign(){
  cloudCampaign.stairs=null;
 }
 async function saveCloudAppearance(actor,appearance){
+ if(cloudPractice||cloudPracticeSwitching)return false;
  const id=cloudCampaign.id;
  if(!id||guestPage&&(!cloudCampaign.active||actor.id!==cloudCampaign.actorId))return false;
  const cloud=await connectCloudCampaign();
@@ -767,9 +793,15 @@ async function registerCloudCampaignAccount(email,password){
  if(!request.exists())await store.setDoc(ref,{status:'pending',email:registration.user.email});
  return cloudCampaignText('Cadastro recebido. Aguarde a aprovação do Mestre.','注册申请已提交，请等待主持人批准。');
 }
+async function openRegistrationSettings(){
+ const root=document.getElementById('registrationSettingsResults');
+ root.textContent=sessionLabel('Carregando…','正在加载…');
+ try{await renderCloudApprovalRequests(await connectCloudCampaign(),root);}
+ catch{root.textContent=sessionLabel('Não foi possível carregar os cadastros.','无法加载注册申请。');}
+}
 async function renderCloudApprovalRequests(cloud,root){
  const {store,db,auth}=cloud;
- if(!await isCloudMaster(cloud,auth.currentUser))return;
+ if(!await isCloudMaster(cloud,auth.currentUser))throw Error('master-required');
  const pending=await store.getDocsFromServer(store.query(store.collection(db,'mesa2dRegistrationRequests'),store.where('status','==','pending')));
  root.replaceChildren(...pending.docs.map(request=>{
   const row=document.createElement('div');row.className='row';
@@ -868,15 +900,14 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
   snapshot.entities=hydrateCloudSceneActors(snapshot.entities,position.sceneId,snapshot.scene,actorId);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
-  Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,nextRestAction:0,stairs:sceneData.stairs||null});
-  guestAppearanceKey=mesaPreviewActor||mesaLiveActor?null:'mesa2d-appearance:'+user.uid+':'+actorId;
+  const appearanceKey=mesaPreviewActor||mesaLiveActor||practice?null:'mesa2d-appearance:'+user.uid+':'+actorId;
   try{
-   const localAppearance=guestAppearanceKey?JSON.parse(localStorage.getItem(guestAppearanceKey)||'null'):null;
+   const localAppearance=appearanceKey?JSON.parse(localStorage.getItem(appearanceKey)||'null'):null;
    if(!position.appearance&&localAppearance)actor.appearance={...actor.appearance,...localAppearance};
   }catch{}
   if(position.appearance)actor.appearance=position.appearance;
   try{
-   const saved=guestAppearanceKey?JSON.parse(localStorage.getItem(guestAppearanceKey+':equipment')||'null'):null;
+   const saved=appearanceKey?JSON.parse(localStorage.getItem(appearanceKey+':equipment')||'null'):null;
    if(saved?.equipment){
     actor.equipment=Object.fromEntries(Object.entries(saved.equipment).filter(([slot,name])=>
      Object.hasOwn(characterSlots,slot)&&actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
@@ -885,16 +916,45 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
      ['head','wrist','hand','leftHand'].includes(slot)&&equipmentLightCapable(actor,slot)&&equipmentLightItem(actor,slot)===name));
    }
   }catch{}
-  document.body.classList.toggle('guest-appearance',!mesaPreviewActor);
+  if(practice){
+   for(const creature of snapshot.entities.filter(entity=>entity.type==='npc'&&combatCreature(entity))){
+    creature.attrs??={FOR:10,DES:10,CON:10};
+    creature.hunger??=100;
+    creature.autoCreatureAttack??=creature.attitude!=='Aliado';
+   }
+   const wallet=await store.getDocFromServer(cloudCampaignRef(cloud,id,'wallets',actorId)).catch(()=>null);
+   if(wallet?.exists())applyCloudMarketWallet(actor,wallet.data());
+  }
+  if(cloudPracticeSwitching){
+   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+  }
+  stopCloudCampaign();
+  for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
+  guestAppearanceKey=appearanceKey;
+  cloudPractice=practice;
+  cloudHostSeenAt=(environment?.hostSeenAt||environment?.sentAt)?.toMillis()||0;
+  Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},
+   nextWrite:0,nextRestAction:0,stairs:sceneData.stairs||null});
+  document.body.classList.toggle('cloud-practice',practice);
+  if(!mesaPreviewActor&&!mesaLiveActor){
+   document.querySelector('.brand').textContent=practice?sessionLabel('Mesa RPG 2D · Treino','星际桌游 · 练习'):
+    sessionLabel('Mesa RPG 2D · Ao vivo','星际桌游 · 联机');
+   document.getElementById('campaignSyncStatus').textContent=practice?
+    sessionLabel('Mestre ausente. As ações deste treino são descartadas ao voltar à campanha.',
+     '主持人离线。返回战役时，练习中的变化会被丢弃。'):'';
+  }
+  document.body.classList.toggle('guest-appearance',!mesaPreviewActor&&!practice);
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
-  if(mesaPreviewActor)correctLocalUnsupportedFloor(actor);
+  if(mesaPreviewActor||practice)correctLocalUnsupportedFloor(actor);
   if(recoverBlockedWalkingStart(actor)&&!mesaPreviewActor)cloudCampaign.nextWrite=0;
   recenterView(true);
-  watchCloudCampaignPositions(cloud,id);
   watchCloudCampaignEnvironment(cloud,id,position.sceneId);
-  watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
-  watchCloudLiveScene(cloud,id,position.sceneId);
+  if(!practice){
+   watchCloudCampaignPositions(cloud,id);
+   watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
+   watchCloudLiveScene(cloud,id,position.sceneId);
+  }
   if(mesaPageParams.has('mercado'))openCharacterMarket();
 }
 async function resumeMesaMasterPreview(){
@@ -928,7 +988,7 @@ function cloudCanUseStair(actor,stair){
  return !guestPage||!cloudCampaignEnabled||Boolean(cloudCampaign.stairs?.[cloudStairKey(actor,stair)]);
 }
 function recordCloudStairTransfer(actor,key,origin){
- if(!guestPage||!cloudCampaignEnabled||mesaPreviewActor)return;
+ if(!guestPage||!cloudCampaignEnabled||mesaPreviewActor||cloudPractice)return;
  cloudCampaign.transition={key,origin};
  cloudCampaign.nextWrite=0;
 }
@@ -976,7 +1036,7 @@ function tickCloudMasterPositions(){
  }).catch(()=>{cloudMasterPositionNext=performance.now()+2500;}).finally(()=>{cloudMasterPositionBusy=false;});
 }
 function tickCloudCampaignMovement(elapsed){
- if(!cloudCampaign.active||!guestPage)return;
+ if(!cloudCampaign.active||!guestPage||cloudPracticeSwitching)return;
  applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
@@ -987,14 +1047,14 @@ function tickCloudCampaignMovement(elapsed){
  }
  if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
    (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
-  if((actor.seatPose||actor.sleepPose)&&!mesaPreviewActor){
+  if((actor.seatPose||actor.sleepPose)&&!mesaPreviewActor&&!cloudPractice){
    if(performance.now()>=cloudCampaign.nextRestAction){
     cloudCampaign.nextRestAction=performance.now()+1800;
     submitCloudWorldAction('interact',{});
    }
-  }else stepControlledActor(actor,elapsed,keys,!cloudCampaign.stairs);
+  }else stepControlledActor(actor,elapsed,keys,!cloudPractice&&!cloudCampaign.stairs);
  }
- if(mesaPreviewActor)return;
+ if(mesaPreviewActor||cloudPractice)return;
  const now=performance.now();
  if(actor.seatPose||actor.sleepPose||cloudCampaign.pending||now<cloudCampaign.nextWrite)return;
  const next={...cloudCampaignPosition(actor),floor:actor.floor};

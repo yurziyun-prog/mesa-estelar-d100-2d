@@ -392,7 +392,7 @@ function gmSwitchScene(targetId){
   finishEdit();
 }
 function saveBank(quiet=false) {
-  if(workshopPreview||mesaPreviewActor)return true;
+  if(workshopPreview||mesaPreviewActor||cloudPractice)return true;
   if(guestPage)return false;
   try{
     localStorage.setItem(mesaLocalBankKey,snapshotState());

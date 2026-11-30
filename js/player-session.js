@@ -69,6 +69,14 @@ async function guestLogin(form){
 }
 function guestCommand(action,data={}){
  if(!guestPage)return false;
+ if(cloudPracticeSwitching)return true;
+ if(cloudPractice){
+  if(['buy','equip','light','armor-helmet','hen'].includes(action))return false;
+  if(cloudWorldActions.has(action)||action==='jump'){
+   performPlayerCommand({actorId:guestActorId,cloud:true,practice:true,keys},action,data);
+  }
+  return true;
+ }
  if(mesaPreviewActor){
   if(action==='buy')return false;
   if(action==='jump')jumpCloudCampaignActor();
@@ -97,7 +105,9 @@ function playerSnapshot(actor,{publicOnly=false}={}){
  const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed'];
  const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
-  ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{})
+  ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
+  ...(ent.type==='npc'&&combatCreature(ent)?{attrs:ent.attrs??{FOR:10,DES:10,CON:10},
+   autoCreatureAttack:ent.autoCreatureAttack??ent.attitude!=='Aliado'}:{})
  });
  return {scene,communicationContacts:communicationContacts(actor),activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
   worldDay:state.worldDay,worldCalendarEpoch:state.worldCalendarEpoch,daylightMinute:state.daylightMinute,timeOfDay:state.timeOfDay};
@@ -229,7 +239,7 @@ function performPlayerCommand(peer,action,data){
  const notice=document.getElementById('worldActionStatus');
  const text=action==='buy'?(result?sessionLabel('Compra salva.','购买已保存。'):sessionLabel('Compra não concluída.','购买未完成。')):notice.textContent!==previousNotice?notice.textContent:'';
  notice.textContent=previousNotice;
- if(peer.cloud){peer.notice=text;updateUI();return true;}
+ if(peer.cloud){peer.notice=text;if(peer.practice&&text)worldNotice(text);updateUI();return true;}
  if(text)playerBus.postMessage({type:'notice',to:peer.client,text});
  playerDirty=true;
  sendPlayerSnapshot(peer,actor);
@@ -283,7 +293,7 @@ function sendPlayerSnapshot(peer,actor,request){
 }
 function tickPlayerSession(){
  if(cloudCampaignEnabled){
-  if(guestPage)return;
+  if(guestPage){tickCloudPracticePresence();return;}
   tickCloudCampaignEnvironment();
   tickCloudMasterPositions();
   tickCloudLiveScene();

@@ -1263,7 +1263,7 @@ function marketResalePrice(name){
  return price>=2?Math.floor(price*.75):0;
 }
 function sellCharacterMarketItem(index,name,actor=marketActor){
- if(guestPage&&!mesaPreviewActor||!canShop(actor)||actor.inventory[index]!==name||
+ if(guestPage&&!mesaPreviewActor&&!cloudPractice||!canShop(actor)||actor.inventory[index]!==name||
     [...equippedInventoryIndices(actor).values()].includes(index))return false;
  const price=marketResalePrice(name);
  if(price<=0)return false;
@@ -1305,9 +1305,9 @@ function renderCharacterMarket(){
  const category=document.getElementById('marketCategory').value;
  document.getElementById('marketBuyMode').setAttribute('aria-pressed',String(marketMode==='buy'));
  document.getElementById('marketSellMode').setAttribute('aria-pressed',String(marketMode==='sell'));
- const sharedWallet=!mesaPreviewActor&&cloudMarketWallets.has(actor?.id);
- const sharedUnavailable=guestPage&&cloudCampaignEnabled&&!mesaPreviewActor&&!sharedWallet;
- if(mesaPreviewActor)document.getElementById('marketStatus').textContent=
+ const sharedWallet=!mesaPreviewActor&&!cloudPractice&&cloudMarketWallets.has(actor?.id);
+ const sharedUnavailable=guestPage&&cloudCampaignEnabled&&!mesaPreviewActor&&!cloudPractice&&!sharedWallet;
+ if(mesaPreviewActor||cloudPractice)document.getElementById('marketStatus').textContent=
    sessionLabel('Prévia · o saldo e as compras são apenas de teste.','预览 · 余额和交易仅用于测试。');
  if(sharedUnavailable)document.getElementById('marketStatus').textContent=
    sessionLabel('O Mestre precisa publicar o mercado da campanha.','主持人需要发布战役商城。');

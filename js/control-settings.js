@@ -39,6 +39,7 @@ function drawControlSettings(){
  }));
 }
 function openControlSettings(){
+ document.getElementById('registrationSettings').hidden=guestPage||personalWorkshop;
  drawControlSettings();drawAudioSettings();refreshGameSoundButton();document.getElementById('controlsDialog').showModal();
 }
 function resetControlSettings(){
