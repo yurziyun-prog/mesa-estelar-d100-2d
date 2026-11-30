@@ -2,6 +2,7 @@
 const mesaPageParams=new URLSearchParams(location.search);
 const guestPage=mesaPageParams.has('jogador');
 const mesaPreviewActor=guestPage?mesaPageParams.get('previa'):null;
+const mesaLiveActor=guestPage&&!mesaPreviewActor?mesaPageParams.get('aoVivo'):null;
 const personalWorkshop=!guestPage&&mesaPageParams.has('oficina');
 const workshopPreview=personalWorkshop&&mesaPageParams.get('oficina')==='ver';
 let mesaLocalBankKey=personalWorkshop?'mesa_oficina_pessoal_v1':'rpg_vtt_aligned_v8';
@@ -308,14 +309,14 @@ function initPlayerSession(){
   if(guestPage){
    const market=document.getElementById('playerMarketTab');
    market.addEventListener('click',event=>{event.preventDefault();openCharacterMarket();});
-   if(mesaPreviewActor)document.querySelector('.brand').textContent=sessionLabel('Prévia do Mestre','主持人预览');
+   if(mesaPreviewActor||mesaLiveActor)document.querySelector('.brand').textContent=mesaLiveActor?sessionLabel('Visão do jogador · ao vivo','玩家视角 · 联机'):sessionLabel('Prévia do Mestre','主持人预览');
   }
   document.getElementById(personalWorkshop?'personalWorkshopLink':'playerModeLink').setAttribute('aria-current','page');
  }
- if(guestPage&&!mesaPreviewActor&&mesaPageParams.has('retomar')){
+ if(guestPage&&!mesaPreviewActor&&!mesaLiveActor&&mesaPageParams.has('retomar')){
   cloudCampaignGuestLogin(document.querySelector('#playerSessionLogin form'),true);
  }
- if(mesaPreviewActor)resumeMesaMasterPreview();
+ if(mesaPreviewActor||mesaLiveActor)resumeMesaMasterPreview();
  if(personalWorkshop){
   document.body.classList.add('personal-workshop');
   document.querySelector('.brand').textContent=workshopPreview?

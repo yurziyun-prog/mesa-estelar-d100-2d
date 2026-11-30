@@ -1203,22 +1203,18 @@ function canShop(actor){
    (state.mode==='gm'||(state.mode==='player'&&actor===activeActor()));
 }
 function canManageMarket(){return !guestPage&&!personalWorkshop&&state.mode==='gm';}
-function selectMarketRecipient(id){
- marketActor=state.entities.find(actor=>actor.id===id&&actor.type==='pc')??null;
- renderCharacterMarket();
-}
 function openCharacterMarket(){
  const actor=getSelectedEntity();
  const manage=canManageMarket();
  if(!manage&&!canShop(actor))return;
- const recipients=document.getElementById('marketRecipients');
- recipients.hidden=!manage;
- if(manage){
-  const choices=state.entities.filter(actor=>actor.type==='pc');
-  const select=document.getElementById('marketRecipient');
-  select.replaceChildren(...choices.map(pc=>new Option(pc.name,pc.id,false,pc===actor)));
-  marketActor=choices.find(pc=>pc.id===select.value)||null;
- }else marketActor=actor;
+ marketActor=manage?null:actor;
+ const dialog=document.getElementById('characterMarket');
+ dialog.classList.toggle('market-dock',manage);
+ const help=document.getElementById('marketDragHelp');
+ help.hidden=!manage;
+ help.textContent=sessionLabel('Arraste um item sobre um personagem no mapa.','把商品拖到地图上的角色身上。');
+ document.getElementById('marketBalance').hidden=manage;
+ document.querySelector('#characterMarket .market-mode').hidden=manage;
  const categories=[...new Set(marketItems.map(item=>item.categoria))].sort();
  document.getElementById('marketCategory').replaceChildren(
    new Option(sessionLabel('Todas','全部'),''),
@@ -1227,19 +1223,19 @@ function openCharacterMarket(){
  document.getElementById('marketSearch').value='';
  document.getElementById('marketStatus').textContent='';
  renderCharacterMarket();
- document.getElementById('characterMarket').showModal();
+ if(!dialog.open){if(manage)dialog.show();else dialog.showModal();}
 }
 function buyCharacterMarketItem(id,actor=marketActor){
  if(guestCommand('buy',{id}))return null;
  const item=marketItems.find(entry=>entry.id===id);
- if(!canShop(actor)||!item||actor.credits<Number(item.preco))return false;
+ if(!canShop(actor)||!item||actor.credits<marketItemPrice(item))return false;
  if(actor.inventory.length-equippedInventoryIndices(actor).size>=POCKET_CELLS+backpackCapacity(actor)&&characterItems[item.nome]?.slot!=='pack'){
    if(actor===marketActor)alert(translateSiteText('Sem espaço para carregar mais itens.'));
    return false;
  }
  beginEdit();
  const previousBalance=actor.credits,previousCells=actor.inventoryCells;
- actor.credits-=Number(item.preco);
+ actor.credits-=marketItemPrice(item);
  const stored=storeInBackpack(actor,item.nome);
  if(!stored&&characterItems[item.nome]?.slot==='pack')actor.inventory.push(item.nome);
  else if(!stored){
@@ -1300,21 +1296,22 @@ async function handleCloudMarketTrade(actor,item,direction){
  }
 }
 function renderCharacterMarket(){
- if(!canManageMarket()&&!canShop(marketActor)||!marketActor)return;
+ const manage=canManageMarket();
+ if(!manage&&!canShop(marketActor))return;
  const actor=marketActor;
  const search=document.getElementById('marketSearch').value.trim().toLocaleLowerCase(siteLanguage);
- document.getElementById('marketBalance').textContent=translateSiteText('Saldo')+' · '+creditLabel(actor.credits);
+ document.getElementById('marketBalance').textContent=translateSiteText('Saldo')+' · '+creditLabel(actor?.credits);
  const root=document.getElementById('marketItems');
  const category=document.getElementById('marketCategory').value;
  document.getElementById('marketBuyMode').setAttribute('aria-pressed',String(marketMode==='buy'));
  document.getElementById('marketSellMode').setAttribute('aria-pressed',String(marketMode==='sell'));
- const sharedWallet=!mesaPreviewActor&&cloudMarketWallets.has(actor.id);
+ const sharedWallet=!mesaPreviewActor&&cloudMarketWallets.has(actor?.id);
  const sharedUnavailable=guestPage&&cloudCampaignEnabled&&!mesaPreviewActor&&!sharedWallet;
  if(mesaPreviewActor)document.getElementById('marketStatus').textContent=
    sessionLabel('Prévia · o saldo e as compras são apenas de teste.','预览 · 余额和交易仅用于测试。');
  if(sharedUnavailable)document.getElementById('marketStatus').textContent=
    sessionLabel('O Mestre precisa publicar o mercado da campanha.','主持人需要发布战役商城。');
- if(marketMode==='sell'){
+ if(marketMode==='sell'&&!manage){
    const equipped=new Set(equippedInventoryIndices(actor).values());
    const rows=actor.inventory.map((name,index)=>({name,index,price:marketResalePrice(name)}))
     .filter(({name,index,price})=>price>0&&(!category||marketItems.some(item=>item.nome===name&&item.categoria===category))&&!equipped.has(index)&&characterItemName(name).toLocaleLowerCase(siteLanguage).includes(search))
@@ -1336,22 +1333,23 @@ function renderCharacterMarket(){
  }
 
  const matching=marketItems.filter(item=>(!category||item.categoria===category)&&
-   [item.nome,characterItemName(item.nome),item.categoria,translateSiteText(item.categoria)]
+   [item.nome,marketDisplayName(item),item.categoria,translateSiteText(item.categoria)]
      .some(value=>value.toLocaleLowerCase(siteLanguage).includes(search))
- ).sort((a,b)=>characterItemName(a.nome).localeCompare(characterItemName(b.nome),siteLanguage));
+ ).sort((a,b)=>marketDisplayName(a).localeCompare(marketDisplayName(b),siteLanguage));
  root.replaceChildren(...matching.map(item=>{
    const row=document.createElement('details');row.className='market-item';
-   const summary=document.createElement('summary'),name=characterItemName(item.nome);
+   const summary=document.createElement('summary'),name=marketDisplayName(item);
    const price=marketItemPrice(item);
-   const art=clothingInventoryIcon(item.nome)||document.createElement('span');
-   if(art.tagName==='SPAN'){
-    const icon=inventoryIcon(item.nome);
-    if(icon.art){
-     const image=document.createElement('img');
-     image.src='assets/item-icons/'+icon.art+'.webp';image.alt='';art.append(image);
-    }else art.textContent=icon.symbol||'';
+   const art=marketItemArtwork(item);
+   if(manage){
+    summary.draggable=true;
+    summary.addEventListener('dragstart',event=>{
+     marketDraggedItem=item;
+     event.dataTransfer.setData('text/plain',name);
+     event.dataTransfer.effectAllowed='copy';
+    });
+    summary.addEventListener('dragend',()=>{marketDraggedItem=null;});
    }
-   art.classList.add('market-art');
    summary.append(art,document.createTextNode(name+' · '+creditLabel(price)));
    const description=document.createElement('p');
    description.textContent=characterItemDetails(item.nome);
@@ -1366,28 +1364,109 @@ function renderCharacterMarket(){
      }
    });
    buy.dataset.price=price;
-   buy.disabled=sharedUnavailable||cloudMarketTradePending||price>actor.credits;
+   buy.disabled=manage||sharedUnavailable||cloudMarketTradePending||price>actor.credits;
    row.append(summary,description);
    if(!canManageMarket())row.append(buy);
-   if(canManageMarket()){
-    row.append(characterActionButton('Presentear',async()=>{
-     const status=document.getElementById('marketStatus');
-     try{
-      await giftCloudMarketItem(actor,item);
-      status.textContent=sessionLabel('Presente entregue.','礼物已送达。');
-     }catch{status.textContent=sessionLabel('Não foi possível entregar. Verifique a publicação do mercado e o espaço na mochila.','无法送达，请检查商城发布状态和背包空间。');}
-    }),characterActionButton('Alterar preço',async()=>{
-     const value=prompt(sessionLabel('Novo preço em créditos','新价格（信用点）'),String(price));
-     if(value===null||!value.trim())return;
-     const amount=Number(value);
-     if(!Number.isSafeInteger(amount)||amount<0)return;
-     try{await changeCloudMarketPrice(item,amount);}
-     catch{document.getElementById('marketStatus').textContent=sessionLabel('Publique o mercado antes de editar preços.','请先发布商城，再修改价格。');}
-    }));
-   }
+   if(manage)row.append(characterActionButton('Editar produto',()=>openMarketItemEditor(item)));
    return row;
  }));
  if(!matching.length)root.textContent=translateSiteText('Nenhum item encontrado.');
+}
+
+let marketDraggedItem=null;
+let editingMarketItem=null;
+
+function marketDisplayName(item){
+ return cloudMarketPrices[item.id]?.label||characterItemName(item.nome);
+}
+
+function marketItemArtwork(item){
+ const custom=cloudMarketPrices[item.id]?.image;
+ const illustration=!custom&&clothingInventoryIcon(item.nome);
+ const art=illustration||document.createElement('span');
+ art.classList.add('market-art');
+ if(illustration)return art;
+ const tech=[
+  [/drone/i,'🛸'],[/data.?link|terminal|computador/i,'📡'],
+  [/cortador|solda/i,'🛠️'],[/espuma|selante/i,'🧴'],[/extintor/i,'🧯']
+ ].find(([pattern])=>pattern.test(item.nome))?.[1];
+ const icon=inventoryIcon(item.nome);
+ const source=custom||(!tech&&icon.art&&icon.art!=='rpg_chest'?'assets/item-icons/'+icon.art+'.webp':'');
+ if(source){
+  const image=document.createElement('img');
+  image.alt='';
+  image.src=source;
+  image.addEventListener('error',()=>{art.textContent=tech||icon.symbol||'📦';},{once:true});
+  art.append(image);
+ }else art.textContent=tech||icon.symbol||'📦';
+ return art;
+}
+
+function openMarketItemEditor(item){
+ if(!canManageMarket())return;
+ const dialog=document.getElementById('marketItemEditor');
+ const form=dialog.querySelector('form');
+ editingMarketItem=item;
+ form.elements.label.value=marketDisplayName(item);
+ form.elements.image.value=cloudMarketPrices[item.id]?.image||'';
+ form.elements.price.value=marketItemPrice(item);
+ form.querySelector('output').textContent='';
+ dialog.showModal();
+}
+
+async function saveMarketItemEditor(event){
+ event.preventDefault();
+ const form=event.currentTarget;
+ const submit=form.querySelector('[type="submit"]');
+ const {label,image,price}=form.elements;
+ const buy=price.valueAsNumber;
+ const title=label.value.trim();
+ const artwork=image.value.trim();
+ const status=form.querySelector('output');
+ if(!title||!Number.isSafeInteger(buy)||buy<0)return;
+ if(artwork&&!artwork.startsWith('https://')){
+  status.textContent=sessionLabel('Use um endereço HTTPS para a imagem.','图片地址必须使用 HTTPS。');
+  return;
+ }
+ submit.disabled=true;
+ try{
+  await editCloudMarketItem(editingMarketItem,{buy,label:title,image:artwork});
+  form.closest('dialog').close();
+ }catch{
+  status.textContent=sessionLabel('Não foi possível salvar. Confira a publicação do mercado.','无法保存，请确认商城已经发布。');
+ }finally{submit.disabled=false;}
+}
+
+async function dropMarketItem(event){
+ if(!marketDraggedItem||!canManageMarket())return;
+ event.preventDefault();
+ const item=marketDraggedItem;
+ marketDraggedItem=null;
+ const rect=canvas.getBoundingClientRect();
+ const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
+ const target=state.entities.filter(actor=>actor.sceneId===state.activeSceneId&&actor.floor===state.currentFloor)
+  .map(actor=>({actor,distance:Math.hypot(actor.x-wx,actor.y-wy)}))
+  .filter(({actor,distance})=>distance<(actor.creature?Math.max(24,creatureMapWidth(actor)/2):30))
+  .sort((a,b)=>a.distance-b.distance)[0]?.actor;
+ const status=document.getElementById('marketStatus');
+ if(!target){status.textContent=sessionLabel('Solte o item sobre um personagem.','请把物品放到角色身上。');return;}
+ try{
+  if(cloudMarketWallets.has(target.id))await giftCloudMarketItem(target,item);
+  else{
+   if(target.type==='pc'&&cloudKnownPositions.has(target.id))throw Error('market-unpublished');
+   target.inventory??=[];
+   const inventory=target.inventory.slice(),cells=target.inventoryCells?.slice();
+   if(!storeInBackpack(target,item.nome))throw Error('inventory-full');
+   if(!saveBank(true)){
+    Object.assign(target,{inventory,inventoryCells:cells});
+    throw Error('save-failed');
+   }
+   updateUI();
+  }
+  status.textContent=sessionLabel('Presente entregue a ','礼物已送给 ')+target.name+'.';
+ }catch{
+  status.textContent=sessionLabel('Não foi possível entregar. Confira o espaço na mochila e a publicação do mercado.','无法送达，请检查背包空间和商城发布状态。');
+ }
 }
 
 const localRolls=[];

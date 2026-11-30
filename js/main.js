@@ -144,8 +144,14 @@ function startFurnitureDrag(ent,wx,wy){
 }
 
 function setupInputs() {
+  canvas.addEventListener('dragover',event=>{
+    if(!marketDraggedItem||!canManageMarket())return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect='copy';
+  });
+  canvas.addEventListener('drop',dropMarketItem);
   window.addEventListener('keydown', e => {
-    if(document.querySelector('dialog[open]'))return;
+    if(document.querySelector('dialog[open]:not(.market-dock)'))return;
     if(e.key==='Escape'&&pendingKeyPlacement){pendingKeyPlacement=null;return;}
     if(e.key==='Escape'&&document.getElementById('architectContextMenu')){closeArchitectContextMenu();return;}
     if(e.key==='Escape'&&typeof architectEyedropper!=='undefined'&&architectEyedropper){architectEyedropper=false;document.getElementById('architectLibrarySelected').textContent='Conta-gotas cancelado.';return;}

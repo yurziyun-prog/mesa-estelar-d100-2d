@@ -9,7 +9,7 @@ const cloudPositionFields=['x','y','facingX','facingY'];
 function cloudCampaignText(pt,zh){return sessionLabel(pt,zh);}
 
 function connectCloudCampaign(){
- if(!guestPage||mesaPreviewActor)return connectMesaCloud().then(cloud=>({...cloud,store:cloud.storeSdk}));
+ if(!guestPage||mesaPreviewActor||mesaLiveActor)return connectMesaCloud().then(cloud=>({...cloud,store:cloud.storeSdk}));
  return connectCloudGuestAccount();
 }
 function connectCloudGuestAccount(){
@@ -32,12 +32,12 @@ const cloudMarketWallets=new Map();
 let stopCloudMarket=null;
 let stopCloudPrices=null;
 let cloudMarketPrices={};
-async function changeCloudMarketPrice(item,buy){
+async function editCloudMarketItem(item,{buy,label,image}){
  if(!canManageMarket()||!cloudCampaign.id)throw Error('market-unpublished');
  const cloud=await connectCloudCampaign();
  const ref=cloudCampaignRef(cloud,cloudCampaign.id,'market','catalog');
  await cloud.store.updateDoc(ref,new cloud.store.FieldPath('prices',item.id),{
-  name:item.nome,buy,sell:Math.floor(buy*.75)
+  name:item.nome,buy,sell:Math.floor(buy*.75),label,image
  });
 }
 async function giftCloudMarketItem(actor,item){
@@ -304,7 +304,7 @@ async function writeCloudDoor(actor,door,open){
  if(!id||!knownCloudDoors.has(key))return;
  const cloud=await connectCloudCampaign();
  const ref=cloudCampaignRef(cloud,id,'doors',key);
- await cloud.store.updateDoc(ref,guestPage?{open,actorId:actor.id}:{open});
+ await cloud.store.updateDoc(ref,guestPage&&!mesaLiveActor?{open,actorId:actor.id}:{open});
 }
 function interactCloudDoor(){
  const actor=activeActor(),floor=state.scenes[actor?.sceneId]?.floors[actor?.floor];
@@ -514,7 +514,7 @@ function watchCloudCampaignPositions(cloud,id){
    if(actor&&!guestPage&&!cloudMasterPositionQueue.has(actor.id))repairCloudUnsupportedFloor(cloud,id,actor,position).catch(()=>{});
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
     if(mesaPreviewActor)continue;
-    const movedByMaster=previous&&position.masterRevision===position.revision&&previous.revision!==position.revision;
+    const movedByMaster=!mesaLiveActor&&previous&&position.masterRevision===position.revision&&previous.revision!==position.revision;
     if((movedByMaster||!cloudCampaign.transition&&actor.floor!==position.floor)&&state.scenes[actor.sceneId]?.floors[position.floor]){
      cloudCampaign.transition=null;
      actor.floor=position.floor;
@@ -738,7 +738,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   snapshot.entities=hydrateCloudSceneActors(snapshot.entities,position.sceneId,snapshot.scene,actorId);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},nextWrite:0,stairs:sceneData.stairs||null});
-  guestAppearanceKey=mesaPreviewActor?null:'mesa2d-appearance:'+user.uid+':'+actorId;
+  guestAppearanceKey=mesaPreviewActor||mesaLiveActor?null:'mesa2d-appearance:'+user.uid+':'+actorId;
   try{
    const localAppearance=guestAppearanceKey?JSON.parse(localStorage.getItem(guestAppearanceKey)||'null'):null;
    if(!position.appearance&&localAppearance)actor.appearance={...actor.appearance,...localAppearance};
@@ -767,11 +767,13 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   if(mesaPageParams.has('mercado'))openCharacterMarket();
 }
 async function resumeMesaMasterPreview(){
- if(!mesaPreviewActor)return;
+ const actorId=mesaPreviewActor||mesaLiveActor;
+ if(!actorId)return;
  try{
   const cloud=await connectCloudCampaign();
   const user=cloud.auth.currentUser;
-  if(await isCloudMaster(cloud,user))await loadCloudGuestActor(cloud,user,user.uid,mesaPreviewActor);
+  if(!await isCloudMaster(cloud,user))throw Error('master-required');
+  await loadCloudGuestActor(cloud,user,user.uid,actorId);
  }catch{
   sessionStatus(sessionLabel('Publique este personagem antes de abrir a prévia.','请先发布此角色，再打开预览。'));
  }
@@ -875,11 +877,13 @@ function tickCloudCampaignMovement(elapsed){
    if(previous.masterRevision!==masterRevision)throw Error('master-moved');
    if(previous.floor!==originFloor)throw Error('position-changed');
    const {floor,...coordinates}=next;
-   transaction.update(ref,{...coordinates,revision:previous.revision+1,
+   const revision=previous.revision+1;
+   transaction.update(ref,{...coordinates,revision,
+    ...(mesaLiveActor?{masterRevision:revision}:{}),
     ...(transition?{floor,stairLink:transition.key}:{})});
   });
  }).then(()=>{
-  if(cloudCampaign.id===id&&cloudKnownPositions.get(actor.id)?.masterRevision===masterRevision){
+  if(cloudCampaign.id===id&&(mesaLiveActor||cloudKnownPositions.get(actor.id)?.masterRevision===masterRevision)){
    cloudCampaign.committed=next;
    if(cloudCampaign.transition===transition)cloudCampaign.transition=null;
   }
@@ -1054,7 +1058,7 @@ function initCloudCampaign(){
   fields.after(select);
   const reset=document.createElement('button');reset.type='button';reset.className='btn mesa-login-reset';
   const register=document.createElement('button');register.type='button';register.className='btn mesa-login-reset';
-  register.hidden=Boolean(mesaPreviewActor);
+  register.hidden=Boolean(mesaPreviewActor||mesaLiveActor);
   register.onclick=async ()=>{
    if(!email.reportValidity()||!password.reportValidity())return;
    register.disabled=true;
@@ -1136,7 +1140,11 @@ function initCloudCampaign(){
   const actorId=dialog.querySelector('select').value;
   if(actorId)window.open(mesaEntryUrl({jogador:'1',previa:actorId}),'_blank','noopener');
  });
- invite.before(form,publish,review,preview,approvals);
+ const live=characterActionButton(sessionLabel('Controlar jogador ao vivo','联机控制角色'),()=>{
+  const actorId=dialog.querySelector('select').value;
+  if(actorId)window.open(mesaEntryUrl({jogador:'1',aoVivo:actorId}),'_blank','noopener');
+ });
+ invite.before(form,publish,review,preview,live,approvals);
  connectCloudCampaign().then(cloud=>{
   form.hidden=Boolean(cloud.auth.currentUser&&!cloud.auth.currentUser.isAnonymous);
   return resumeCloudCampaignHost();

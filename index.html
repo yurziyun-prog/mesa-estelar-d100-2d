@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=campaign-tools" />
+  <link rel="stylesheet" href="css/style.css?v=market-drag-live" />
 </head>
 <body class="mesa-auth-pending">
 
@@ -20,11 +20,11 @@
     </div>
     <nav id="playerModeTabs" class="mode-switch player-mode-tabs" hidden>
       <a id="playerModeLink" class="mode-btn" href="?jogador=1&amp;retomar=1">Jogador</a>
-      <a id="playerMarketTab" class="mode-btn" href="?jogador=1&amp;retomar=1&amp;mercado=1">Mercado</a>
+      <a id="playerMarketTab" class="btn mode-btn" href="?jogador=1&amp;retomar=1&amp;mercado=1">Mercado</a>
       <a id="personalWorkshopLink" class="mode-btn" href="?oficina=1">Arquiteto</a>
     </nav>
 
-    <button id="masterPlayerMarketTab" class="mode-btn" type="button" onclick="openCharacterMarket()" hidden>Mercado</button>
+    <button id="masterPlayerMarketTab" class="btn" type="button" onclick="openCharacterMarket()" hidden>Mercado</button>
     <div class="floor-bar">
       <span>Andar:</span>
       <button class="btn" onclick="changeFloor(-1)" style="padding:2px 7px;">▼</button>
@@ -662,10 +662,10 @@
 <script src="js/i18n.js?v=account-gate" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=campaign-tools" defer></script>
+<script src="js/player-session.js?v=market-drag-live" defer></script>
 <script src="js/cloud-bank.js?v=scene-music" defer></script>
 <script src="firebase/campaign-config.js?v=mesa-account-login" defer></script>
-<script src="js/firebase-campaign.js?v=campaign-tools" defer></script>
+<script src="js/firebase-campaign.js?v=market-drag-live" defer></script>
 <script src="js/control-settings.js?v=campaign-tools" defer></script>
 <script src="js/terrain-tools.js?v=winter-performance" defer></script>
 <script src="js/building.js?v=door-clearance" defer></script>
@@ -684,7 +684,7 @@
 <script src="js/mesa-creatures.js?v=campaign-tools" defer></script>
 <script src="js/mesa-character-import.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/equipment-devices.js?v=helmet-lights-walking" defer></script>
-<script src="js/character-system.js?v=campaign-tools" defer></script>
+<script src="js/character-system.js?v=market-drag-live" defer></script>
 <script src="js/creature-combat.js?v=winter-exposure" defer></script>
 <script src="js/game-audio.js?v=campaign-tools" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>
@@ -692,7 +692,7 @@
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=resume-campaign" defer></script>
 <script src="js/game-music.js?v=sound-volume" defer></script>
-<script src="js/main.js?v=campaign-tools" defer></script>
+<script src="js/main.js?v=market-drag-live" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>
@@ -750,10 +750,10 @@
 <dialog id="characterMarket" class="lock-dialog">
   <div class="row market-header">
     <h3>Mercado online</h3>
-    <form method="dialog"><button class="btn">Fechar</button></form>
+    <button class="btn" type="button" onclick="this.closest('dialog').close()">Fechar</button>
   </div>
-  <div id="marketRecipients" class="row" hidden><label for="marketRecipient">Personagem</label><select id="marketRecipient" class="ctrl" onchange="selectMarketRecipient(this.value)"></select></div>
   <p id="marketBalance"></p>
+  <p id="marketDragHelp" hidden></p>
   <div class="row market-mode">
     <button class="btn" id="marketBuyMode" aria-pressed="true" onclick="setCharacterMarketMode('buy')">Comprar</button>
     <button class="btn" id="marketSellMode" aria-pressed="false" onclick="setCharacterMarketMode('sell')">Vender</button>
@@ -764,6 +764,18 @@
   <input id="marketSearch" type="search" class="ctrl" placeholder="Nome ou categoria" oninput="renderCharacterMarket()">
   <p id="marketStatus" role="status"></p>
   <div id="marketItems"></div>
+</dialog>
+
+<dialog id="marketItemEditor" class="lock-dialog">
+  <form class="character-form" onsubmit="saveMarketItemEditor(event)">
+    <h3>Editar produto</h3>
+    <label>Nome <input name="label" class="ctrl" maxlength="96" required></label>
+    <label>Imagem (URL HTTPS) <input name="image" class="ctrl" type="url" maxlength="512"></label>
+    <label>Preço <input name="price" class="ctrl" type="number" min="0" step="1" required></label>
+    <output role="status"></output>
+    <div class="row"><button class="btn" type="submit">Salvar</button>
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancelar</button></div>
+  </form>
 </dialog>
 
 <dialog id="characterEditor" class="lock-dialog">
