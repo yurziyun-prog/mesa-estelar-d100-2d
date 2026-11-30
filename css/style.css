@@ -706,14 +706,5 @@ body:not(.personal-workshop) .workshop-share,
 #characterMarket [hidden] {display:none}
 .market-dock summary[draggable] {cursor:grab}
 .market-dock summary[draggable]:active {cursor:grabbing}
-.weapon-product-sprite {
-  image-rendering: pixelated;
-  filter: drop-shadow(0 0 1px #b4cedf) drop-shadow(0 1px 2px #050a14);
-}
-.market-item summary:has(.weapon-product-sprite) .market-art { width:54px; }
-.melee-product-sprite {
-  filter: brightness(1.38) drop-shadow(0 0 1px #93a9bd) drop-shadow(0 1px 2px #050a14);
-}
-.market-item summary:has(.melee-product-sprite) .market-art { width:54px; }
-.market-art canvas.firearm-product-icon {width:100%;height:auto;vertical-align:middle}
-.market-item summary:has(.firearm-product-icon) .market-art {width:54px}
+.market-art canvas.catalog-product-icon {width:100%;height:auto;vertical-align:middle}
+.market-item summary:has(.catalog-product-icon) .market-art {width:54px}

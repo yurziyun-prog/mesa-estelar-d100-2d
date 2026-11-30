@@ -919,7 +919,6 @@ function emptyEquipmentIcon(slot){
  if(slot==='leftHand')path.setAttribute('transform','translate(24 0) scale(-1 1)');
  svg.append(path);return svg;
 }
-const illustratedClothes=new Set(['roupa_viajante','capa_viajante','botas_couro','chapeu_cauboi']);
 function drawTravelerClothes(g,color){
  avatarShape(g,color,[[-7,-12],[-15,-9],[-17,2],[-12,5],[-8,0],[-8,10],[8,10],[8,0],[12,5],[17,2],[15,-9],[7,-12]]);
  avatarShape(g,'#d8b48b',[[-5,-12],[0,-8],[5,-12],[3,-4],[-2,-4]]);
@@ -927,29 +926,6 @@ function drawTravelerClothes(g,color){
  g.moveTo(-2,-4);g.lineTo(-2,10);g.moveTo(2,-4);g.lineTo(2,10);g.stroke();
  g.fillStyle='#4b352c';g.fillRect(-8,5,16,2.3);
  g.fillStyle='#d9ab62';g.fillRect(-1.8,4.7,3.6,3);
-}
-function clothingInventoryIcon(name){
- const item=characterItems[name],id=item?.data?.id;
- if(!illustratedClothes.has(id))return null;
- const icon=document.createElement('canvas');
- icon.className='inventory-icon';icon.width=icon.height=64;icon.setAttribute('aria-hidden','true');
- const g=icon.getContext('2d');
- g.translate(32,32);g.scale(1.55,1.55);
- if(id==='roupa_viajante'){
-  for(const side of [-1,1])avatarShape(g,'#55453a',[[side*2,8],[side*7,8],[side*7,17],[side*2,17]]);
-  drawTravelerClothes(g,item.color);
- }else if(id==='capa_viajante'){
-  avatarShape(g,item.color,[[-5,-13],[5,-13],[10,-7],[17,13],[0,17],[-17,13],[-10,-7]]);
-  avatarShape(g,'#9f9470',[[-5,-13],[0,-9],[5,-13],[3,-6],[-3,-6]]);
- }else if(id==='botas_couro'){
-  for(const x of [-9,4]){
-   avatarShape(g,'#87593e',[[x,-10],[x+7,-10],[x+6,5],[x+10,9],[x+10,12],[x-1,12]]);
-   g.fillStyle='#c99762';g.fillRect(x,0,7,1.4);
-  }
- }else{
-  g.translate(0,20);drawCowboyHat(g);
- }
- return icon;
 }
 const firearmArtwork={
  blaster_palma:{shape:'palm',metal:'#74678d',light:'#ff9add'},
@@ -968,14 +944,13 @@ const firearmArtwork={
  lancador_laser_pesado:{shape:'launcher',metal:'#675d62',light:'#ff8f77',upper:'beam'}
 };
 
-function firearmProductIcon(design){
+function productIconBrush(){
  const icon=document.createElement('canvas');
  icon.width=96;icon.height=72;
- icon.className='inventory-icon firearm-product-icon';
+ icon.className='inventory-icon catalog-product-icon';
  icon.setAttribute('aria-hidden','true');
  const g=icon.getContext('2d');
  g.scale(2,2);
- const {shape,metal,light,upper}=design;
  const part=(fill,points)=>{
    g.lineJoin='round';
    g.strokeStyle='#142031';g.lineWidth=1.5;
@@ -983,6 +958,11 @@ function firearmProductIcon(design){
    g.closePath();g.fillStyle=fill;g.fill();g.stroke();
  };
  const panel=(color,x,y,w,h)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
+ return {icon,part,panel};
+}
+function firearmProductIcon(design){
+ const {icon,part,panel}=productIconBrush();
+ const {shape,metal,light,upper}=design;
  if(shape==='palm'){
    part(metal,[[12,15],[18,11],[31,11],[37,15],[37,22],[31,25],[17,25],[12,21]]);
    panel(light,20,14,12,3);panel('#bbc6da',17,21,14,2);
@@ -1037,74 +1017,95 @@ function firearmProductIcon(design){
  return icon;
 }
 
-const meleeProductArtwork={
- espada_forca:{art:'espada_forca',extension:'.png'},
- espada_longa:{art:'rpg_sword'},
- faca_utilitaria:{art:'rpg_knife'},
- lanca_choque:{art:'lanca_choque',extension:'.png'},
- adaga:{art:'rpg_dagger'},
- sabre:{art:'sabre',extension:'.png'},
- machado_utilitario:{art:'rpg_axe_small'}
-};
-
-const productSymbols=[
- [/drone/,'🛸'],[/datalink|antena|radio/,'📡'],[/terminal|computador|tablet/,'💻'],
- [/scanner|sensor|detector/,'🔍'],[/binoculo|luneta/,'🔭'],
- [/cortador|solda/,'🛠️'],[/espuma|selante/,'🧴'],[/extintor/,'🧯'],[/filtro/,'🧪'],
- [/corda|cabo/,'🪢'],[/gancho/,'🪝'],[/lanterna|tocha/,'🔦'],[/bussola/,'🧭'],
- [/capacete/,'⛑️'],[/luva/,'🧤'],[/bota/,'🥾'],[/oculos/,'🥽'],
- [/isqueiro|fosforo/,'🔥'],[/barraca|tenda|abrigo/,'⛺'],
- [/carregador|bateria|celula de energia/,'🔋'],[/microscopio/,'🔬'],
- [/cantil|garrafa/,'🍶'],[/estojo|maleta/,'🧰'],[/seringa|injetor/,'💉'],[/kit medico|primeiros socorros/,'🩹'],
- [/nanogel|cura/,'🧬'],[/racao|provisoes/,'🥫'],[/repar|manutencao/,'🔧'],
- [/bloco|lingote/,'🧱'],[/amuleto|reliquia/,'🔮']
+const catalogItemTypes=[
+ [/espada de forca/,'blade','#73edff'],[/espada/,'blade','#d2e2ef'],
+ [/sabre/,'sabre','#e9c781'],[/lanca|cajado/,'spear','#91ecad'],
+ [/adaga/,'dagger','#c0bedf'],[/faca/,'knife','#d4dfea'],
+ [/machado|picareta/,'axe','#c4dae8'],[/cortador|soldador/,'cutter','#f0ad70'],
+ [/drone/,'drone','#92ddff'],[/binoculo/,'optics','#a9e6bf'],
+ [/scanner|analisador|datalink|terminal|navegador/,'scanner','#8eebd5'],
+ [/comunicador|comlink|radio/,'radio','#a1e1fb'],[/relogio|despertador/,'clock','#cbbaff'],
+ [/mochila|bolsa/,'pack','#e2b984'],[/capacete|respirador/,'helmet','#88dced'],
+ [/armadura|biomesh|colete|escudo/,'armor','#9dc0e2'],[/roupa|capa|casaco/,'clothes','#e2c390'],
+ [/bota/,'boots','#d6ac7c'],[/chapeu|gorro/,'hat','#e3c88d'],[/cinto/,'belt','#ead08c'],
+ [/kit medico|socorros/,'medical','#ffb3bc'],[/nanogel|antidoto|pocao/,'vial','#b1f2bc'],
+ [/extintor|espuma|oxigenio/,'tank','#f1ac9a'],[/agua|cerveja|cafe/,'bottle','#a4dffc'],
+ [/racao|refeicao|fruta|peixe|ovo|comida/,'ration','#dec791'],
+ [/bateria|celula|municao|cartucho|gerador/,'battery','#c6ef98'],
+ [/holofote|lanterna/,'lamp','#f9dea0'],[/abrigo|saco de dormir|cadeira/,'camp','#a8d2a5'],
+ [/chave/,'key','#f4d890'],[/reliquia|cristal/,'relic','#d7b6ff'],
+ [/kit|ferramenta|cabo|algema|sonda/,'case','#abc8e2']
 ];
 
-function catalogItemImage(icon){
- return icon.art?'assets/item-icons/'+icon.art+(icon.extension||'.webp'):'';
+const equipmentProductShapes={
+ blade:[[7,23],[19,18],[37,9],[44,8],[39,14],[20,24],[11,28]],
+ sabre:[[7,24],[14,21],[34,11],[42,6],[39,14],[20,25],[11,28]],
+ spear:[[5,26],[31,13],[32,8],[44,7],[40,17],[35,16],[7,29]],
+ dagger:[[11,24],[20,18],[29,9],[38,7],[34,16],[24,22],[15,28]],
+ knife:[[8,23],[20,17],[36,11],[41,12],[36,18],[23,23],[12,28]],
+ axe:[[10,27],[25,12],[25,7],[38,9],[39,16],[31,20],[28,16],[14,30]],
+ cutter:[[8,26],[10,13],[19,9],[33,10],[39,14],[37,21],[27,21],[23,28]],
+ drone:[[5,13],[15,13],[19,9],[30,9],[34,13],[43,13],[43,21],[33,21],[29,26],[19,26],[15,21],[5,21]],
+ optics:[[9,11],[19,11],[21,15],[28,15],[30,11],[39,11],[41,25],[29,25],[27,21],[22,21],[19,25],[7,25]],
+ scanner:[[11,12],[32,7],[39,12],[37,22],[34,27],[12,28],[9,23]],
+ radio:[[13,9],[16,9],[16,5],[19,5],[19,9],[34,9],[37,13],[37,26],[32,29],[13,29],[10,24],[10,13]],
+ clock:[[19,5],[29,5],[30,11],[34,14],[34,22],[30,25],[29,31],[19,31],[18,25],[14,22],[14,14],[18,11]],
+ pack:[[14,10],[19,8],[19,6],[29,6],[29,8],[35,10],[38,16],[37,27],[32,30],[13,30],[10,25],[11,15]],
+ helmet:[[9,18],[12,11],[20,7],[30,7],[37,12],[39,22],[35,28],[14,28],[9,24]],
+ armor:[[10,9],[18,7],[23,11],[29,7],[38,10],[37,19],[33,20],[33,29],[14,29],[14,20],[10,18]],
+ clothes:[[9,12],[19,7],[24,11],[29,7],[39,12],[42,21],[36,23],[33,19],[33,29],[15,29],[15,19],[12,23],[6,21]],
+ boots:[[10,9],[19,9],[19,20],[23,24],[23,28],[8,28],[8,23],[10,20]],
+ hat:[[9,20],[15,18],[18,10],[30,10],[33,18],[39,20],[36,25],[12,25]],
+ belt:[[6,13],[42,13],[44,17],[42,22],[6,22],[4,18]],
+ medical:[[8,13],[17,13],[17,8],[31,8],[31,13],[40,13],[41,27],[38,29],[10,29],[7,26]],
+ vial:[[18,7],[29,7],[29,12],[33,17],[33,27],[29,30],[18,30],[14,27],[14,17],[18,12]],
+ tank:[[17,11],[20,9],[20,6],[30,6],[30,9],[33,12],[34,26],[30,30],[16,30],[13,26],[14,15]],
+ bottle:[[19,6],[28,6],[28,12],[33,17],[34,26],[30,30],[16,30],[13,25],[15,16],[19,12]],
+ ration:[[9,12],[13,9],[34,10],[39,14],[37,26],[32,28],[12,27],[8,23]],
+ battery:[[11,12],[32,12],[32,15],[38,15],[38,23],[32,23],[32,26],[11,26],[8,23],[8,15]],
+ lamp:[[8,15],[28,15],[33,10],[42,10],[42,25],[33,25],[28,21],[8,21]],
+ camp:[[6,27],[21,8],[27,8],[42,27],[34,29],[13,29]],
+ key:[[8,15],[13,10],[20,10],[25,14],[40,14],[40,19],[36,19],[36,23],[32,23],[32,19],[25,19],[20,24],[13,24],[8,20]],
+ relic:[[14,11],[26,6],[36,12],[37,22],[28,30],[17,27],[11,20]],
+ case:[[8,12],[16,12],[18,8],[30,8],[32,12],[40,12],[41,26],[38,29],[10,29],[7,26]]
+};
+
+function equipmentProductIcon(name){
+ const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const [,kind,light]=catalogItemTypes.find(([pattern])=>pattern.test(key))||[null,'case','#abc8e2'];
+ const {icon,part,panel}=productIconBrush();
+ const palette=['#536a83','#63587f','#4b756f','#78634e','#785964'];
+ const color=palette[Array.from(key).reduce((sum,char)=>sum+char.codePointAt(0),0)%palette.length];
+ const shape=equipmentProductShapes[kind];
+ part(color,shape);
+ if(['blade','sabre','spear','dagger','knife','axe'].includes(kind)){
+   part(light,shape.slice(1,-1));
+   part('#5e4c42',[[8,23],[16,19],[19,22],[11,28]]);
+ }else if(kind==='medical'){
+   panel(light,21,16,6,10);panel(light,19,18,10,5);
+ }else if(kind==='boots'){
+   part(color,shape.map(([x,y])=>[x+15,y]));
+   panel(light,11,12,7,2);panel(light,26,12,7,2);
+ }else if(kind==='drone'||kind==='optics'){
+   panel(light,12,16,7,4);panel(light,29,16,7,4);
+ }else if(kind==='scanner'||kind==='radio'){
+   panel('#23364c',16,13,16,9);panel(light,18,15,12,3);panel(light,18,19,7,1);
+ }else if(kind==='helmet'){
+   panel('#283a53',16,15,17,8);panel(light,18,16,12,2);
+ }else if(kind==='camp'){
+   part('#344955',[[18,27],[24,15],[30,27]]);panel(light,21,9,6,2);
+ }else{
+   panel(light,17,15,14,3);panel('#304359',17,22,14,2);
+ }
+ return icon;
 }
 
-function inventoryIcon(name,productId){
+function inventoryProductIcon(name,productId){
  const item=characterItems[name];
  const id=productId||item?.data?.id||name.normalize('NFD')
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');
  const model={pistola:'pistola_blaster',rifle_laser_de_precisao:'rifle_precisao_laser'}[id]||id;
- if(Object.hasOwn(firearmArtwork,model))return {firearm:firearmArtwork[model]};
- if(Object.hasOwn(meleeProductArtwork,id))return {...meleeProductArtwork[id],melee:true};
- const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const art=[
-   [/machado|picareta/,'rpg_axe_small'],[/adaga/,'rpg_dagger'],[/faca/,'rpg_knife'],
-   [/escudo/,'rpg_shield_heater'],[/arco/,'rpg_wooden_bow'],[/lanca|cajado/,'rpg_spear'],
-   [/espada|sabre/,'rpg_sword'],[/municao|flecha/,'rpg_arrow'],
-   [/armadura|biomesh|colete/,'rpg_armor_metal'],[/roupa|capa|casaco/,'rpg_armor_leather'],
-   [/mochila/,'rpg_backpack'],[/bolsa/,'rpg_bag'],[/grimorio|livro/,'rpg_book'],
-   [/convite|registro|carta/,'rpg_scroll'],[/pocao|nanogel|antidoto/,'rpg_potion_bottle'],
-   [/agua|bebida/,'food_bottle'],[/racao|comida/,'food_bread'],[/chave/,'rpg_key'],
-   [/miner|cristal/,'rpg_mineral'],[/moeda/,'rpg_coin']
- ].find(([pattern])=>pattern.test(key))?.[1];
- const symbol=productSymbols.find(([pattern])=>pattern.test(key))?.[1];
- if(symbol)return {symbol};
- if(art)return {art};
- if(/chapeu de cauboi/.test(key))return {symbol:'🤠'};
- if(/medic|socorro/.test(key))return {symbol:'🩹'};
- if(/bateria|celula/.test(key))return {symbol:'🔋'};
- if(/relogio|despertador/.test(key))return {symbol:'⌚'};
- if(/cadeira portatil/.test(key))return {symbol:'🪑'};
- if(name==='Ovo de galinha')return {symbol:'🥚'};
- if(name==='Fruta colhida')return {symbol:'🍎'};
- if(name==='Peixe pescado')return {symbol:'🐟'};
- if(/saco de dormir/.test(key))return {symbol:'🛏️'};
- if(/comunicador|scanner/.test(key))return {symbol:'📟'};
- if(/kit|ferramenta/.test(key))return {symbol:'🧰'};
- if(item?.slot==='hand')return {symbol:characterHandStyle(name)==='gun'?'🔫':'⚔️'};
- if(item?.slot)return {symbol:equipmentSlotIcons[item.slot]};
- if(/bau|cofre|arca/.test(key))return {art:'rpg_chest'};
- const categories={
-  'Científico':'🧫','Itens Médicos':'🩺','Energia':'⚡','Tecnologia':'⚙️','Comunicação':'📻',
-  'Comunicações':'📻','Ferramentas':'🧰','Exploração':'🧭','Mineração':'⛏️','Sobrevivência':'⛺',
-  'Alimentos e Bebidas':'🥫','Comida':'🥫','Munição':'🔸'
- };
- return {symbol:categories[item?.data?.categoria]||'📦'};
+ return Object.hasOwn(firearmArtwork,model)?firearmProductIcon(firearmArtwork[model]):equipmentProductIcon(name);
 }
 
 function suitHelmetActions(ent){
@@ -1175,22 +1176,8 @@ function renderCharacterEquipment(ent){
    const button=document.createElement('button');button.type='button';button.className='inventory-cell';
    const name=storedName||ent.inventory[index];
    if(slot)button.dataset.slot=slot;
-   const illustration=name?clothingInventoryIcon(name):null;
-   const artwork=name&&!illustration?inventoryIcon(name):{};
-   const {art,symbol}=artwork;
-   if(illustration)button.append(illustration);
-   if(artwork.firearm)button.append(firearmProductIcon(artwork.firearm));
-   if(!name&&slot)button.append(emptyEquipmentIcon(slot));
-   if(art||symbol){
-     const icon=document.createElement(art?'img':'span');
-     icon.className='inventory-icon';
-     icon.setAttribute('aria-hidden','true');
-     if(art){icon.src=catalogItemImage(artwork);icon.alt='';icon.draggable=false;}
-     else icon.textContent=symbol;
-     if(artwork.extension==='.png')icon.classList.add('weapon-product-sprite');
-     if(artwork.melee)icon.classList.add('melee-product-sprite');
-     button.append(icon);
-   }
+   if(name)button.append(inventoryProductIcon(name));
+   else if(slot)button.append(emptyEquipmentIcon(slot));
    const title=name?characterItemName(name):label;
    button.setAttribute('aria-label',[label,name&&title].filter(Boolean).join(' · '));
    if(name||slot)button.title=[label,name&&title].filter(Boolean).join(' · ');
@@ -1511,23 +1498,13 @@ function marketDisplayName(item){
 }
 
 function marketItemArtwork(item){
+ const art=document.createElement('span');art.className='market-art';
  const custom=cloudMarketPrices[item.id]?.image;
- const illustration=!custom&&clothingInventoryIcon(item.nome);
- const art=illustration||document.createElement('span');
- art.classList.add('market-art');
- if(illustration)return art;
- const icon=inventoryIcon(item.nome,item.id);
- if(!custom&&icon.firearm){art.append(firearmProductIcon(icon.firearm));return art;}
- const source=custom||catalogItemImage(icon);
- if(source){
-  const image=document.createElement('img');
-  image.alt='';
-  image.src=source;
-  if(!custom&&icon.extension==='.png')image.classList.add('weapon-product-sprite');
-  if(!custom&&icon.melee)image.classList.add('melee-product-sprite');
-  image.addEventListener('error',()=>{art.textContent=icon.symbol||'📦';},{once:true});
+ if(custom){
+  const image=document.createElement('img');image.alt='';image.src=custom;
+  image.addEventListener('error',()=>art.replaceChildren(inventoryProductIcon(item.nome,item.id)),{once:true});
   art.append(image);
- }else art.textContent=icon.symbol||'📦';
+ }else art.append(inventoryProductIcon(item.nome,item.id));
  return art;
 }
 
