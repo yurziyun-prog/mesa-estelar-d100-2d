@@ -808,7 +808,12 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?
       [{ent,y:ent.hen.y+3,pet:true}]:[])
   ]);
+  const {x:cameraX,y:cameraY,zoom}=state.camera;
+  const left=-cameraX/zoom,top=-cameraY/zoom,right=(canvas.width-cameraX)/zoom,bottom=(canvas.height-cameraY)/zoom;
   for(const {ent,pet} of actors.sort((a,b)=>a.y-b.y)){
+    const {x,y}=pet?ent.hen:ent;
+    const margin=pet?48:ent.creature?Math.max(96,creatureMapWidth(ent)*1.25):100;
+    if(x+margin<left||x-margin>right||y+margin<top||y-margin>bottom)continue;
     if(pet)drawSergioHen(ent);
     else{
       drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));

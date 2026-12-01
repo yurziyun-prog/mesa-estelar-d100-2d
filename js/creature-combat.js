@@ -4,6 +4,8 @@ let armedCreatureMove=null;
 let displayedCreature=null;
 const creatureAttackReady=new WeakMap();
 let creatureStrike=null;
+const latestCreatureStrikeByScene=new Map();
+const recentCloudPlayerActivity=new Map();
 
 const tokenBattleMotion=new WeakMap();
 function markBattleMotion(ent,kind,dx=0,dy=0,tentacle=0){
@@ -149,7 +151,7 @@ function armCreatureAttack(){
    return;
  }
  if(gmRestoreArmed)toggleGmRestore();
- gmRosterPlacementIds=null;gmPlacementTemplate=null;
+ gmRosterPlacementIds=null;
  gmCreatureOrder=null;
  gmCreatureAttack=gmCreatureAttack===ent?null:ent;
  refreshCreatureCombatControls();
@@ -171,6 +173,8 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
    (attacker.attrs.FOR+attacker.attrs.DES)));
  const roll=Math.floor(Math.random()*100)+1;
  creatureStrike={floor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,energy:Boolean(move?.energy),until:now+270};
+ latestCreatureStrikeByScene.set(attacker.sceneId,{x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,
+   hit:creatureStrike.hit,energy:creatureStrike.energy,floor:attacker.floor,kind:'melee',nonce:crypto.randomUUID(),at:Date.now()});
  playGameSound(move?.energy?'energy':'melee',.29);
  if(roll<=chance)playGameSound('hit',.24);
  const dx=target.x-attacker.x,dy=target.y-attacker.y;
@@ -240,7 +244,7 @@ function noteCreatureAttacked(creature,attacker,damage=0){
  if(!combatCreature(creature)||creature===attacker)return;
  const now=performance.now();
  const previous=creatureBehaviour.get(creature);
- const fleeUntil=creature.hp>0&&damage>0&&(creature.hp<=creature.maxHp*.25||damage>=creature.maxHp*.4)
+ const fleeUntil=creature.attitude!=='Hostil'&&creature.hp>0&&damage>0&&(creature.hp<=creature.maxHp*.25||damage>=creature.maxHp*.4)
    ?now+6500:previous?.fleeUntil||0;
  creatureBehaviour.set(creature,{target:attacker,provokedUntil:now+11000,fleeUntil});
 }
@@ -293,7 +297,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
  const memory=creatureBehaviour.get(attacker);
  const threat=memory?.target;
  const neutral=attacker.attitude==='Neutro';
- if(threat&&actors.includes(threat)&&threat.hp>0){
+ if(threat&&threat.hp>0&&creatureAttackLevelAllowed(attacker,threat)){
    if(memory.fleeUntil>now)return {target:threat,flee:true};
    if(memory.provokedUntil>now&&Math.hypot(threat.x-attacker.x,threat.y-attacker.y)<=300){
      return {target:threat,flee:neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players)};
@@ -330,35 +334,54 @@ function forageCreature(attacker,fruit,elapsed){
 }
 
 function updateCreatureAutonomy(elapsed){
- if(state.mode==='architect'||document.querySelector('dialog[open]'))return;
- const floor=getScene().floors[state.currentFloor],now=performance.now();
- const actors=gmActors(),players=actors.filter(ent=>ent.type==='pc'&&ent.hp>0);
+ const liveHost=!guestPage&&Boolean(cloudCampaign.id);
+ if(!liveHost&&(state.mode==='architect'||document.querySelector('dialog[open]')))return;
+ const now=performance.now();
+ const activeFloor=getScene().floors[state.currentFloor],activeActors=gmActors();
+ const localCombat=state.mode!=='architect'&&!document.querySelector('dialog[open]');
+ const availablePlayer=ent=>ent.type==='pc'&&ent.hp>0&&(
+   !liveHost||now-(recentCloudPlayerActivity.get(ent.id)??-Infinity)<30000||
+   localCombat&&ent.sceneId===state.activeSceneId&&ent.floor===state.currentFloor
+ );
  const orderedAttacker=gmCreatureOrder?.attacker;
  if(gmCreatureOrder){
    const {attacker,target,move}=gmCreatureOrder;
-   if(state.mode!=='gm'||attacker.hp<=0||!actors.includes(attacker)||!state.entities.includes(target)||!creatureAttackLevelAllowed(attacker,target)||target.hp<=0)gmCreatureOrder=null;
+   if(state.mode!=='gm'||attacker.hp<=0||!activeActors.includes(attacker)||!state.entities.includes(target)||!creatureAttackLevelAllowed(attacker,target)||target.hp<=0)gmCreatureOrder=null;
    else {
-     const result=advanceCreatureAttack(attacker,target,floor,now,elapsed,move);
+     const result=advanceCreatureAttack(attacker,target,activeFloor,now,elapsed,move);
      if(result==='done'||result==='blocked')gmCreatureOrder=null;
      if(result==='blocked')creatureCombatNotice('O caminho ou a linha de ataque está bloqueada.');
    }
  }
  const controlled=state.mode==='gm'?getGmControlledEntity():activeActor();
- for(const attacker of actors){
-   if(!creatureAutonomyEnabled(attacker)||attacker.hp<=0||attacker===orderedAttacker||attacker===controlled||
-      dragonRider(attacker)||attacker===draggingEntity||attacker===gmCreatureAttack||attacker.sleepPose||!combatCreature(attacker))continue;
-   if(creatureIsOrganic(attacker)){
-     const seconds=(creatureHungerClock.get(attacker)||0)+elapsed;
-     if(seconds>=30){attacker.hunger=Math.max(0,(attacker.hunger??100)-1);creatureHungerClock.set(attacker,seconds-30);}
-     else creatureHungerClock.set(attacker,seconds);
+ const groups=new Map();
+ for(const actor of liveHost?state.entities:activeActors){
+   if(!state.scenes[actor.sceneId]?.floors[actor.floor])continue;
+   const key=actor.sceneId+'/'+actor.floor;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(actor);
+ }
+ for(const actors of groups.values()){
+   const players=actors.filter(availablePlayer);
+   const {sceneId,floor:index}=actors[0];
+   if(!players.length&&(!localCombat||sceneId!==state.activeSceneId||index!==state.currentFloor))continue;
+   const floor=state.scenes[sceneId].floors[index];
+   for(const attacker of actors){
+     if(!creatureAutonomyEnabled(attacker)||attacker.hp<=0||attacker===orderedAttacker||attacker===controlled||
+        dragonRider(attacker)||attacker===draggingEntity||attacker===gmCreatureAttack||attacker.sleepPose||actorIncapacitated(attacker)||!combatCreature(attacker))continue;
+     if(creatureIsOrganic(attacker)){
+       const seconds=(creatureHungerClock.get(attacker)||0)+elapsed;
+       if(seconds>=30){attacker.hunger=Math.max(0,(attacker.hunger??100)-1);creatureHungerClock.set(attacker,seconds-30);}
+       else creatureHungerClock.set(attacker,seconds);
+     }
+     const reachablePlayers=creatureIsRooted(attacker)?state.entities.filter(target=>
+       availablePlayer(target)&&creatureAttackLevelAllowed(attacker,target)):players;
+     const behaviour=chooseCreatureBehaviour(attacker,actors,reachablePlayers,floor,now);
+     if(!behaviour)continue;
+     if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
+     else if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);
+     else advanceCreatureAttack(attacker,behaviour.target,floor,now,elapsed,null,behaviour.hunt);
    }
-   const reachablePlayers=creatureIsRooted(attacker)?state.entities.filter(target=>
-     target.type==='pc'&&target.hp>0&&creatureAttackLevelAllowed(attacker,target)):players;
-   const behaviour=chooseCreatureBehaviour(attacker,actors,reachablePlayers,floor,now);
-   if(!behaviour)continue;
-   if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
-   else if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);
-   else advanceCreatureAttack(attacker,behaviour.target,floor,now,elapsed,null,behaviour.hunt);
  }
 }
 function drawCreatureStrike(floor){

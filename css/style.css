@@ -427,7 +427,8 @@ html[lang="zh-CN"] .section-title:has(> :nth-child(2)) {
 }
 #caveOptions .ctrl, #gmTools .ctrl { min-width: 0; max-width: 100%; }
 #caveOptions label > span { display: block; }
-#gmPullEntitiesList { max-height: 145px; overflow-y: auto; }
+#gmRosterPortrait { cursor: grab; border-radius: 6px; touch-action: none; }
+#gmRosterSelect { width: 100%; }
 
 .map-edit-actions > button { flex: 1 1 auto; }
 .gm-environment-grid {

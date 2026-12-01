@@ -228,7 +228,6 @@ function refreshSceneSelect() {
   const styleSelect = document.getElementById('sceneStyleSelect');
   if(styleSelect) styleSelect.value = state.buildStyle || 'normal';
   renderGmPullList();
-  if (typeof refreshGmSpawnList === 'function') refreshGmSpawnList();
 }
 
 function onSceneSelectChange(id) {
@@ -347,42 +346,41 @@ function deleteCurrentScene(){
   finishEdit();saveBank();
 }
 
-function renderGmPullList() {
-  const box=document.getElementById('gmPullEntitiesList');if(!box)return;
-  const selected=new Set(state.gmTransferIds||[]);
-  box.replaceChildren();
-  const query=document.getElementById('gmRosterSearch').value.trim().toLocaleLowerCase();
-  const kind=document.getElementById('gmRosterKind').value;
-  const calico = state.entities.filter(ent=>!ent.spawnedFrom&&ent.creature&&creatureArtKey(ent)==='macaco_de_calico');
-  const calicoTemplate = calico.find(ent=>!ent.sceneId)||calico[0];
-  // PJs ficam no começo.
-  for(const ent of [...state.entities].sort((a,b)=>(a.type==='pc'?0:1)-(b.type==='pc'?0:1))){
-    const monster=Boolean(ent.creature||['Monstro','Fera'].includes(ent.role));
-    if(calico.includes(ent)&&ent!==calicoTemplate)continue;
-    if(ent.spawnedFrom||kind==='monster'&&!monster||query&&!ent.name.toLocaleLowerCase().includes(query))continue;
-    const here=ent.sceneId===state.activeSceneId;
-    const label=document.createElement('label');label.className='check-row';
-    const input=document.createElement('input');input.type='checkbox';input.className='gm-pull-chk';
-    input.value=ent.id;input.checked=selected.has(ent.id);
-    input.addEventListener('change',()=>{
-      const ids=new Set(state.gmTransferIds||[]);
-      if(input.checked)ids.add(ent.id);else ids.delete(ent.id);
-      state.gmTransferIds=[...ids];
-    });
-    const name=document.createElement('span');name.textContent=(ent.icon||'🎭')+' '+ent.name;
-    const where=document.createElement('span');where.style='margin-left:auto;font-size:10px;color:var(--text-muted)';
-    where.textContent=here?'Aqui':ent.sceneId==null?'Reserva':state.scenes[ent.sceneId]?.name||'Outro';
-    label.append(input,name,where);box.append(label);
-  }
+function renderGmPullList(){
+ const select=document.getElementById('gmRosterSelect');
+ if(!select)return;
+ const previous=select.value;
+ const normalize=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const query=normalize(document.getElementById('gmRosterSearch').value.trim());
+ const groups=[['Jogadores','玩家角色'],['NPCs','非玩家角色'],['Criaturas','生物']].map(([pt,zh])=>{
+   const group=document.createElement('optgroup');group.label=sessionLabel(pt,zh);return group;
+ });
+ const calico=state.entities.filter(ent=>!ent.spawnedFrom&&ent.creature&&creatureArtKey(ent)==='macaco_de_calico');
+ const calicoTemplate=calico.find(ent=>!ent.sceneId)||calico[0];
+ for(const ent of state.entities){
+   if(ent.creature?.nesRow!=null||ent.spawnedFrom||
+      calico.includes(ent)&&ent!==calicoTemplate||!normalize(ent.name).includes(query))continue;
+   const group=ent.type==='pc'?0:combatCreature(ent)?2:1;
+   groups[group].append(new Option(ent.name,ent.id));
+ }
+ select.replaceChildren(...groups.filter(group=>group.children.length));
+ if([...select.options].some(option=>option.value===previous))select.value=previous;
+ refreshGmRosterPreview();
 }
-function armGmRosterPlacement() {
-  gmCreatureAttack=null;gmCreatureOrder=null;refreshCreatureCombatControls();
-  if(gmRestoreArmed)toggleGmRestore();
-  const ids=Array.from(document.querySelectorAll('#gmPullEntitiesList input:checked'),input=>input.value);
-  if (!ids.length) { logEvent('Marque pelo menos um personagem para colocar.'); return; }
-  gmRosterPlacementIds = ids;
-  gmPlacementTemplate = null;
-  logEvent('📍 Clique no mapa aberto para colocar os '+ids.length+' personagens.');
+function refreshGmRosterPreview(){
+ const id=document.getElementById('gmRosterSelect').value;
+ const ent=state.entities.find(actor=>actor.id===id);
+ const portrait=document.getElementById('gmRosterPortrait');
+ portrait.hidden=!ent;
+ document.getElementById('gmRosterPlace').disabled=!ent;
+ if(ent)drawCharacterPortrait(portrait.id,ent);
+}
+function armGmRosterPlacement(id=document.getElementById('gmRosterSelect').value){
+ if(state.mode!=='gm'||!id)return false;
+ gmCreatureAttack=null;gmCreatureOrder=null;refreshCreatureCombatControls();
+ if(gmRestoreArmed)toggleGmRestore();
+ gmRosterPlacementIds=[id];
+ return true;
 }
 function gmSwitchScene(targetId){
   if(state.mode!=='gm'||!state.scenes[targetId]||targetId===state.activeSceneId)return;
@@ -391,7 +389,7 @@ function gmSwitchScene(targetId){
   state.modeScenes.gm=targetId;
   state.activeSceneId=targetId;
   state.currentFloor=0;
-  gmControlledId=null;gmPreviewId=null;gmPlacementTemplate=null;gmRosterPlacementIds=null;
+  gmControlledId=null;gmPreviewId=null;gmRosterPlacementIds=null;
   updateFloorLabel();refreshSceneSelect();updateUI();refreshGmFocus();centerMap();
   finishEdit();
 }

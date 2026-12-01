@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=unified-product-art" />
+  <link rel="stylesheet" href="css/style.css?v=gm-roster-live-combat" />
 </head>
 <body class="mesa-auth-pending">
 
@@ -76,25 +76,14 @@
       </div>
 
       <div id="gmSceneControls" class="hidden">
-        <section class="card">
-          <div class="section-title">Criaturas NES · 30</div>
-          <div id="gmNesPreview" aria-hidden="true" style="width:64px;height:64px;background-image:url('assets/creatures/nes-bestiary.png');background-size:256px 3840px;image-rendering:pixelated"></div>
-          <select id="gmSpawnSelect" class="ctrl" aria-label="Criatura NES" onchange="updateGmNesPreview()"></select>
-          <select id="gmNesPalette" class="ctrl" aria-label="Paleta" onchange="updateGmNesPreview()">
-            <option value="0">Paleta original</option>
-            <option value="1">Paleta alternativa</option>
-          </select>
-          <button class="btn btn-primary" type="button" onclick="armGmPlacement()">Colocar criatura NES</button>
-        </section>
-        <div class="row">
-          <button class="btn btn-gold" style="flex:1;" onclick="armGmRosterPlacement()">📍 Colocar</button>
-        </div>
-        <div style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">Personagens disponíveis (marque e clique em Colocar):</div>
+        <label for="gmRosterSelect">Colocar no mapa</label>
         <input type="search" id="gmRosterSearch" class="ctrl" placeholder="Buscar por nome" oninput="renderGmPullList()">
-        <select id="gmRosterKind" class="ctrl" onchange="renderGmPullList()" aria-label="Tipo de personagem">
-          <option value="all">Todos os personagens</option><option value="monster">Monstros</option>
-        </select>
-        <div id="gmPullEntitiesList"></div>
+        <select id="gmRosterSelect" class="ctrl" onchange="refreshGmRosterPreview()"></select>
+        <div class="row">
+          <canvas id="gmRosterPortrait" width="72" height="72" draggable="true" aria-label="Prévia da entidade selecionada"></canvas>
+          <button id="gmRosterPlace" type="button" class="btn btn-gold" onclick="armGmRosterPlacement()">Colocar</button>
+        </div>
+        <p class="library-hint">Arraste a prévia para o mapa ou clique em Colocar.</p>
       </div>
     </div>
 
@@ -669,7 +658,7 @@
 </div>
 
 <script src="js/d100.js?v=kenney-audio" defer></script>
-<script src="js/state.js?v=calico-primate" defer></script>
+<script src="js/state.js?v=gm-roster-live-combat" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=mesa-login-floors" defer></script>
 <script src="js/editor.js?v=dragon-riding" defer></script>
@@ -678,11 +667,11 @@
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=winter-exposure" defer></script>
 <script src="js/world-clock.js?v=armor-communicator" defer></script>
-<script src="js/gameplay.js?v=dragon-riding" defer></script>
+<script src="js/gameplay.js?v=gm-roster-live-combat" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
-<script src="js/textures.js?v=dragon-riding" defer></script>
+<script src="js/textures.js?v=gm-roster-live-combat" defer></script>
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
@@ -692,7 +681,7 @@
 <script src="js/player-session.js?v=dragon-riding" defer></script>
 <script src="js/cloud-bank.js?v=guest-login-recovery" defer></script>
 <script src="firebase/campaign-config.js?v=mesa-account-login" defer></script>
-<script src="js/firebase-campaign.js?v=guest-session-compat" defer></script>
+<script src="js/firebase-campaign.js?v=gm-roster-live-combat" defer></script>
 <script src="js/control-settings.js?v=offline-practice" defer></script>
 <script src="js/terrain-tools.js?v=winter-performance" defer></script>
 <script src="js/building.js?v=creature-clearance" defer></script>
@@ -705,21 +694,21 @@
 <script src="js/plants.js?v=winter-surfaces" defer></script>
 <script src="js/scenery.js?v=flight-and-cila" defer></script>
 <script src="js/vertical-world.js?v=cave-joins-20261126" defer></script>
-<script src="js/material-damage.js?v=dragon-riding" defer></script>
+<script src="js/material-damage.js?v=gm-roster-live-combat" defer></script>
 <script src="js/character-catalog.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/item-catalog.js?v=armor-communicator" defer></script>
 <script src="js/mesa-creatures.js?v=trumpet-anatomy-detail" defer></script>
 <script src="js/mesa-character-import.js?v=calico-primate" defer></script>
 <script src="js/equipment-devices.js?v=gear-effects" defer></script>
 <script src="js/character-system.js?v=selective-flight" defer></script>
-<script src="js/creature-combat.js?v=dragon-riding" defer></script>
+<script src="js/creature-combat.js?v=gm-roster-live-combat" defer></script>
 <script src="js/game-audio.js?v=flight-and-cila" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>
 <script src="js/vaelkor-facility.js?v=weather-controls-puzzles" defer></script>
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=hen-ground-detail" defer></script>
 <script src="js/game-music.js?v=epic-fall-sidearm" defer></script>
-<script src="js/main.js?v=dragon-riding" defer></script>
+<script src="js/main.js?v=gm-roster-live-combat" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

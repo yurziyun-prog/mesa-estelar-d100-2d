@@ -473,6 +473,7 @@ async function processCloudWorldAction(cloud,id,ref){
    await store.deleteDoc(ref);
    return;
   }
+  recentCloudPlayerActivity.set(actor.id,performance.now());
   const before=marketInventoryCounts(actor.inventory||[]);
   const peer={actorId:actor.id,cloud:true};
   const previousShot=mapShot,previousStrike=creatureStrike;
@@ -525,6 +526,7 @@ async function processCloudWorldAction(cloud,id,ref){
 const cloudLiveScenePrefix='__live__';
 let cloudLiveNext=0;
 let cloudLivePending=false;
+let cloudLiveSceneCursor=0;
 const cloudLiveSent=new Map();
 
 function cloudLiveSceneData(scene,sceneId){
@@ -537,13 +539,17 @@ function cloudLiveSceneData(scene,sceneId){
  }));
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
   prop.type==='fruitTree'&&prop.harvestDay===worldDay()).map(({x,y,harvestDay})=>({x,y,harvestDay})));
- return {doors,actors,harvestedFruit};
+ const effect=latestCreatureStrikeByScene.get(sceneId);
+ return {doors,actors,harvestedFruit,...(effect&&Date.now()-effect.at<8000?{effect}:{})};
 }
 function tickCloudLiveScene(){
  const now=performance.now();
- if(guestPage||state.mode==='architect'||!cloudCampaign.id||cloudLivePending||now<cloudLiveNext)return;
+ if(guestPage||!cloudCampaign.id||cloudLivePending||now<cloudLiveNext)return;
  cloudLiveNext=now+1600;
- const campaignId=cloudCampaign.id,sceneId=state.activeSceneId,scene=state.scenes[sceneId];
+ const campaignId=cloudCampaign.id;
+ const sceneIds=[...new Set([state.activeSceneId,...state.entities.filter(actor=>actor.type==='pc').map(actor=>actor.sceneId)])]
+   .filter(id=>state.scenes[id]);
+ const sceneId=sceneIds[cloudLiveSceneCursor++%sceneIds.length],scene=state.scenes[sceneId];
  if(!scene)return;
  const key=campaignId+'/'+sceneId,previous=cloudLiveSent.get(key);
  const data=cloudLiveSceneData(scene,sceneId);
@@ -771,6 +777,7 @@ function watchCloudCampaignPositions(cloud,id){
     continue;
    }
    if(actor&&!cloudMasterPositionQueue.has(actor.id)){
+    if(!guestPage&&change.type==='modified'&&(position.x!==previous?.x||position.y!==previous?.y))recentCloudPlayerActivity.set(actor.id,performance.now());
     const floorChanged=actor.floor!==position.floor;
     if(floorChanged&&state.scenes[actor.sceneId]?.floors[position.floor]){
      actor.floor=position.floor;

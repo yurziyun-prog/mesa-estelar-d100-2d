@@ -94,7 +94,6 @@ function setMode(mode) {
   if (mode === 'player') hud.textContent = 'Modo Jogador • WASD/Setas: Mover • E ou Clique próximo: Portas, baús e escadas';
 
   refreshSceneSelect();
-  refreshGmSpawnList();
   updateUI();
   refreshGmFocus();
   updateDaylightControls();
@@ -342,18 +341,19 @@ function changeCreatureFlightFloor(ent,scene,next){
 
 function canWalkStep(ent,x,y){
  if(creatureIsRooted(ent))return false;
- const scene=getScene();
+ const scene=state.scenes[ent.sceneId];
+ if(!scene?.floors[ent.floor])return false;
  if(creatureIsFlying(ent))return canFlyAt(ent,scene,ent.floor,x,y);
  const floor=scene.floors[ent.floor];
  if(Math.abs(reliefAt(floor,x,y)-reliefAt(floor,ent.x,ent.y))>.25)return false;
  const depth=waterDepthAt(floor,x,y);
- if(tokenBlocksStep(ent,x,y)||!canMoveTo(ent.floor,x,y,false,depth,null,ent))return false;
+ if(tokenBlocksStep(ent,x,y)||!canMoveTo(ent.floor,x,y,false,depth,null,ent,scene))return false;
  if(depth!=='deep'||waterDepthAt(floor,ent.x,ent.y)==='deep')return true;
  const grant=swimPermission.get(ent),now=performance.now();
  if(grant?.floor===floor&&grant.until>now&&Math.hypot(grant.x-x,grant.y-y)<=SWIM_TARGET_RANGE){
    swimPermission.delete(ent);return true;
  }
- if(now>=(swimHintAt.get(ent)||0)){
+ if(ent===activeActor()&&now>=(swimHintAt.get(ent)||0)){
    swimHintAt.set(ent,now+1800);
    skillMapNotice('Role Natação na perícia ou clique com o botão direito na água profunda próxima.');
  }
@@ -896,61 +896,9 @@ const GM_TEMPLATES = [
   {id:'skeleton',name:'Esqueleto',role:'Monstro',type:'npc',icon:'💀',color:'#c4c8c8',hp:15,attitude:'Hostil',attrs:{FOR:11,DES:12,CON:10,INT:6,SAB:8,CAR:5}},
   {id:'wolf',name:'Lobo',role:'Fera',type:'npc',icon:'🐺',color:'#8f998e',hp:18,attitude:'Hostil',attrs:{FOR:12,DES:15,CON:13,INT:4,SAB:13,CAR:6}},
   {id:'dragon',name:'Dragão',role:'Monstro',type:'npc',icon:'🐉',color:'#d96363',hp:95,attitude:'Hostil',attrs:{FOR:20,DES:12,CON:20,INT:14,SAB:14,CAR:16},powers:['Sopro de Fogo']},
-  {id:'nes-guard',name:'Robô de Patrulha',role:'Monstro',type:'npc',icon:'🤖',color:'#50748e',hp:22,attitude:'Hostil',creature:{form:'humanoid',seed:0,nesRow:0},species:'Robô de patrulha'},
-  {id:'nes-mite',name:'Aracnídeo de Circuito',role:'Monstro',type:'npc',icon:'🕷️',color:'#63849a',hp:12,attitude:'Neutro',creature:{form:'insect',seed:1,nesRow:1,scale:.82},species:'Artrópode alienígena'},
-  {id:'nes-crawler',name:'Rastejante Clorofílico',role:'Monstro',type:'npc',icon:'🐾',color:'#638355',hp:14,attitude:'Neutro',creature:{form:'beast',seed:2,nesRow:2},species:'Fera alienígena'}
 ];
-const nesSpecies=[
- ['Autômato Índigo','humanoid',true],['Tanque de Areia','beast',true],['Nave Violeta','winged',true],
- ['Rover Âmbar','beast',true],['Ácaro Esmeralda','insect'],['Mutante Verde','humanoid'],
- ['Torre Cobalto','rock',true],['Medusa Violeta','winged'],['Pistoleira Estelar','humanoid'],
- ['Vigia Rubro','humanoid'],['Andarilho de Esteiras','beast',true],['Pinçador Azul','insect'],
- ['Tanque Esmeralda','beast',true],['Esporo Voador','winged'],['Serpe Jade','serpent'],
- ['Serpe Rubra','serpent'],['Tentaculoso Verde','slime'],['Ciborgue de Sucata','humanoid'],
- ['Fera Cristalina','beast'],['Limo Verde','slime'],['Guardião do Machado','humanoid'],
- ['Limo Carmesim','slime'],['Limo de Âmbar','slime'],['Autômato Pesado','humanoid',true],
- ['Predador Violeta','humanoid'],['Mutante de Carapaça','humanoid'],['Larva de Cristal','insect']
-];
-GM_TEMPLATES.push(...nesSpecies.map(([name,form,mechanical],index)=>({
-  id:'nes-species-'+(index+3),name,role:'Monstro',type:'npc',icon:mechanical?'🤖':'🐾',hp:mechanical?22:14,
-  attitude:mechanical?'Hostil':'Neutro',species:mechanical?'Robô':'Criatura alienígena',
-  creature:{form,color:'#648278',seed:index+3,nesRow:index+3}
-})));
-let gmPlacementTemplate = null;
-let gmRosterPlacementIds = null;
-function refreshGmSpawnList(){
-  const sel = document.getElementById('gmSpawnSelect');
-  if (!sel) return;
-  const old = sel.value;
-  sel.replaceChildren();
-  for (const template of GM_TEMPLATES.filter(t=>t.creature)) {
-    const option = document.createElement('option');
-    option.value = template.id;
-    option.textContent = template.icon + ' ' + template.name + ' (' + template.role + ')';
-    sel.append(option);
-  }
-  if(GM_TEMPLATES.some(t=>t.id===old)) sel.value=old;
-  updateGmNesPreview();
-}
-function selectedGmNesTemplate(){
-  const id=document.getElementById('gmSpawnSelect').value;
-  return GM_TEMPLATES.find(t=>t.id===id&&t.creature);
-}
-function updateGmNesPreview(){
-  const template=selectedGmNesTemplate();
-  if(!template)return;
-  const variant=Number(document.getElementById('gmNesPalette').value);
-  document.getElementById('gmNesPreview').style.backgroundPosition=
-    '0 -'+(template.creature.nesRow+variant*30)*64+'px';
-}
-function armGmPlacement(){
-  const template=selectedGmNesTemplate();
-  if(!template)return;
-  const nesVariant=Number(document.getElementById('gmNesPalette').value);
-  gmPlacementTemplate={...template,creature:{...template.creature,nesVariant}};
-  gmRosterPlacementIds = null;
-  logEvent('📍 Clique no mapa para colocar '+gmPlacementTemplate.name+'.');
-}
+
+let gmRosterPlacementIds=null;
 function instantiateTemplate(template, wx, wy) {
   const attrs = {FOR:10,CON:10,TAM:10,DES:10,INT:10,POD:10,CAR:10,...template.attrs};
   delete attrs.SAB;
@@ -983,10 +931,11 @@ function newCreatureInstance(source){
 function placeGmEntityAt(wx, wy){
   if(state.mode!=='gm')return false;
   if (gmRosterPlacementIds?.length) {
+    const sources=gmRosterPlacementIds.map(id=>state.entities.find(e=>e.id===id)).filter(ent=>ent&&ent.creature?.nesRow==null);
+    gmRosterPlacementIds=null;
+    if(!sources.length)return false;
     beginEdit();
-    gmRosterPlacementIds.forEach((id,i)=>{
-      const source=state.entities.find(e=>e.id===id);
-      if(!source)return;
+    sources.forEach((source,i)=>{
       const ent=combatCreature(source)?newCreatureInstance(source):source;
       if(ent!==source)state.entities.push(ent);
       awakenEntity(ent);
@@ -997,23 +946,11 @@ function placeGmEntityAt(wx, wy){
       state.selectedEntityId=ent.id;
     });
     finishEdit();
-    gmRosterPlacementIds=null;
     renderGmPullList();updateUI();saveBank();
     logEvent('📍 Personagens colocados no mapa aberto.');
     return true;
   }
-  if (!gmPlacementTemplate) return false;
-  beginEdit();
-  const entity=normalizeD100Character(instantiateTemplate(gmPlacementTemplate,wx,wy));
-  state.entities.push(entity);
-  state.selectedEntityId=entity.id;
-  gmPlacementTemplate=null;
-  finishEdit();
-  saveBank();
-  updateUI();
-  renderGmPullList();
-  logEvent('📍 '+entity.name+' colocado no mapa.');
-  return true;
+  return false;
 }
 function createGmNpc(){
   const input=document.getElementById('gmNpcName');

@@ -144,10 +144,31 @@ function startFurnitureDrag(ent,wx,wy){
 }
 
 function setupInputs() {
+  const rosterDragType='application/x-mesa-roster';
+  document.getElementById('gmRosterPortrait').addEventListener('dragstart',event=>{
+    const id=document.getElementById('gmRosterSelect').value;
+    if(state.mode!=='gm'||!id){event.preventDefault();return;}
+    event.dataTransfer.setData(rosterDragType,id);
+    event.dataTransfer.effectAllowed='copyMove';
+  });
   canvas.addEventListener('dragover',event=>{
+    if(state.mode==='gm'&&event.dataTransfer.types.includes(rosterDragType)){
+      event.preventDefault();
+      event.dataTransfer.dropEffect='copy';
+      return;
+    }
     if(!marketDraggedItem||!canManageMarket())return;
     event.preventDefault();
     event.dataTransfer.dropEffect='copy';
+  });
+  canvas.addEventListener('drop',event=>{
+    const id=event.dataTransfer.getData(rosterDragType);
+    if(!id)return;
+    event.preventDefault();
+    if(!armGmRosterPlacement(id))return;
+    const rect=canvas.getBoundingClientRect();
+    const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
+    placeGmEntityAt(wx,wy);
   });
   canvas.addEventListener('drop',dropMarketItem);
   window.addEventListener('keydown', e => {
@@ -262,7 +283,7 @@ function setupInputs() {
     } else if (state.mode === 'gm') {
       if(handleCreatureAttackClick(wx,wy))return;
       if(gmRestoreArmed){restoreGmTargetAt(wx,wy);return;}
-      if ((gmPlacementTemplate || gmRosterPlacementIds?.length) && placeGmEntityAt(wx,wy)) return;
+      if (gmRosterPlacementIds?.length && placeGmEntityAt(wx,wy)) return;
       const clicked = state.entities.find(ent =>
         ent.sceneId === state.activeSceneId && ent.floor === state.currentFloor && Math.hypot(ent.x - wx, ent.y - creatureHoverHeight(ent,performance.now()) - wy) < (ent.creature?Math.max(12,creatureMapWidth(ent)/2):28)
       );
@@ -388,7 +409,7 @@ function setupInputs() {
 // LOOP E RENDERIZAÇÃO
 let animTick = 0;
 let lastFrameTime = null;
-const WALK_SPEED = 3 * MAP_UNITS_PER_METER;
+const WALK_SPEED = 4 * MAP_UNITS_PER_METER;
 const HIGH_GRASS_SPEED_FACTOR = .6;
 const SPRINT_SPEED = 224;
 const MAX_MOVEMENT_STEP = 4;
