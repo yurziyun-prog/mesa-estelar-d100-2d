@@ -903,26 +903,54 @@ async function renderCloudApprovalRequests(cloud,root){
  }));
  if(!pending.docs.length)root.textContent=sessionLabel('Nenhum cadastro pendente.','暂无待批准的注册。');
 }
+function campaignLoginFailure(error,stage){
+ const text=cloudCampaignText;
+ if(error.message==='master-required')return text('Esta página exige a conta do Mestre.','此页面仅限主持人账号。');
+ if(error.message==='pending-approval')return text('Aguarde a aprovação do Mestre.','请等待主持人批准。');
+ if(['approved-no-character','no-character'].includes(error.message))
+  return text('Esta conta não tem um personagem publicado na campanha.','此账号没有已发布的战役角色。');
+ if(error.message==='no-scene')return text('Seu personagem está vinculado a um mapa que o Mestre precisa publicar.','主持人需要发布角色所在的地图。');
+ if(error.message==='invalid-scene'||error.bankMessage)
+  return text('O mapa publicado não pôde ser aberto. Peça ao Mestre para publicá-lo novamente.','无法打开已发布的地图，请让主持人重新发布。');
+ if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-email'].includes(error.code))
+  return text('E-mail ou senha incorretos.','邮箱或密码错误。');
+ if(error.code==='auth/user-disabled')return text('Esta conta foi desativada.','此账号已停用。');
+ if(error.code==='permission-denied')return stage==='session'?
+  text('A conta entrou, mas não recebeu acesso ao mapa da campanha.','账号已登录，但没有战役地图的访问权限。'):
+  text('Não foi possível consultar a autorização da conta.','无法查询账号授权。');
+ if(error.code==='unavailable'||error.code==='auth/network-request-failed'||stage==='connection')
+  return text('Sem conexão com o serviço da campanha. Tente novamente.','无法连接战役服务，请重试。');
+ return stage==='session'?text('A conta entrou, mas a sessão do personagem não pôde ser aberta.','账号已登录，但无法打开角色的战役会话。'):
+  text('Não foi possível verificar o acesso à campanha.','无法核实战役访问权限。');
+}
+
 async function cloudCampaignGuestLogin(form,resume=false){
  if(cloudCampaign.pending||cloudCampaign.active)return;
  cloudCampaign.pending=true;
  sessionStatus(cloudCampaignText('Entrando na campanha…','正在进入战役…'));
+ let stage='connection';
  try{
   const cloud=await connectCloudCampaign();
   const {store,db,auth,authSdk}=cloud;
+  stage='account';
   const credentials=[form.elements.email.value.trim(),form.elements.password.value];
   const choices=form.elements.actor;
   let actorId=choices.hidden?'':choices.value;
   if(!actorId&&!resume){
-   await authSdk.setPersistence(auth,authSdk.browserSessionPersistence);
+   try{await authSdk.setPersistence(auth,authSdk.browserSessionPersistence);}
+   catch(error){
+    if(!['auth/web-storage-unsupported','auth/operation-not-supported-in-this-environment'].includes(error.code))throw error;
+    await authSdk.setPersistence(auth,authSdk.inMemoryPersistence);
+   }
    await authSdk.signInWithEmailAndPassword(auth,...credentials);
    form.elements.password.value='';
   }
   const user=auth.currentUser;
   if(!user){sessionStatus('');return;}
-  if(!actorId&&!resume&&await enterCloudCampaignMaster(cloud,user,credentials))return;
-  if(mesaPreviewActor||mesaLiveActor)throw Error('master-required');
   const access=(await store.getDocFromServer(store.doc(db,'mesa2dPlayerAccess',user.uid))).data();
+  if(!actorId&&!resume&&(!access?.actorIds?.length||mesaPreviewActor||mesaLiveActor||
+    mesaPageParams.get('destino')==='ver')&&await enterCloudCampaignMaster(cloud,user,credentials))return;
+  if(mesaPreviewActor||mesaLiveActor)throw Error('master-required');
   if(mesaPageParams.get('destino')==='oficina'&&(access?.approved===true||access?.actorIds?.length)){
    location.replace(mesaEntryUrl({oficina:'1'}));return;
   }
@@ -945,6 +973,7 @@ async function cloudCampaignGuestLogin(form,resume=false){
   actorId=actorId||available[0].actorId;
   const actor=available.find(entry=>entry.actorId===actorId)?.actor;
   if(!actor)throw Error('no-character');
+  stage='session';
   await loadCloudGuestActor(cloud,user,id,actorId,actor);
  }catch(error){
   stopCloudCampaign();
@@ -952,15 +981,8 @@ async function cloudCampaignGuestLogin(form,resume=false){
   form.elements.email.disabled=false;form.elements.password.disabled=false;
   form.classList.remove('choosing-character');
   guestToken=null;guestActorId=null;guestLastUpdate=0;
-  sessionStatus(error.message==='master-required'?
-   cloudCampaignText('Esta página exige a conta do Mestre.','此页面仅限主持人账号。'):
-   error.message==='pending-approval'?
-   cloudCampaignText('Aguarde a aprovação do Mestre.','请等待主持人批准。'):
-   error.message==='approved-no-character'||error.message==='no-character'||error.code==='permission-denied'?
-   cloudCampaignText('Esta conta não tem um personagem publicado na campanha.','此账号没有已发布的战役角色。'):
-   error.code==='auth/invalid-credential'?
-    cloudCampaignText('E-mail ou senha incorretos.','邮箱或密码错误。'):
-    cloudCampaignText('Não foi possível conectar à campanha.','无法连接到战役。'));
+  console.warn('Campaign login failed',stage,error.code||error.name);
+  sessionStatus(campaignLoginFailure(error,stage));
  }finally{cloudCampaign.pending=false;}
 }
 async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
@@ -982,10 +1004,15 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   const environment=masterView?null:
    (await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc))).data();
   const practice=!masterView&&!cloudHostIsOnline(environment);
-  const snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));
+  let snapshot;
+  try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
+  catch{throw Error('invalid-scene');}
+  if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
   snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
   clearTransientStairClimbs(snapshot.entities);
-  Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor:position.floor});
+  const floor=snapshot.scene.floors[position.floor]?position.floor:
+   snapshot.scene.floors[actor.floor]?actor.floor:0;
+  Object.assign(actor,{...cloudCampaignPosition(position),sceneId:position.sceneId,floor});
   snapshot.entities=hydrateCloudSceneActors(snapshot.entities,position.sceneId,snapshot.scene,actorId);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
   const appearanceKey=mesaPreviewActor||mesaLiveActor||practice?null:'mesa2d-appearance:'+user.uid+':'+actorId;

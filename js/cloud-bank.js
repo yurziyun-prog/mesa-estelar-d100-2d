@@ -134,13 +134,14 @@ async function packMesaCloudSnapshot(snapshot) {
 async function unpackMesaCloudSnapshot(value) {
   if (typeof value !== 'string') throw mesaBankError('O banco na nuvem é inválido.');
   if (!value.startsWith(MESA_GZIP_PREFIX)) return value;
-  if (typeof DecompressionStream !== 'function') {
-    throw mesaBankError('Este navegador não consegue abrir o banco compactado.');
-  }
   try {
     const bytes = Uint8Array.from(atob(value.slice(MESA_GZIP_PREFIX.length)), c => c.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return await new Response(stream).text();
+    if (typeof DecompressionStream === 'function') {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(stream).text();
+    }
+    await import('./vendor/pako-inflate.min.js');
+    return globalThis.pako.ungzip(bytes, {to:'string'});
   } catch {
     throw mesaBankError('O banco na nuvem é inválido.');
   }
