@@ -11,8 +11,12 @@ let cloudPractice=false;
 let cloudPracticeSwitching=false;
 let cloudHostSeenAt=0;
 let cloudHostPresenceCheck=0;
+function campaignTimestamp(value){
+ if(typeof value?.toMillis==='function')return value.toMillis();
+ return Number.isFinite(value)?value:0;
+}
 function cloudHostIsOnline(data,now=Date.now()){
- const stamp=(data?.hostSeenAt||data?.sentAt)?.toMillis();
+ const stamp=campaignTimestamp(data?.hostSeenAt||data?.sentAt);
  return Number.isFinite(stamp)&&now-stamp<cloudHostLeaseMs;
 }
 function tickCloudPracticePresence(){
@@ -261,7 +265,7 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
  cloudCampaign.stopEnvironment=cloud.store.onSnapshot(ref,snapshot=>{
   if(cloudCampaign.id!==id||!snapshot.exists())return;
   const environment=snapshot.data();
-  cloudHostSeenAt=(environment.hostSeenAt||environment.sentAt)?.toMillis()||0;
+  cloudHostSeenAt=campaignTimestamp(environment.hostSeenAt||environment.sentAt);
   if(cloudPractice){tickCloudPracticePresence();return;}
   cloudCampaign.environment=environment.weather;
   setOnlineMusic(environment.music?.[sceneId]);
@@ -272,7 +276,7 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
   if(Number.isFinite(environment.rate))state.daylightRate=environment.rate;
   cloudCampaign.clock={
    minute:environment.minute,calendarEpoch:environment.calendarEpoch,automatic:environment.automatic===true,
-   rate:Number.isFinite(environment.rate)?environment.rate:1,sentAt:environment.sentAt?.toMillis()??Date.now()
+   rate:Number.isFinite(environment.rate)?environment.rate:1,sentAt:campaignTimestamp(environment.sentAt)||Date.now()
   };
   applyCloudCampaignClock();
  },()=>{cloudCampaign.clock=null;});
@@ -909,6 +913,7 @@ function campaignLoginFailure(error,stage){
  if(error.message==='pending-approval')return text('Aguarde a aprovação do Mestre.','请等待主持人批准。');
  if(['approved-no-character','no-character'].includes(error.message))
   return text('Esta conta não tem um personagem publicado na campanha.','此账号没有已发布的战役角色。');
+ if(error.message==='no-position')return text('O Mestre precisa colocar seu personagem em um mapa e publicar a campanha.','主持人需要把你的角色放到地图上并发布战役。');
  if(error.message==='no-scene')return text('Seu personagem está vinculado a um mapa que o Mestre precisa publicar.','主持人需要发布角色所在的地图。');
  if(error.message==='invalid-scene'||error.bankMessage)
   return text('O mapa publicado não pôde ser aberto. Peça ao Mestre para publicá-lo novamente.','无法打开已发布的地图，请让主持人重新发布。');
@@ -918,7 +923,7 @@ function campaignLoginFailure(error,stage){
  if(error.code==='permission-denied')return stage==='session'?
   text('A conta entrou, mas não recebeu acesso ao mapa da campanha.','账号已登录，但没有战役地图的访问权限。'):
   text('Não foi possível consultar a autorização da conta.','无法查询账号授权。');
- if(error.code==='unavailable'||error.code==='auth/network-request-failed'||stage==='connection')
+ if(['unavailable','deadline-exceeded','auth/network-request-failed'].includes(error.code)||stage==='connection')
   return text('Sem conexão com o serviço da campanha. Tente novamente.','无法连接战役服务，请重试。');
  return stage==='session'?text('A conta entrou, mas a sessão do personagem não pôde ser aberta.','账号已登录，但无法打开角色的战役会话。'):
   text('Não foi possível verificar o acesso à campanha.','无法核实战役访问权限。');
@@ -957,12 +962,20 @@ async function cloudCampaignGuestLogin(form,resume=false){
   if(mesaPageParams.get('destino')==='ver')throw Error('master-required');
   if(!access?.actorIds?.length)throw Error(access?.approved?'approved-no-character':'pending-approval');
   const id=access.campaignId;
+  if(typeof id!=='string'||!id||id.includes('/'))throw Error('no-character');
   const sheets=await Promise.allSettled(access.actorIds.map(async actorId=>{
    const doc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'actors',actorId));
-   return {actorId,actor:JSON.parse(doc.data().sheet)};
+   if(!doc.exists())throw Error('no-character');
+   const actor=JSON.parse(doc.data().sheet);
+   if(actor?.id!==actorId)throw Error('no-character');
+   return {actorId,actor};
   }));
   const available=sheets.filter(result=>result.status==='fulfilled').map(result=>result.value);
-  if(!available.length)throw Error('no-character');
+  if(!available.length){
+   const failure=sheets.find(result=>result.status==='rejected'&&
+    ['unavailable','deadline-exceeded','permission-denied'].includes(result.reason?.code));
+   throw failure?.reason||Error('no-character');
+  }
   if(!actorId&&available.length>1){
    choices.replaceChildren(...available.map(({actorId,actor})=>new Option(actor.name,actorId)));
    choices.hidden=false;form.elements.email.disabled=true;form.elements.password.disabled=true;
@@ -982,6 +995,8 @@ async function cloudCampaignGuestLogin(form,resume=false){
   form.classList.remove('choosing-character');
   guestToken=null;guestActorId=null;guestLastUpdate=0;
   console.warn('Campaign login failed',stage,error.code||error.name);
+  const dialog=document.getElementById('playerSessionLogin');
+  if(!dialog.open)dialog.showModal();
   sessionStatus(campaignLoginFailure(error,stage));
  }finally{cloudCampaign.pending=false;}
 }
@@ -996,19 +1011,24 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   cloudKnownPositions.clear();
   for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
   const position=cloudKnownPositions.get(actorId);
-  if(!position)throw Error('no-character');
+  if(!position)throw Error('no-position');
   const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
   const sceneData=sceneDoc.data();
   if(!sceneData?.snapshot)throw Error('no-scene');
   const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
-  const environment=masterView?null:
-   (await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc))).data();
+  // Presence is optional for entry. Without it, start in practice and let
+  // the existing listener switch to live play when it receives a heartbeat.
+  const environmentDoc=masterView?null:
+   await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc)).catch(()=>null);
+  const environment=environmentDoc?.data();
   const practice=!masterView&&!cloudHostIsOnline(environment);
   let snapshot;
   try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
   catch{throw Error('invalid-scene');}
   if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
-  snapshot.entities=snapshot.entities.filter(ent=>ent.id!==actorId).concat(actor);
+  // A published character may predate migrations run on the Master's local bank.
+  normalizeD100Character(actor);
+  snapshot.entities=snapshot.entities.filter(ent=>ent?.id&&ent.id!==actorId).concat(actor);
   clearTransientStairClimbs(snapshot.entities);
   const floor=snapshot.scene.floors[position.floor]?position.floor:
    snapshot.scene.floors[actor.floor]?actor.floor:0;
@@ -1049,7 +1069,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
   guestAppearanceKey=appearanceKey;
   cloudPractice=practice;
-  cloudHostSeenAt=(environment?.hostSeenAt||environment?.sentAt)?.toMillis()||0;
+  cloudHostSeenAt=campaignTimestamp(environment?.hostSeenAt||environment?.sentAt);
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},
    nextWrite:0,nextRestAction:0,stairs:sceneData.stairs||null});
   document.body.classList.toggle('cloud-practice',practice);
