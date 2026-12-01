@@ -290,7 +290,8 @@ function creatureAutonomyEnabled(actor){
 }
 
 function creatureHasNearbyCompanion(target,players){
- return players.some(other=>other!==target&&Math.hypot(target.x-other.x,target.y-other.y)<=120);
+ return players.some(other=>other!==target&&other.sceneId===target.sceneId&&other.floor===target.floor&&
+   Math.hypot(target.x-other.x,target.y-other.y)<=120);
 }
 
 function chooseCreatureBehaviour(attacker,actors,players,floor,now){
@@ -298,9 +299,15 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
  const threat=memory?.target;
  const neutral=attacker.attitude==='Neutro';
  if(threat&&threat.hp>0&&creatureAttackLevelAllowed(attacker,threat)){
-   if(memory.fleeUntil>now)return {target:threat,flee:true};
-   if(memory.provokedUntil>now&&Math.hypot(threat.x-attacker.x,threat.y-attacker.y)<=300){
-     return {target:threat,flee:neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players)};
+   const rooted=creatureIsRooted(attacker);
+   const distance=Math.hypot(threat.x-attacker.x,threat.y-attacker.y);
+   const reach=creatureAttackReach(attacker);
+   const canRetreat=!rooted&&attacker.floor===threat.floor;
+   if(canRetreat&&memory.fleeUntil>now&&distance<=300)return {target:threat,flee:true};
+   const maxDistance=rooted||attacker.floor!==threat.floor?reach:300;
+   if(memory.provokedUntil>now&&distance<=maxDistance&&!creatureAttackLineBlocked(attacker,threat,floor)){
+     const outnumbered=neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players);
+     return {target:threat,flee:canRetreat&&outnumbered};
    }
  }
  if(attacker.attitude==='Hostil'){
@@ -314,6 +321,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
  if(fruit)return {fruit};
  const species=creatureSpeciesKey(attacker);
  const prey=actors.filter(target=>target!==attacker&&target.hp>0&&creatureIsOrganic(target)&&
+   (target.type!=='pc'||players.includes(target))&&creatureAttackLevelAllowed(attacker,target)&&
    creatureSpeciesKey(target)!==species&&creaturePower(target)<creaturePower(attacker)*.82);
  const animal=closestCreatureTarget(attacker,prey.filter(target=>target.type!=='pc'&&combatCreature(target)),floor,120);
  if(animal)return {target:animal,hunt:true};
