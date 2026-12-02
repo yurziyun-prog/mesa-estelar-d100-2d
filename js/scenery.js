@@ -492,6 +492,16 @@ function sightOpeningEdge(opening,width){
  return {x1:x-dx,y1:y-dy,x2:x+dx,y2:y+dy};
 }
 
+function nearbySightOpenings(openings,x,y){
+ const nearby=[];
+ for(const item of openings){
+   if(!item.pass)continue;
+   const proximity=Math.hypot(item.opening.x-x,item.opening.y-y);
+   if(proximity<128)nearby.push({...item,proximity});
+ }
+ return nearby;
+}
+
 function sightWallsWithOpenings(walls,openings){
  return walls.flatMap(wall=>{
    const dx=wall.x2-wall.x1,dy=wall.y2-wall.y1,length=Math.hypot(dx,dy);
@@ -512,14 +522,20 @@ function sightWallsWithOpenings(walls,openings){
 
 function slabSightLimit(slabs,x,y,dx,dy){
  const spans=[];
+ const parallelX=Math.abs(dx)<1e-9,parallelY=Math.abs(dy)<1e-9;
  for(const slab of slabs){
+   const left=slab.x,right=left+slab.w,top=slab.y,bottom=top+slab.h;
    let start=0,end=Infinity;
-   for(const [origin,direction,min,max] of [[x,dx,slab.x,slab.x+slab.w],[y,dy,slab.y,slab.y+slab.h]]){
-     if(Math.abs(direction)<1e-9){
-       if(origin<min||origin>max)end=-1;
-       continue;
-     }
-     const a=(min-origin)/direction,b=(max-origin)/direction;
+   if(parallelX){
+     if(x<left||x>right)continue;
+   }else{
+     const a=(left-x)/dx,b=(right-x)/dx;
+     start=Math.max(start,Math.min(a,b));end=Math.min(end,Math.max(a,b));
+   }
+   if(parallelY){
+     if(y<top||y>bottom)continue;
+   }else{
+     const a=(top-y)/dy,b=(bottom-y)/dy;
      start=Math.max(start,Math.min(a,b));end=Math.min(end,Math.max(a,b));
    }
    if(end>=start)spans.push([start,end]);
@@ -554,6 +570,7 @@ function indoorSightPolygon(floor,actor){
    ...(floor.doors||[]).map(door=>({opening:door,width:door.width||68,pass:door.open})),
    ...(floor.windows||[]).map(window=>({opening:window,width:window.width||40,pass:!window.curtain?.closed}))
  ].map(item=>({...item,edge:sightOpeningEdge(item.opening,item.width)}));
+ const nearbyOpenings=nearbySightOpenings(openings,x,y);
  const solid=sightWallsWithOpenings(lightOccluders(floor).filter(wall=>!wall.source),openings);
  const walls=[...solid,...openings.map(item=>item.edge)];
  const rim=12;
@@ -573,16 +590,16 @@ function indoorSightPolygon(floor,actor){
    const first=closest(x,y,dx,dy,walls,range);
    const visibleRim=slabSightLimit(wallRim,x,y,dx,dy);
    let distance=first>=limit-.01?visibleRim:Math.min(first+rim,visibleRim);
-   for(const {opening,edge,pass} of openings){
-     const proximity=Math.hypot(opening.x-x,opening.y-y);
-     if(!pass||proximity>=128||first===range||first>visibleRim+.01)continue;
-     const through=rayWallDistance(x,y,dx,dy,edge,range);
-     if(Math.abs(through-first)>.001||closest(x,y,dx,dy,solid,range)<through-.001)continue;
-     const offset=through+.005;
-     const outside=visibleRim<=offset+(opening.orient==='v'?rim/Math.max(.1,Math.abs(dx)):rim/Math.max(.1,Math.abs(dy)))+.01||limit<=offset+rim;
-     const reach=outside?320*Math.min(1,(128-proximity)/36):Math.max(0,limit-offset+8);
-     distance=offset+closest(x+dx*offset,y+dy*offset,dx,dy,walls,reach);
-     break;
+   if(first!==range&&first<=visibleRim+.01){
+     for(const {opening,edge,proximity} of nearbyOpenings){
+       const through=rayWallDistance(x,y,dx,dy,edge,range);
+       if(Math.abs(through-first)>.001||closest(x,y,dx,dy,solid,range)<through-.001)continue;
+       const offset=through+.005;
+       const outside=visibleRim<=offset+(opening.orient==='v'?rim/Math.max(.1,Math.abs(dx)):rim/Math.max(.1,Math.abs(dy)))+.01||limit<=offset+rim;
+       const reach=outside?320*Math.min(1,(128-proximity)/36):Math.max(0,limit-offset+8);
+       distance=offset+closest(x+dx*offset,y+dy*offset,dx,dy,walls,reach);
+       break;
+     }
    }
    return {x:x+dx*distance,y:y+dy*distance};
  });
@@ -614,14 +631,14 @@ function exteriorSightThroughOpenings(floor,actor){
    ...(floor.doors||[]).map(opening=>({opening,width:opening.width||68,pass:opening.open})),
    ...(floor.windows||[]).map(opening=>({opening,width:opening.width||40,pass:!opening.curtain?.closed}))
  ].map(item=>({...item,edge:sightOpeningEdge(item.opening,item.width)}));
+ const {x,y}=actor;
+ const nearbyOpenings=nearbySightOpenings(openings,x,y);
+ if(!nearbyOpenings.length)return [];
  const solid=sightWallsWithOpenings(lightOccluders(floor).filter(w=>!w.source),openings);
  const walls=solid.concat(openings.map(item=>item.edge));
- const {x,y}=actor;
  const nearest=(x,y,dx,dy,limit)=>walls.reduce((r,w)=>rayWallDistance(x,y,dx,dy,w,r),limit);
  const views=[];
- for(const {opening,edge,pass} of openings){
-   const proximity=Math.hypot(opening.x-x,opening.y-y);
-   if(!pass||proximity>=128)continue;
+ for(const {opening,edge,proximity} of nearbyOpenings){
    const points=[];
    for(let i=0;i<=32;i++){
      const t=(i+.02)/32.04;
