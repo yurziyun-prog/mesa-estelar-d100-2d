@@ -204,7 +204,7 @@ function performPlayerCommand(peer,action,data){
   if(action==='buy'&&typeof data.id==='string')result=buyCharacterMarketItem(data.id,actor);
   if(action==='interact'&&typeof data.riding==='string'){performDragonRiding(actor,data.riding,data.target);return;}
   if(action==='interact'&&actor.sleepPose)awakenEntity(actor);
-  else if(action==='interact'&&!actor.seatPose)interactNearby(actor,null,true);
+  else if(action==='interact'&&!actor.seatPose)interactNearby(actor,null,true,peer.doorChanged);
   if(action==='interact'&&actor.seatPose)standFromSeat(actor);
   if(action==='equip'&&typeof data.name==='string'&&['equip','remove','use'].includes(data.operation)){
    const from=data.fromSlot&&actor.equipment?.[data.fromSlot]===data.name?data.fromSlot:null;

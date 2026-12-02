@@ -349,11 +349,12 @@ function interactCloudDoor(){
  const door=floor.doors.filter(door=>Math.hypot(door.x-actor.x,door.y-actor.y)<58)
   .sort((a,b)=>Math.hypot(a.x-actor.x,a.y-actor.y)-Math.hypot(b.x-actor.x,b.y-actor.y))[0];
  if(!door)return false;
- if(mesaPreviewActor){if(!door.lockCode&&!door.keyId&&!door.facilityDoor)interactNearby(actor,null,true);return;}
+ if(mesaPreviewActor){if(!door.lockCode&&!door.keyId&&!door.facilityDoor)interactNearby(actor,null,true);return true;}
  const saved=knownCloudDoors.get(cloudDoorId(actor.sceneId,actor.floor,door));
- if(!saved||saved.locked){
-  worldNotice(sessionLabel(saved?'Porta trancada.':'O Mestre precisa publicar as portas do mapa.',
-   saved?'门已锁。':'主持人需要发布地图的门。'));
+ // Let the host resolve key, code and facility locks using the real sheet and map.
+ if(saved?.locked||door.keyId||door.lockCode||door.facilityDoor)return false;
+ if(!saved){
+  worldNotice(sessionLabel('O Mestre precisa publicar as portas do mapa.','主持人需要发布地图的门。'));
   return true;
  }
  const open=!door.open;
@@ -475,7 +476,9 @@ async function processCloudWorldAction(cloud,id,ref){
   }
   recentCloudPlayerActivity.set(actor.id,performance.now());
   const before=marketInventoryCounts(actor.inventory||[]);
-  const peer={actorId:actor.id,cloud:true};
+  const peer={actorId:actor.id,cloud:true,doorChanged:door=>{
+   peer.doorUpdate={id:cloudDoorId(actor.sceneId,actor.floor,door),open:Boolean(door.open)};
+  }};
   const previousShot=mapShot,previousStrike=creatureStrike;
   const pose={x:actor.x,y:actor.y,floor:actor.floor};
   const loadoutChanged=action==='interact'&&data?.loadout&&applyCloudLoadoutCommand(actor,data.loadout);
@@ -487,6 +490,7 @@ async function processCloudWorldAction(cloud,id,ref){
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
    inventoryCells:backpackLayout(actor),
+   ...(peer.doorUpdate?{doorUpdate:peer.doorUpdate}:{}),
    ...(loadoutChanged?{loadoutChanged:true,equipment:{...actor.equipment},armorHelmetOff:actor.armorHelmetOff??null,
     equipmentLights:{...actor.equipmentLights},wearableColors:{...actor.wearableColors},hunger:actor.hunger}:{})};
   const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
@@ -508,6 +512,9 @@ async function processCloudWorldAction(cloud,id,ref){
   const pending=(await tx.get(ref)).data();
   if(pending?.nonce!==nonce)return;
   const wallet=Object.keys(result.changes).length?(await tx.get(walletRef)).data():null;
+  const doorRef=result.doorUpdate&&cloudCampaignRef(cloud,id,'doors',result.doorUpdate.id);
+  const publishedDoor=doorRef&&(await tx.get(doorRef)).exists();
+  if(publishedDoor)tx.update(doorRef,{open:result.doorUpdate.open});
   if(wallet){
    const items={...wallet.items};
    for(const [name,change] of Object.entries(result.changes))items[name]=Math.max(0,(items[name]||0)+change);

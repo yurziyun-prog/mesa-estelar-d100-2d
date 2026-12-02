@@ -641,7 +641,7 @@ function performDragonRiding(actor,operation,targetId){
  saveBank();updateUI();
 }
 
-function interactNearby(entity,clickedSeat=null,remote=false) {
+function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   const floor = getScene().floors[entity.floor];
   if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
   if(riddenDragon(entity)){worldNotice(sessionLabel('Desmonte antes de interagir.','请先下坐骑再互动。'));return;}
@@ -667,7 +667,7 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
       return;
     }
     if (door.lockCode && !door.open) {
-      if(remote){say(entity,'Peça ao Mestre para abrir a porta com código.');return;}
+      if(remote){worldNotice(sessionLabel('Peça ao Mestre para abrir a porta com código.','请主持人打开密码门。'));return;}
       const answer=prompt('Digite o código de acesso:');
       if(answer===null)return;
       if(answer!==door.lockCode){say(entity,'Código incorreto.');return;}
@@ -677,14 +677,17 @@ function interactNearby(entity,clickedSeat=null,remote=false) {
         door.open = true;
         logEvent(`🔓 ${entity.name} destrancou a porta com [${door.keyId}].`);
       } else {
-        say(entity, `Trancada! Requer: ${door.keyId}`);
+        const message=`Trancada! Requer: ${door.keyId}`;
+        if(remote)worldNotice(message);
+        else say(entity,message);
       }
     } else {
       door.open = !door.open;
       logEvent(`${entity.name} ${door.open ? 'abriu' : 'fechou'} uma porta.`);
     }
     if(Boolean(wasOpen)!==Boolean(door.open)){
-      if(!guestPage)writeCloudDoor(entity,door,Boolean(door.open)).catch(()=>{});
+      if(doorChanged)doorChanged(door);
+      else if(!guestPage)writeCloudDoor(entity,door,Boolean(door.open)).catch(()=>{});
       const electronic=door.mechanism==='sliding'||door.style==='futurist';
       playGameSound(electronic?(door.open?'sciFiOpen':'sciFiClose'):(door.open?'open':'close'),.29);
     }
