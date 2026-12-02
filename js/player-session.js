@@ -223,7 +223,8 @@ function performPlayerCommand(peer,action,data){
    }
   }
   if(action==='shoot'&&!actor.sleepPose&&!actor.seatPose&&!liftRides.has(actor)){
-   const target=state.entities.find(ent=>ent.id===data.target&&ent!==actor&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor&&ent.type!=='pc');
+   const target=state.entities.find(ent=>ent.id===data.target&&ent.type!=='pc'&&
+     combatCreature(ent)&&creatureAttackLevelAllowed(actor,ent,true));
    if(target)attackMapCreature(actor,floor,target,{allowUnarmed:Boolean(peer.cloud)});
   }
  };
