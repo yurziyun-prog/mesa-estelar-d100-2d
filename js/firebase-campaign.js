@@ -371,42 +371,46 @@ const cloudWorldActions=new Set(['interact','shoot','push','inspect','trim','dig
 let stopCloudActions=null;
 let stopCloudActionResult=null;
 let actionSending=false;
-let attackPositionSending=false;
+let actionPositionSending=false;
 let cloudMovementWrite=null;
 let cloudWorldActionsReady=false;
 let hostActionChain=Promise.resolve();
 const hostActionResults=new Map();
 
+function cloudActionUsesPosition(action,data){
+ return action==='shoot'||action==='interact'&&!data?.loadout&&!data?.riding;
+}
+
 async function submitCloudWorldAction(action,data){
  const actor=activeActor();
  if(actionSending||cloudPractice||cloudPracticeSwitching||!cloudCampaign.id||!actor)return;
- const combat=action==='shoot';
- if(combat&&(actor.stairClimb||cloudCampaign.transition)){
-  worldNotice(sessionLabel('Aguarde a troca de andar para atacar.','请等换层完成后再攻击。'));
+ const syncPosition=cloudActionUsesPosition(action,data);
+ if(syncPosition&&(actor.stairClimb||cloudCampaign.transition)){
+  worldNotice(sessionLabel('Aguarde a troca de andar para agir.','请等换层完成后再行动。'));
   return;
  }
  const id=cloudCampaign.id,{sceneId,floor}=actor;
- const pose=combat?cloudCampaignPosition(actor):null;
+ const pose=syncPosition?cloudCampaignPosition(actor):null;
  const running=actor.stepRunning===true;
  let masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
  actionSending=true;
- attackPositionSending=combat;
+ actionPositionSending=syncPosition;
  try{
-  if(combat&&cloudMovementWrite){
+  if(syncPosition&&cloudMovementWrite){
    await cloudMovementWrite;
    if(mesaLiveActor)masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
   }
   if(cloudCampaign.id!==id||activeActor()?.id!==actor.id)return;
   const cloud=await connectCloudCampaign();
   const ref=cloudCampaignRef(cloud,id,'actions',actor.id);
-  const positionRef=combat?cloudCampaignRef(cloud,id,'positions',actor.id):null;
+  const positionRef=syncPosition?cloudCampaignRef(cloud,id,'positions',actor.id):null;
   const synced=await cloud.store.runTransaction(cloud.db,async tx=>{
    const [pending,position]=await Promise.all([tx.get(ref),positionRef?tx.get(positionRef):null]);
    if(pending.exists())throw Error('action-pending');
    let revision;
    if(position){
     const saved=position.data();
-    if(!saved||saved.sceneId!==sceneId||saved.floor!==floor||saved.masterRevision!==masterRevision)throw Error('attack-position-changed');
+    if(!saved||saved.sceneId!==sceneId||saved.floor!==floor||saved.masterRevision!==masterRevision)throw Error('action-position-changed');
     revision=saved.revision;
     if(cloudPositionFields.some(field=>pose[field]!==saved[field])){
      const fields=cloudMovementFields(saved,pose,running);
@@ -425,10 +429,10 @@ async function submitCloudWorldAction(action,data){
  }catch(error){
   worldNotice(error.message==='action-pending'?
    sessionLabel('Aguarde o Mestre processar a ação anterior.','请等待主持人处理上一项动作。'):
-   error.message==='attack-position-changed'?
-   sessionLabel('A posição mudou. Mire novamente para atacar.','位置已改变，请重新瞄准后攻击。'):
+   error.message==='action-position-changed'?
+   sessionLabel('A posição mudou. Tente a ação novamente.','位置已改变，请重试。'):
    sessionLabel('Ação indisponível. Confira a conexão e as regras da campanha.','动作暂不可用，请检查连接和战役规则。'));
- }finally{actionSending=false;attackPositionSending=false;}
+ }finally{actionSending=false;actionPositionSending=false;}
 }
 
 function watchCloudWorldActions(cloud,id){
@@ -511,7 +515,7 @@ async function processCloudWorldAction(cloud,id,ref){
    return;
   }
   // An action can reach the host before the position listener catches up.
-  const revision=action==='shoot'?data?.positionRevision:null;
+  const revision=cloudActionUsesPosition(action,data)?data?.positionRevision:null;
   if(Number.isInteger(revision)&&revision>(cloudKnownPositions.get(actor.id)?.revision??-1)&&
      !cloudMasterPositionQueue.has(actor.id)){
    const position=(await store.getDocFromServer(cloudCampaignRef(cloud,id,'positions',actor.id))).data();
@@ -1288,7 +1292,7 @@ function tickCloudCampaignMovement(elapsed){
  }
  if(mesaPreviewActor||cloudPractice)return;
  const now=performance.now();
- if(actor.seatPose||actor.sleepPose||cloudCampaign.pending||attackPositionSending||now<cloudCampaign.nextWrite)return;
+ if(actor.seatPose||actor.sleepPose||cloudCampaign.pending||actionPositionSending||now<cloudCampaign.nextWrite)return;
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
  const transition=cloudCampaign.transition;
  if(!transition&&cloudPositionFields.every(field=>next[field]===cloudCampaign.committed[field]))return;
