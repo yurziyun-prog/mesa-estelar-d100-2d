@@ -98,27 +98,33 @@ function toggleCreatureFlight(){
  refreshCreatureFlightControls();
 }
 
+function combatantInFlight(actor){
+ return creatureIsFlying(actor)||Boolean(actor.dragonMountId&&creatureIsFlying(riddenDragon(actor)));
+}
+
 function creatureAttackLevelAllowed(attacker,target,ranged=false){
  if(attacker.sceneId!==target.sceneId)return false;
  const scene=state.scenes[attacker.sceneId]||getScene();
  const a=floorLevel(scene,attacker.floor),b=floorLevel(scene,target.floor);
  if(Math.abs(a-b)>1)return false;
- const airborneTarget=creatureIsFlying(target)&&b>0;
+ const airborneTarget=b>0&&combatantInFlight(target);
  if(a!==b&&!airborneTarget)return false;
- return !airborneTarget||ranged||creatureIsRooted(attacker)||creatureIsFlying(attacker)&&a===b;
+ return !airborneTarget||ranged||creatureIsRooted(attacker)||combatantInFlight(attacker)&&a===b;
 }
 
 function creatureAttackLineBlocked(attacker,target,floor){
  const dx=target.x-attacker.x,dy=target.y-attacker.y;
  if(attacker.floor===target.floor)return crossesWall(floor,attacker.x,attacker.y,target.x,target.y);
  const scene=state.scenes[attacker.sceneId]||getScene();
- const upper=scene.floors[target.floor];
- if(!upper)return true;
+ const targetFloor=scene.floors[target.floor];
+ if(!targetFloor)return true;
+ const upperIndex=floorLevel(scene,attacker.floor)>floorLevel(scene,target.floor)?attacker.floor:target.floor;
+ const upper=scene.floors[upperIndex];
  const x=attacker.x+dx*.5,y=attacker.y+dy*.5;
- return flightRoofAt(scene,upper,x,y)||onStructureTop(scene,target.floor,x,y)||
+ return flightRoofAt(scene,upper,x,y)||onStructureTop(scene,upperIndex,x,y)||
    upper.areas.some(area=>isStructuralSlab(area)&&pointInArchitectArea(area,x,y))||
    (upper.buildings||[]).some(room=>room.hasFloor&&buildingDistance(x,y,room)<=0)||
-   crossesWall(floor,attacker.x,attacker.y,x,y)||crossesWall(upper,x,y,target.x,target.y);
+   crossesWall(floor,attacker.x,attacker.y,x,y)||crossesWall(targetFloor,x,y,target.x,target.y);
 }
 
 function refreshCreatureCombatControls(){
@@ -172,9 +178,11 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  const chance=Math.max(5,Math.min(95,attacker.skillsD100?.find(s=>(move?.skill?s.name===move.skill:/combate desarmado/i.test(s.name))&&Number.isFinite(s.total))?.total||
    (attacker.attrs.FOR+attacker.attrs.DES)));
  const roll=Math.floor(Math.random()*100)+1;
- creatureStrike={floor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,energy:Boolean(move?.energy),until:now+270};
+ const targetFloor=attacker.floor===target.floor?null:state.scenes[target.sceneId].floors[target.floor];
+ creatureStrike={floor,targetFloor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,energy:Boolean(move?.energy),until:now+270};
  latestCreatureStrikeByScene.set(attacker.sceneId,{x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,
-   hit:creatureStrike.hit,energy:creatureStrike.energy,floor:attacker.floor,kind:'melee',nonce:crypto.randomUUID(),at:Date.now()});
+   hit:creatureStrike.hit,energy:creatureStrike.energy,floor:attacker.floor,...(targetFloor?{targetFloor:target.floor}:{}),
+   kind:'melee',nonce:crypto.randomUUID(),at:Date.now()});
  playGameSound(move?.energy?'energy':'melee',.29);
  if(roll<=chance)playGameSound('hit',.24);
  const dx=target.x-attacker.x,dy=target.y-attacker.y;
@@ -269,7 +277,10 @@ function closestCreatureTarget(attacker,candidates,floor,range){
  let closest=null,best=range;
  for(const target of candidates){
    const distance=Math.hypot(target.x-attacker.x,target.y-attacker.y);
-   if(distance>best||crossesWall(floor,attacker.x,attacker.y,target.x,target.y))continue;
+   if(distance>best)continue;
+   const blocked=target.sceneId===attacker.sceneId&&target.floor!==attacker.floor?
+     creatureAttackLineBlocked(attacker,target,floor):crossesWall(floor,attacker.x,attacker.y,target.x,target.y);
+   if(blocked)continue;
    closest=target;best=distance;
  }
  return closest;
@@ -369,22 +380,39 @@ function updateCreatureAutonomy(elapsed){
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(actor);
  }
+ const aerialPlayersByLevel=new Map();
+ for(const player of state.entities){
+   if(!availablePlayer(player)||!combatantInFlight(player))continue;
+   const scene=state.scenes[player.sceneId];
+   if(!scene?.floors[player.floor])continue;
+   const level=floorLevel(scene,player.floor);
+   if(level<=0)continue;
+   // Only rooted creatures can reach an airborne target on an adjacent level.
+   for(const adjacent of [level-1,level+1]){
+     const key=player.sceneId+'/'+adjacent;
+     if(!aerialPlayersByLevel.has(key))aerialPlayersByLevel.set(key,[]);
+     aerialPlayersByLevel.get(key).push(player);
+   }
+ }
  for(const actors of groups.values()){
    const players=actors.filter(availablePlayer);
    const {sceneId,floor:index}=actors[0];
-   if(!players.length&&(!localCombat||sceneId!==state.activeSceneId||index!==state.currentFloor))continue;
-   const floor=state.scenes[sceneId].floors[index];
+   const scene=state.scenes[sceneId],floor=scene.floors[index];
+   const onActiveFloor=players.length>0||localCombat&&sceneId===state.activeSceneId&&index===state.currentFloor;
+   const aerialPlayers=aerialPlayersByLevel.size?aerialPlayersByLevel.get(sceneId+'/'+floorLevel(scene,index)):null;
+   if(!onActiveFloor&&!aerialPlayers)continue;
+   const rootedPlayers=aerialPlayers?players.concat(aerialPlayers):players;
    for(const attacker of actors){
      if(!creatureAutonomyEnabled(attacker)||attacker.hp<=0||attacker===orderedAttacker||attacker===controlled||
         dragonRider(attacker)||attacker===draggingEntity||attacker===gmCreatureAttack||attacker.sleepPose||actorIncapacitated(attacker)||!combatCreature(attacker))continue;
+     const rooted=creatureIsRooted(attacker);
+     if(!onActiveFloor&&!rooted)continue;
      if(creatureIsOrganic(attacker)){
        const seconds=(creatureHungerClock.get(attacker)||0)+elapsed;
        if(seconds>=30){attacker.hunger=Math.max(0,(attacker.hunger??100)-1);creatureHungerClock.set(attacker,seconds-30);}
        else creatureHungerClock.set(attacker,seconds);
      }
-     const reachablePlayers=creatureIsRooted(attacker)?state.entities.filter(target=>
-       availablePlayer(target)&&creatureAttackLevelAllowed(attacker,target)):players;
-     const behaviour=chooseCreatureBehaviour(attacker,actors,reachablePlayers,floor,now);
+     const behaviour=chooseCreatureBehaviour(attacker,actors,rooted?rootedPlayers:players,floor,now);
      if(!behaviour)continue;
      if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
      else if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);
@@ -393,7 +421,7 @@ function updateCreatureAutonomy(elapsed){
  }
 }
 function drawCreatureStrike(floor){
- if(creatureStrike?.floor!==floor)return;
+ if(creatureStrike?.floor!==floor&&creatureStrike?.targetFloor!==floor)return;
  const {x0,y0,x,y,hit,energy,until}=creatureStrike;
  const remaining=(until-performance.now())/270;
  if(remaining<=0)return;

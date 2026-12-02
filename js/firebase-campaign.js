@@ -559,8 +559,9 @@ async function processCloudWorldAction(cloud,id,ref){
     equipmentLights:{...actor.equipmentLights},wearableColors:{...actor.wearableColors},hunger:actor.hunger}:{})};
   const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
   if(effect){
-   const {floor:effectFloor,until,...visual}=effect;
-   result.effect={...visual,nonce,floor:actor.floor,kind:effect===mapShot?'shot':'melee',at:Date.now()};
+   const {floor:effectFloor,targetFloor,until,...visual}=effect;
+   result.effect={...visual,nonce,floor:actor.floor,...(targetFloor?{targetFloor:state.scenes[sceneId].floors.indexOf(targetFloor)}:{}),
+    kind:effect===mapShot?'shot':'melee',at:Date.now()};
   }
   hostActionResults.set(ref.id,result);
   if(!inspection){
@@ -654,8 +655,8 @@ function applyCloudLiveScene(sceneId,data){
  const effect=data.effect;
  if(effect&&effect.nonce!==lastCloudWorldEffect&&Date.now()-effect.at<8000&&scene.floors[effect.floor]){
   lastCloudWorldEffect=effect.nonce;
-  if(effect.floor===state.currentFloor){
-   const visual={...effect,floor:scene.floors[effect.floor],until:performance.now()+270};
+  if(effect.floor===state.currentFloor||effect.targetFloor===state.currentFloor){
+   const visual={...effect,floor:scene.floors[effect.floor],targetFloor:scene.floors[effect.targetFloor],until:performance.now()+270};
    if(effect.kind==='shot')mapShot=visual;
    else creatureStrike=visual;
    playGameSound(effect.kind==='melee'?(effect.energy?'energy':'melee'):effect.energy?'energy':'shot',.29);
