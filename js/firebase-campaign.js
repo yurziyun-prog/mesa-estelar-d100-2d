@@ -466,6 +466,7 @@ async function processCloudWorldAction(cloud,id,ref){
  if(cloudCampaign.id!==id||cloud.auth.currentUser?.uid!==id)return;
  const {action,data,nonce,sceneId,floor,createdAt}=(await store.getDocFromServer(ref)).data()||{};
  if(!nonce)return;
+ const inspection=action==='inspect';
  const actor=state.entities.find(entity=>entity.id===ref.id&&entity.type==='pc');
  let result=hostActionResults.get(ref.id)||state.cloudActionReceipts?.[ref.id];
  if(result?.nonce!==nonce){
@@ -481,6 +482,8 @@ async function processCloudWorldAction(cloud,id,ref){
   }};
   const previousShot=mapShot,previousStrike=creatureStrike;
   const pose={x:actor.x,y:actor.y,floor:actor.floor};
+  const shotTarget=action==='shoot'?state.entities.find(entity=>entity.id===data?.target):null;
+  const previousHp=shotTarget?.hp;
   const loadoutChanged=action==='interact'&&data?.loadout&&applyCloudLoadoutCommand(actor,data.loadout);
   if(!(action==='interact'&&data?.loadout))performPlayerCommand(peer,action,data);
   else if(!loadoutChanged)peer.notice=sessionLabel('Não foi possível equipar este item.','无法装备这件物品。');
@@ -488,8 +491,11 @@ async function processCloudWorldAction(cloud,id,ref){
   const after=marketInventoryCounts(actor.inventory||[]);
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
+  // Keep the published recovery snapshot current when an attack changes HP.
+  const sceneUnchanged=inspection||(action==='shoot'&&shotTarget?.hp===previousHp);
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
    inventoryCells:backpackLayout(actor),
+   ...(sceneUnchanged?{sceneUnchanged:true}:{}),
    ...(peer.doorUpdate?{doorUpdate:peer.doorUpdate}:{}),
    ...(loadoutChanged?{loadoutChanged:true,equipment:{...actor.equipment},armorHelmetOff:actor.armorHelmetOff??null,
     equipmentLights:{...actor.equipmentLights},wearableColors:{...actor.wearableColors},hunger:actor.hunger}:{})};
@@ -499,13 +505,18 @@ async function processCloudWorldAction(cloud,id,ref){
    result.effect={...visual,nonce,floor:actor.floor,kind:effect===mapShot?'shot':'melee',at:Date.now()};
   }
   hostActionResults.set(ref.id,result);
-  (state.cloudActionReceipts??={})[ref.id]=result;
-  if(!saveBank(true))throw Error('save-failed');
+  if(!inspection){
+   (state.cloudActionReceipts??={})[ref.id]=result;
+   if(!saveBank(true))throw Error('save-failed');
+  }
  }
  const scene=state.scenes[sceneId];
- const publicScene=playerSnapshot(actor,{publicOnly:true});
- publicScene.communicationContacts=[];
- const snapshot=await packMesaCloudSnapshot(JSON.stringify(publicScene));
+ let snapshot;
+ if(!result.sceneUnchanged){
+  const publicScene=playerSnapshot(actor,{publicOnly:true});
+  publicScene.communicationContacts=[];
+  snapshot=await packMesaCloudSnapshot(JSON.stringify(publicScene));
+ }
  const resultRef=cloudCampaignRef(cloud,id,'actionResults',ref.id);
  const walletRef=cloudCampaignRef(cloud,id,'wallets',ref.id);
  await store.runTransaction(db,async tx=>{
@@ -520,8 +531,8 @@ async function processCloudWorldAction(cloud,id,ref){
    for(const [name,change] of Object.entries(result.changes))items[name]=Math.max(0,(items[name]||0)+change);
    tx.update(walletRef,{items,revision:wallet.revision+1,actionNonce:nonce});
   }
-  tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
-  tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
+  if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
+  if(!inspection)tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
   tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
     equipmentLights:result.equipmentLights,wearableColors:result.wearableColors||{},hunger:result.hunger??null}:{}),at:store.serverTimestamp()});

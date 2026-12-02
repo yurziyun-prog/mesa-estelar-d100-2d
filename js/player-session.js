@@ -234,7 +234,7 @@ function performPlayerCommand(peer,action,data){
  const notice=document.getElementById('worldActionStatus');
  const text=action==='buy'?(result?sessionLabel('Compra salva.','购买已保存。'):sessionLabel('Compra não concluída.','购买未完成。')):notice.textContent!==previousNotice?notice.textContent:'';
  notice.textContent=previousNotice;
- if(peer.cloud){peer.notice=text;if(peer.practice&&text)worldNotice(text);updateUI();return true;}
+ if(peer.cloud){peer.notice=text;if(peer.practice&&text)worldNotice(text);if(action!=='inspect')updateUI();return true;}
  if(text)playerBus.postMessage({type:'notice',to:peer.client,text});
  playerDirty=true;
  sendPlayerSnapshot(peer,actor);
