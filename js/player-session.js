@@ -198,7 +198,7 @@ function performPlayerCommand(peer,action,data){
  if(actorIncapacitated(actor)){if(!peer.cloud)playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
  const previousNotice=document.getElementById('worldActionStatus').textContent;
  let result;
- inActorSession(actor,()=>{
+ const perform=()=>{
   const floor=getScene().floors[actor.floor];
   if(action==='hen')henAction(actor,data.operation,data.food);
   if(action==='buy'&&typeof data.id==='string')result=buyCharacterMarketItem(data.id,actor);
@@ -226,7 +226,11 @@ function performPlayerCommand(peer,action,data){
    const target=state.entities.find(ent=>ent.id===data.target&&ent!==actor&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor&&ent.type!=='pc');
    if(target)attackMapCreature(actor,floor,target,{allowUnarmed:Boolean(peer.cloud)});
   }
- });
+ };
+ // Practice already uses the local player view. Restoring a host view here
+ // would undo camera and floor changes made by interactions such as stairs.
+ if(peer.practice)perform();
+ else inActorSession(actor,perform);
  const notice=document.getElementById('worldActionStatus');
  const text=action==='buy'?(result?sessionLabel('Compra salva.','购买已保存。'):sessionLabel('Compra não concluída.','购买未完成。')):notice.textContent!==previousNotice?notice.textContent:'';
  notice.textContent=previousNotice;

@@ -370,9 +370,28 @@ function moveSurfaceToEdge(floor,surface,front) {
 }
 
 function topMapSurfaceAt(floor,x,y) {
-  return orderedSurfaces(floor).findLast(surface=>surface.points
+  const contains=surface=>surface.points
     ?surface.points.some((point,i)=>brushPointInside(surface,point,x,y,i))
-    :pointInArchitectArea(surface,x,y)&&(!surface.fromBuildingId||buildingDistance(x,y,surface)<=0));
+    :pointInArchitectArea(surface,x,y)&&(!surface.fromBuildingId||buildingDistance(x,y,surface)<=0);
+  let top,topOrder=-Infinity,topLayer=-1,hasInvalidOrder=false;
+  const consider=(surface,layer)=>{
+    const order=Number(surface.surfaceOrder||0);
+    if(Number.isNaN(order)){hasInvalidOrder=true;return;}
+    if(order<topOrder||order===topOrder&&layer<=topLayer||!contains(surface))return;
+    top=surface;topOrder=order;topLayer=layer;
+  };
+  // Match the renderer's stable order: at equal order, bridges cover strokes,
+  // strokes cover other areas, and later entries in each group cover earlier ones.
+  const areas=floor.areas||[],strokes=floor.brushStrokes||[];
+  for(let i=areas.length-1;i>=0;i--){
+    const area=areas[i];
+    if(isStackedArea(area))consider(area,isBridgeMaterial(area.mat)?2:0);
+  }
+  for(let i=strokes.length-1;i>=0;i--){
+    const stroke=strokes[i];
+    if(!stroke.mesaScatter)consider(stroke,1);
+  }
+  return hasInvalidOrder?orderedSurfaces(floor).findLast(contains):top;
 }
 
 function highGrassAt(floor,x,y) {

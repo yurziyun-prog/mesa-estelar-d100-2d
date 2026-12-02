@@ -194,11 +194,13 @@ function drawTexturedArea(x, y, w, h, mat, customColor = null, tileConfig = null
 function brushPointInside(stroke,point,x,y,index){
  const r=stroke.size*(stroke.terrain&&stroke.shape==='spray'?.18:1)/2,dx=x-point.x,dy=y-point.y;
  if(stroke.shape==='quadrado')return Math.abs(dx)<=r && Math.abs(dy)<=r;
- if(stroke.terrain)return dx*dx+dy*dy<=r*r;
+ const distanceSquared=dx*dx+dy*dy,radiusSquared=r*r;
+ if(stroke.terrain||stroke.shape!=='irregular'&&stroke.shape!=='spray')return distanceSquared<=radiusSquared;
+ const irregular=stroke.shape==='irregular';
+ // The irregular outline's squared radius never exceeds (0.8 + 0.32) * r².
+ if(!(irregular?distanceSquared<=radiusSquared*(.8+.32):distanceSquared<radiusSquared))return false;
  const hash=Math.abs(Math.sin((x+index*13)*12.37+y*7.33))*100;
- if(stroke.shape==='irregular')return dx*dx+dy*dy<r*r*(.8+.32*Math.sin(Math.atan2(dy,dx)*7+hash));
- if(stroke.shape==='spray')return dx*dx+dy*dy<r*r && hash%1>.28;
- return dx*dx+dy*dy<=r*r;
+ return irregular?distanceSquared<radiusSquared*(.8+.32*Math.sin(Math.atan2(dy,dx)*7+hash)):hash%1>.28;
 }
 function drawBrushStroke(stroke){
   if(!stroke.points?.length)return;
