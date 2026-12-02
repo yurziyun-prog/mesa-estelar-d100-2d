@@ -202,12 +202,19 @@ function brushPointInside(stroke,point,x,y,index){
  const hash=Math.abs(Math.sin((x+index*13)*12.37+y*7.33))*100;
  return irregular?distanceSquared<radiusSquared*(.8+.32*Math.sin(Math.atan2(dy,dx)*7+hash)):hash%1>.28;
 }
-function drawBrushStroke(stroke){
+function brushPointInView(point,radius,view){
+ return point.x+radius>=view.left&&point.x-radius<=view.right&&
+   point.y+radius>=view.top&&point.y-radius<=view.bottom;
+}
+
+function drawBrushStroke(stroke,view){
   if(!stroke.points?.length)return;
-  if(stroke.terrain){drawTerrainStroke(stroke);return;}
+  if(stroke.terrain){drawTerrainStroke(stroke,view);return;}
   const r=stroke.size/2;
   for(let pi=0;pi<stroke.points.length;pi++){
-   const p=stroke.points[pi];ctx.save();ctx.beginPath();
+   const p=stroke.points[pi];
+   if(!brushPointInView(p,r,view))continue;
+   ctx.save();ctx.beginPath();
    if(stroke.shape==='quadrado')ctx.rect(p.x-r,p.y-r,stroke.size,stroke.size);
    else if(stroke.shape==='irregular'){
     for(let i=0;i<=16;i++){const a=i*Math.PI/8,rr=r*(.78+.2*Math.sin(i*3.21+p.x*.07+p.y*.04));
@@ -517,6 +524,11 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   const floor = sc.floors[floorIdx];
   if (!floor) return;
 
+  const {x:cameraX,y:cameraY,zoom}=state.camera;
+  const left=-cameraX/zoom,top=-cameraY/zoom,right=(canvas.width-cameraX)/zoom,bottom=(canvas.height-cameraY)/zoom;
+  // Keep the antialiased edge of any point that touches the viewport.
+  const pad=2/zoom;
+  const brushView={left:left-pad,top:top-pad,right:right+pad,bottom:bottom+pad};
   const submergedRocks=new Set(),rocksByWater=new Map();
   if(!interior&&!isBelow){
     for(const prop of floor.props){
@@ -580,7 +592,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
       i=end-1;
     }else{
       drawRiverbed(surface);
-      if(surface.points)drawBrushStroke(surface);
+      if(surface.points)drawBrushStroke(surface,brushView);
       else drawArea(surface);
     }
   }
@@ -810,8 +822,6 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?
       [{ent,y:ent.hen.y+3,pet:true}]:[])
   ]);
-  const {x:cameraX,y:cameraY,zoom}=state.camera;
-  const left=-cameraX/zoom,top=-cameraY/zoom,right=(canvas.width-cameraX)/zoom,bottom=(canvas.height-cameraY)/zoom;
   for(const {ent,pet} of actors.sort((a,b)=>a.y-b.y)){
     const {x,y}=pet?ent.hen:ent;
     const margin=pet?48:ent.creature?Math.max(96,creatureMapWidth(ent)*1.25):100;

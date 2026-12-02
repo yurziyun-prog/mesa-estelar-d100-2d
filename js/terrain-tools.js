@@ -771,9 +771,12 @@ function applyTerrainBrush(floor,x,y,isDrag) {
   expandFloorToInclude(floor,x,y,size/2);
 }
 
-function drawTerrainStroke(stroke) {
+function drawTerrainStroke(stroke,view) {
   const spread=stroke.shape==='spray';
   const size=spread?stroke.size*.18:stroke.size;
+  const radius=stroke.softness>0?(size*(1+stroke.softness)+(spread?0:2))/2:size/2;
+  // Keep the full combined path for any visible stroke to preserve its antialiasing.
+  if(!stroke.points.some(point=>brushPointInView(point,radius,view)))return;
   ctx.save();
   const trace=diameter=>{
     ctx.beginPath();
