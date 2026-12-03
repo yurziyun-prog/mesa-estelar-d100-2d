@@ -235,13 +235,20 @@ function advanceCreatureAttack(attacker,target,floor,now,elapsed,move=null,hunt=
  }
  return attacker.floor===target.floor&&!creatureIsRooted(attacker)&&moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
 }
+function tryCreatureStep(attacker,x,y){
+ const dx=x-attacker.x,dy=y-attacker.y;
+ const distance=Math.hypot(dx,dy);
+ if(!distance||!canWalkStep(attacker,x,y))return false;
+ attacker.x=x;attacker.y=y;
+ attacker.facingX=dx/distance;attacker.facingY=dy/distance;
+ markEntityWalking(attacker,130);
+ return true;
+}
 function moveCreatureToward(attacker,dx,dy,distance,elapsed){
  const speed=Math.min(4,distance,elapsed*65);
  const stepX=dx/distance*speed,stepY=dy/distance*speed;
  for(const [x,y] of [[attacker.x+stepX,attacker.y+stepY],[attacker.x+stepX,attacker.y],[attacker.x,attacker.y+stepY]]){
-   if((x===attacker.x&&y===attacker.y)||!canWalkStep(attacker,x,y))continue;
-   attacker.x=x;attacker.y=y;markEntityWalking(attacker,130);
-   return true;
+   if(tryCreatureStep(attacker,x,y))return true;
  }
  return false;
 }
@@ -292,9 +299,7 @@ function fleeCreature(attacker,threat,elapsed){
  if(speed<=0)return false;
  for(const turn of [0,.6,-.6,1.15,-1.15]){
    const x=attacker.x+Math.cos(angle+turn)*speed,y=attacker.y+Math.sin(angle+turn)*speed;
-   if(!canWalkStep(attacker,x,y))continue;
-   attacker.x=x;attacker.y=y;markEntityWalking(attacker,130);
-   return true;
+   if(tryCreatureStep(attacker,x,y))return true;
  }
  return false;
 }
