@@ -506,18 +506,26 @@ function drawLowerStoreyWallContinuations(sc,upperIndex){
 }
 function clipLowerFloorUnderSlabs(sc,floorIdx){
  const upper=sc.floors[state.currentFloor],lower=sc.floors[floorIdx];
- if(!upper||upper===lower)return;
+ if(!upper||upper===lower)return true;
  const cover=[...upper.areas.filter(a=>isStructuralSlab(a)||isRoofMaterial(a.mat)),
    ...(upper.buildings||[]).filter(room=>room.hasFloor)];
- if(!cover.length)return;
- const viewport={x:-state.camera.x/state.camera.zoom,y:-state.camera.y/state.camera.zoom,
-   w:canvas.width/state.camera.zoom,h:canvas.height/state.camera.zoom};
+ if(!cover.length)return true;
+ const {x,y,zoom}=state.camera;
+ const viewport={x:-x/zoom,y:-y/zoom,w:canvas.width/zoom,h:canvas.height/zoom};
+ // Only skip drawing if the cover extends past every antialiased viewport edge.
+ const left=viewport.x-2/zoom,top=viewport.y-2/zoom;
+ const right=viewport.x+viewport.w+2/zoom,bottom=viewport.y+viewport.h+2/zoom;
  for(const area of cover){
+   const x2=Number(area.x)+Number(area.w),y2=Number(area.y)+Number(area.h);
+   const minX=Math.min(area.x,x2),maxX=Math.max(area.x,x2);
+   const minY=Math.min(area.y,y2),maxY=Math.max(area.y,y2);
+   if(minX<=left&&maxX>=right&&minY<=top&&maxY>=bottom)return false;
    ctx.beginPath();
    ctx.rect(viewport.x,viewport.y,viewport.w,viewport.h);
    ctx.rect(area.x,area.y,area.w,area.h);
    ctx.clip('evenodd');
  }
+ return true;
 }
 
 function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
