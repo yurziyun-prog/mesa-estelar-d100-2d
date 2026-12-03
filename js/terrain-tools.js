@@ -394,8 +394,7 @@ function topMapSurfaceAt(floor,x,y) {
   return hasInvalidOrder?orderedSurfaces(floor).findLast(contains):top;
 }
 
-function highGrassAt(floor,x,y) {
-  const surface=topMapSurfaceAt(floor,x,y);
+function highGrassAt(floor,x,y,surface=topMapSurfaceAt(floor,x,y)) {
   if(isBridgeMaterial(surface?.mat)||(floor.buildings||[]).some(room=>room.hasFloor&&buildingDistance(x,y,room)<=0))return null;
   const scatter=tallScatterAt(floor,x,y);
   if(scatter)return scatter;
@@ -586,10 +585,10 @@ function waterPattern(mat,color){
   return pattern;
 }
 
-function liquidWaterDepthAt(floor,x,y){
+function liquidWaterDepthAt(floor,x,y,surface){
   if(onPlacedBridge(floor,x,y))return null;
   if((floor.buildings||[]).some(b=>b.hasFloor&&buildingDistance(x,y,b)<=0))return null;
-  const surface=topMapSurfaceAt(floor,x,y);
+  if(surface===undefined)surface=topMapSurfaceAt(floor,x,y);
   const bounds=floor.terrainBounds||floor.bounds;
   if(!surface&&(!bounds||!pointInArchitectArea(bounds,x,y)))return null;
   const mat=surface?.mat||floor.baseTerrain;
@@ -602,9 +601,14 @@ function frozenWaterAt(floor,x,y){
  const progress=iceProgress(getScene()?.weather);
  return progress>=.55&&iceSupportsWalking(progress,liquidWaterDepthAt(floor,x,y));
 }
-function waterDepthAt(floor,x,y){
- const depth=liquidWaterDepthAt(floor,x,y);
+function waterDepthAt(floor,x,y,surface){
+ const depth=liquidWaterDepthAt(floor,x,y,surface);
  return depth&&iceSupportsWalking(iceProgress(getScene()?.weather),depth)?null:depth;
+}
+function terrainFootingAt(floor,x,y){
+ // Pass null for bare ground so both checks reuse the same surface lookup.
+ const surface=topMapSurfaceAt(floor,x,y)??null;
+ return {grass:highGrassAt(floor,x,y,surface),water:waterDepthAt(floor,x,y,surface)};
 }
 function drawWaterIce(x,y,w,h,depth){
  if(ctx.canvas!==canvas)return;

@@ -492,8 +492,7 @@ function stepControlledActor(ent,elapsed,input,sameFloorOnly=false,mountInput=fa
         if(state.mode==='player'&&!isPanning)cameraFollowsActor=true;
         const floor=getScene().floors[ent.floor];
         const flying=creatureIsFlying(ent);
-        const grass=!flying&&highGrassAt(floor,ent.x,ent.y);
-        const depth=!flying&&waterDepthAt(floor,ent.x,ent.y);
+        const {grass,water:depth}=flying?{grass:null,water:null}:terrainFootingAt(floor,ent.x,ent.y);
         const sprinting=!depth&&input.shift&&actorCanSprint(ent);
         if(input.shift&&!depth&&!sprinting&&ent===getSelectedEntity()&&!playerHostView)document.getElementById('worldActionStatus').textContent=exertionMessage(ent);
         const travelSpeed=depth?WALK_SPEED*(depth==='shallow'?.62:.48):(sprinting?SPRINT_SPEED:WALK_SPEED);

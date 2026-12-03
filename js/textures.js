@@ -836,7 +836,8 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     if(x+margin<left||x-margin>right||y+margin<top||y-margin>bottom)continue;
     if(pet)drawSergioHen(ent);
     else{
-      drawCharacterToken(ent,isBelow,highGrassAt(floor,ent.x,ent.y),waterDepthAt(floor,ent.x,ent.y));
+      const {grass,water}=terrainFootingAt(floor,ent.x,ent.y);
+      drawCharacterToken(ent,isBelow,grass,water);
       const rider=dragonRider(ent);
       if(rider&&riddenDragon(rider)===ent){
         ctx.save();ctx.translate(ent.x,ent.y-14*creatureRenderScale(ent)-creatureHoverHeight(ent,performance.now()));
