@@ -936,7 +936,7 @@ function transferCharacterStorage(ent,kind,index,toStorage){
 
 function moveBackpackItem(ent,index,cell,fromSlot){
  if(ent!==getSelectedEntity()||!['gm','player'].includes(state.mode)||!ent.inventory[index])return;
- if(fromSlot&&queueCloudLoadoutChange(ent,{operation:'stow',name:ent.inventory[index],index,cell,fromSlot}))return;
+ if(fromSlot&&queueCloudLoadoutChange(ent,{operation:'stow',name:ent.inventory[index],cell,fromSlot}))return;
  const positions=backpackLayout(ent);
  const occupant=positions.indexOf(cell);
  if(fromSlot&&occupant>=0&&occupant!==index&&![...equippedInventoryIndices(ent).values()].includes(occupant))return;

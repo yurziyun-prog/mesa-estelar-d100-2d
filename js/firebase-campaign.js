@@ -523,17 +523,30 @@ function watchCloudWorldActions(cloud,id){
    if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
     const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
     actor.inventory=result.inventory;
-    if(appliedLoadout)restoreCloudInventoryCells(actor,layout);
+    if(appliedLoadout||result.stowed)restoreCloudInventoryCells(actor,layout);
     else actor.inventoryCells=result.inventoryCells;
    }
    if(result.loadoutChanged&&result.equipment&&!appliedLoadout){
+    // The guest may organize the same inventory differently from the host.
+    const wornBefore=result.stowed?new Set(equippedInventoryIndices(actor).values()):null;
+    const stowCell=result.stowed?cloudStowCell(actor,result.stowed.cell):undefined;
     actor.equipment=Object.fromEntries(Object.entries(result.equipment).filter(([slot,name])=>
      actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
     actor.armorHelmetOff=result.armorHelmetOff;
     if(Number.isFinite(result.hunger))actor.hunger=result.hunger;
     actor.equipmentLights=result.equipmentLights||{};
     if(result.wearableColors)actor.wearableColors=result.wearableColors;
-    if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
+    if(result.stowed){
+     const wornAfter=new Set(equippedInventoryIndices(actor).values());
+     const index=actor.inventory.findIndex((name,index)=>name===result.stowed.name&&wornBefore.has(index)&&!wornAfter.has(index));
+     if(index>=0&&stowCell!==undefined){
+      const positions=backpackLayout(actor);
+      const occupant=positions.indexOf(stowCell);
+      if(occupant>=0)positions[occupant]=positions[index];
+      positions[index]=stowCell;
+      actor.inventoryCells=positions;
+     }
+    }else if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
     cloudCampaign.loadoutResultAt=resultAt;
     saveCloudLocalLoadout(actor);
    }else updateUI();
@@ -550,8 +563,16 @@ function watchCloudWorldActions(cloud,id){
  },()=>{});
 }
 
+function cloudStowCell(actor,preferred){
+ const worn=new Set(equippedInventoryIndices(actor).values());
+ const occupied=new Set(backpackLayout(actor).filter((_,index)=>!worn.has(index)));
+ const capacity=POCKET_CELLS+backpackCapacity(actor);
+ if(preferred>=0&&preferred<capacity&&!occupied.has(preferred))return preferred;
+ return Array.from({length:capacity},(_,cell)=>cell).find(cell=>!occupied.has(cell));
+}
+
 function applyCloudLoadoutCommand(actor,command){
- const {name,operation,slot,fromSlot,index,cell}=command;
+ const {name,operation,slot,fromSlot,cell}=command;
  if(operation==='light'){
   if(!['head','wrist','hand','leftHand'].includes(slot)||!equipmentLightCapable(actor,slot))return false;
   inActorSession(actor,()=>toggleEquipmentLight(actor,slot));
@@ -561,10 +582,11 @@ function applyCloudLoadoutCommand(actor,command){
  if(operation==='color')return inActorSession(actor,()=>changeWearableColor(actor,name,command.color));
  const source=Object.hasOwn(characterSlots,fromSlot)&&actor.equipment?.[fromSlot]===name?fromSlot:null;
  if(operation==='stow'){
-  if(!source||!Number.isInteger(index)||actor.inventory[index]!==name||
-     equippedInventoryIndices(actor).get(source)!==index||!Number.isInteger(cell)||
-     cell<0||cell>=POCKET_CELLS+backpackCapacity(actor))return false;
-  inActorSession(actor,()=>moveBackpackItem(actor,index,cell,source));
+  if(!source||!Number.isInteger(cell)||cell<0||cell>=POCKET_CELLS+backpackCapacity(actor))return false;
+  const index=equippedInventoryIndices(actor).get(source);
+  const destination=cloudStowCell(actor,cell);
+  if(index===undefined||destination===undefined)return false;
+  inActorSession(actor,()=>moveBackpackItem(actor,index,destination,source));
   return actor.equipment?.[source]!==name;
  }
  if(operation==='use'){
@@ -624,8 +646,11 @@ async function processCloudWorldAction(cloud,id,ref){
   const shotTarget=action==='shoot'?state.entities.find(entity=>entity.id===data?.target):null;
   const previousHp=shotTarget?.hp;
   const loadoutChanged=action==='interact'&&data?.loadout&&applyCloudLoadoutCommand(actor,data.loadout);
+  const stowed=loadoutChanged&&data.loadout.operation==='stow'?{name:data.loadout.name,cell:data.loadout.cell}:null;
   if(!(action==='interact'&&data?.loadout))performPlayerCommand(peer,action,data);
-  else if(!loadoutChanged)peer.notice=sessionLabel('Não foi possível equipar este item.','无法装备这件物品。');
+  else if(!loadoutChanged)peer.notice=data.loadout.operation==='stow'?
+   sessionLabel('Não foi possível guardar este item.','无法收纳这件物品。'):
+   sessionLabel('Não foi possível equipar este item.','无法装备这件物品。');
   queueMasterPosition(actor,pose);
   const after=marketInventoryCounts(actor.inventory||[]);
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
@@ -634,6 +659,7 @@ async function processCloudWorldAction(cloud,id,ref){
   const sceneUnchanged=inspection||(action==='shoot'&&shotTarget?.hp===previousHp);
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
    inventoryCells:backpackLayout(actor),
+   ...(stowed?{stowed}:{}),
    ...(sceneUnchanged?{sceneUnchanged:true}:{}),
    ...(peer.doorUpdate?{doorUpdate:peer.doorUpdate}:{}),
    ...(loadoutChanged?{loadoutChanged:true,equipment:{...actor.equipment},armorHelmetOff:actor.armorHelmetOff??null,
@@ -674,6 +700,7 @@ async function processCloudWorldAction(cloud,id,ref){
   if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
   if(!inspection)tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
   tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
+   ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
     equipmentLights:result.equipmentLights,wearableColors:result.wearableColors||{},hunger:result.hunger??null}:{}),at:store.serverTimestamp()});
   tx.delete(ref);
