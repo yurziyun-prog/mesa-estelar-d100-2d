@@ -343,6 +343,43 @@ async function writeCloudDoor(actor,door,open){
  const ref=cloudCampaignRef(cloud,id,'doors',key);
  await cloud.store.updateDoc(ref,guestPage&&!mesaLiveActor?{open,actorId:actor.id}:{open});
 }
+function cloudDoorPositionIsNear(position,floor,door){
+ // The door rule checks the last committed position within 80 map units.
+ return position?.floor===floor&&Math.hypot(position.x-door.x,position.y-door.y)<=80;
+}
+function cloudDoorCanToggle(actor,door,open){
+ if(open||Math.hypot(door.x-actor.x,door.y-actor.y)>=CLOSED_DOOR_RADIUS)return true;
+ worldNotice(sessionLabel('Afaste-se da passagem para fechar a porta.','请先离开门口再关门。'));
+ return false;
+}
+async function submitUnlockedCloudDoor(actor,door,open){
+ if(actionSending||!cloudDoorCanToggle(actor,door,open))return;
+ const {sceneId,floor}=actor,id=cloudCampaign.id;
+ const needsPosition=!mesaLiveActor&&!cloudDoorPositionIsNear(cloudCampaign.committed,floor,door);
+ const masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
+ actionSending=true;
+ actionPositionSending=needsPosition;
+ try{
+  if(needsPosition){
+   if(cloudMovementWrite)await cloudMovementWrite;
+   if(cloudCampaign.id!==id||activeActor()!==actor||actor.sceneId!==sceneId||actor.floor!==floor)return;
+   if(actor.stairClimb||cloudCampaign.transition||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)
+    throw Error('door-position-changed');
+   if(!cloudDoorPositionIsNear(cloudCampaign.committed,floor,door)){
+    if(Math.hypot(actor.x-door.x,actor.y-door.y)>=58)throw Error('door-position-changed');
+    await persistCloudCampaignPosition(actor,performance.now());
+   }
+   if(cloudCampaign.id!==id||activeActor()!==actor||actor.sceneId!==sceneId||actor.floor!==floor)return;
+   if(!cloudDoorPositionIsNear(cloudCampaign.committed,floor,door)||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)
+    throw Error('door-position-changed');
+   if(!cloudDoorCanToggle(actor,door,open))return;
+  }
+  await writeCloudDoor(actor,door,open);
+  playGameSound(open?'open':'close',.29);
+ }catch{
+  worldNotice(sessionLabel('A porta ainda não sincronizou. Aproxime-se e tente novamente.','门还未同步，请靠近后重试。'));
+ }finally{actionSending=false;actionPositionSending=false;}
+}
 function interactCloudDoor(){
  const actor=activeActor(),floor=state.scenes[actor?.sceneId]?.floors[actor?.floor];
  if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.seatPose||actor.sleepPose)return;
@@ -358,13 +395,7 @@ function interactCloudDoor(){
   return true;
  }
  const open=!door.open;
- if(!open&&Math.hypot(door.x-actor.x,door.y-actor.y)<CLOSED_DOOR_RADIUS){
-  worldNotice(sessionLabel('Afaste-se da passagem para fechar a porta.','请先离开门口再关门。'));
-  return true;
- }
- writeCloudDoor(actor,door,open).then(()=>{
-  playGameSound(open?'open':'close',.29);
- }).catch(()=>worldNotice(sessionLabel('A porta ainda não sincronizou. Aproxime-se e tente novamente.','门还未同步，请靠近后重试。')));
+ submitUnlockedCloudDoor(actor,door,open);
  return true;
 }
 const cloudWorldActions=new Set(['interact','shoot','push','inspect','trim','dig','hen']);
@@ -1293,6 +1324,9 @@ function tickCloudCampaignMovement(elapsed){
  if(mesaPreviewActor||cloudPractice)return;
  const now=performance.now();
  if(actor.seatPose||actor.sleepPose||cloudCampaign.pending||actionPositionSending||now<cloudCampaign.nextWrite)return;
+ persistCloudCampaignPosition(actor,now);
+}
+function persistCloudCampaignPosition(actor,now){
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
  const transition=cloudCampaign.transition;
  if(!transition&&cloudPositionFields.every(field=>next[field]===cloudCampaign.committed[field]))return;
@@ -1335,6 +1369,7 @@ function tickCloudCampaignMovement(elapsed){
    sessionStatus(cloudCampaignText('O acesso ou a posição mudou. Entre novamente.','访问权限或位置已变更，请重新登录。'));
   }else sessionStatus(cloudCampaignText('Conexão interrompida. Tentando salvar a posição…','连接中断，正在重试保存位置…'));
  }).finally(()=>{cloudCampaign.pending=false;cloudMovementWrite=null;});
+ return cloudMovementWrite;
 }
 async function publishCloudCampaign(cloud,output){
  if(mesaBankWriteBlocked||state.recoveredPublishedOnly){
