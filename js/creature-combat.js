@@ -359,7 +359,7 @@ function updateCreatureAutonomy(elapsed){
  const activeFloor=getScene().floors[state.currentFloor],activeActors=gmActors();
  const localCombat=state.mode!=='architect'&&!document.querySelector('dialog[open]');
  const availablePlayer=ent=>ent.type==='pc'&&ent.hp>0&&(
-   !liveHost||now-(recentCloudPlayerActivity.get(ent.id)??-Infinity)<30000||
+   !liveHost||now-(recentCloudPlayerActivity.get(ent.id)??-Infinity)<cloudPlayerActivityWindow||
    localCombat&&ent.sceneId===state.activeSceneId&&ent.floor===state.currentFloor
  );
  const orderedAttacker=gmCreatureOrder?.attacker;

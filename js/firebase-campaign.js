@@ -11,6 +11,10 @@ let cloudPractice=false;
 let cloudPracticeSwitching=false;
 let cloudHostSeenAt=0;
 let cloudHostPresenceCheck=0;
+const cloudPlayerPresenceInterval=15000;
+const cloudPlayerActivityWindow=45000;
+let cloudPlayerPresenceNext=0;
+let cloudPlayerPresencePending=false;
 function campaignTimestamp(value){
  if(typeof value?.toMillis==='function')return value.toMillis();
  return Number.isFinite(value)?value:0;
@@ -32,6 +36,26 @@ function tickCloudPracticePresence(){
   await loadCloudGuestActor(cloud,cloud.auth.currentUser,id,actorId);
   for(const key of Object.keys(keys))keys[key]=false;
  }).catch(()=>{}).finally(()=>{cloudPracticeSwitching=false;});
+}
+function tickCloudPlayerPresence(actor){
+ if(mesaPreviewActor||mesaLiveActor||cloudPractice||document.hidden||actor.hp<=0||
+    actor.stairClimb||cloudCampaign.transition||cloudPlayerPresencePending||
+    cloudCampaign.pending||actionPositionSending||!cloudWorldActionsReady)return;
+ const now=performance.now();
+ if(now<cloudPlayerPresenceNext)return;
+ const {id,actorId}=cloudCampaign;
+ if(!id||actorId!==actor.id)return;
+ cloudPlayerPresenceNext=now+cloudPlayerPresenceInterval;
+ cloudPlayerPresencePending=true;
+ connectCloudCampaign().then(cloud=>{
+  const ref=cloudCampaignRef(cloud,id,'positions',actorId);
+  return cloud.store.runTransaction(cloud.db,async tx=>{
+   const saved=(await tx.get(ref)).data();
+   if(!saved||cloudCampaign.id!==id||cloudCampaign.actorId!==actorId||cloudPractice||cloudPracticeSwitching)return;
+   // A revision without coordinates confirms presence without moving the pawn.
+   tx.update(ref,{revision:saved.revision+1});
+  });
+ }).catch(()=>{}).finally(()=>{cloudPlayerPresencePending=false;});
 }
 function cloudCampaignText(pt,zh){return sessionLabel(pt,zh);}
 
@@ -792,6 +816,8 @@ function stopCloudCampaign(){
  knownCloudDoors.clear();
  cloudMarketWallets.clear();
  cloudKnownPositions.clear();
+ recentCloudPlayerActivity.clear();
+ cloudPlayerPresenceNext=0;
  document.body.classList.remove('guest-appearance');
  cloudCampaign.unsubscribe?.();
  cloudCampaign.unsubscribe=null;
@@ -863,7 +889,11 @@ function watchCloudCampaignPositions(cloud,id){
    cloudCampaignText('Campanha conectada','战役已连接');
   for(const change of snapshot.docChanges()){
    const position=change.doc.data();
-   if(change.type==='removed'){cloudKnownPositions.delete(change.doc.id);continue;}
+   if(change.type==='removed'){
+    cloudKnownPositions.delete(change.doc.id);
+    recentCloudPlayerActivity.delete(change.doc.id);
+    continue;
+   }
    const previous=cloudKnownPositions.get(change.doc.id);
    cloudKnownPositions.set(change.doc.id,position);
    const actor=state.entities.find(ent=>ent.id===change.doc.id&&(!guestPage||ent.sceneId===position.sceneId));
@@ -872,6 +902,12 @@ function watchCloudCampaignPositions(cloud,id){
     actor.sceneId=position.sceneId;
    }
    if(actor)applyCloudAppearance(actor,position.appearance);
+   const playerRevision=change.type==='modified'&&!snapshot.metadata.fromCache&&previous&&
+     position.revision>previous.revision&&position.masterRevision!==position.revision;
+   if(playerRevision&&actor?.type==='pc'){
+    if(!guestPage)recentCloudPlayerActivity.set(actor.id,performance.now());
+    else if(actor.id===cloudCampaign.actorId)cloudPlayerPresenceNext=performance.now()+cloudPlayerPresenceInterval;
+   }
    if(actor&&!guestPage&&!cloudMasterPositionQueue.has(actor.id))repairCloudUnsupportedFloor(cloud,id,actor,position).catch(()=>{});
    if(actor&&guestPage&&actor.id===cloudCampaign.actorId){
     if(mesaPreviewActor)continue;
@@ -889,7 +925,6 @@ function watchCloudCampaignPositions(cloud,id){
     continue;
    }
    if(actor&&!cloudMasterPositionQueue.has(actor.id)){
-    if(!guestPage&&change.type==='modified'&&(position.x!==previous?.x||position.y!==previous?.y))recentCloudPlayerActivity.set(actor.id,performance.now());
     const floorChanged=actor.floor!==position.floor;
     if(floorChanged&&state.scenes[actor.sceneId]?.floors[position.floor]){
      actor.floor=position.floor;
@@ -1323,8 +1358,9 @@ function tickCloudCampaignMovement(elapsed){
  }
  if(mesaPreviewActor||cloudPractice)return;
  const now=performance.now();
- if(actor.seatPose||actor.sleepPose||cloudCampaign.pending||actionPositionSending||now<cloudCampaign.nextWrite)return;
- persistCloudCampaignPosition(actor,now);
+ if(!actor.seatPose&&!actor.sleepPose&&!cloudCampaign.pending&&!actionPositionSending&&now>=cloudCampaign.nextWrite)
+  persistCloudCampaignPosition(actor,now);
+ tickCloudPlayerPresence(actor);
 }
 function persistCloudCampaignPosition(actor,now){
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
