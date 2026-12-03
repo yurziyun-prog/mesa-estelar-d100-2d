@@ -1166,14 +1166,16 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
   const position=cloudKnownPositions.get(actorId);
   if(!position)throw Error('no-position');
-  const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
-  const sceneData=sceneDoc.data();
-  if(!sceneData?.snapshot)throw Error('no-scene');
   const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
   // Presence is optional for entry. Without it, start in practice and let
   // the existing listener switch to live play when it receives a heartbeat.
-  const environmentDoc=masterView?null:
-   await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc)).catch(()=>null);
+ const [sceneDoc,environmentDoc,walletDoc]=await Promise.all([
+   store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId)),
+   masterView?null:store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc)).catch(()=>null),
+   store.getDocFromServer(cloudCampaignRef(cloud,id,'wallets',actorId)).catch(()=>null)
+ ]);
+ const sceneData=sceneDoc.data();
+ if(!sceneData?.snapshot)throw Error('no-scene');
   const environment=environmentDoc?.data();
   const practice=!masterView&&!cloudHostIsOnline(environment);
   let snapshot;
@@ -1182,6 +1184,9 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
   // A published character may predate migrations run on the Master's local bank.
   normalizeD100Character(actor);
+ const wallet=walletDoc?.data();
+ // Restore campaign items before checking which saved equipment can still be worn.
+ if(wallet)applyCloudMarketWallet(actor,wallet);
   snapshot.entities=snapshot.entities.filter(ent=>ent?.id&&ent.id!==actorId).concat(actor);
   clearTransientStairClimbs(snapshot.entities);
   const floor=snapshot.scene.floors[position.floor]?position.floor:
@@ -1213,14 +1218,13 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
     creature.hunger??=100;
     creature.autoCreatureAttack??=creature.attitude!=='Aliado';
    }
-   const wallet=await store.getDocFromServer(cloudCampaignRef(cloud,id,'wallets',actorId)).catch(()=>null);
-   if(wallet?.exists())applyCloudMarketWallet(actor,wallet.data());
   }
   if(cloudPracticeSwitching){
    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   }
   stopCloudCampaign();
   for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
+ if(wallet&&!practice)cloudMarketWallets.set(actorId,wallet);
   guestAppearanceKey=appearanceKey;
   cloudPractice=practice;
   cloudHostSeenAt=campaignTimestamp(environment?.hostSeenAt||environment?.sentAt);
