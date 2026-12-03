@@ -318,12 +318,29 @@ function saveCloudLocalLoadout(actor){
  try{
   if(guestAppearanceKey)localStorage.setItem(guestAppearanceKey+':equipment',JSON.stringify({
    equipment:actor.equipment||{},armorHelmetOff:actor.armorHelmetOff||null,equipmentLights:actor.equipmentLights||{},
-   inventoryCells:actor.inventoryCells||[],wearableColors:actor.wearableColors||{}
+   inventory:actor.inventory,inventoryCells:actor.inventoryCells||[],wearableColors:actor.wearableColors||{},
+   loadoutResultAt:cloudCampaign.loadoutResultAt||0
   }));
  }catch{
   worldNotice(sessionLabel('Não foi possível salvar o equipamento neste navegador.','无法在此浏览器保存装备。'));
  }
  updateUI();
+}
+
+function restoreCloudInventoryCells(actor,saved){
+ if(!Array.isArray(saved.inventoryCells))return;
+ if(!Array.isArray(saved.inventory)){
+  actor.inventoryCells=saved.inventoryCells;
+  return;
+ }
+ // Match copies in their saved order so reordering or adding items cannot shift their cells.
+ const cellsByItem=new Map();
+ for(let index=saved.inventory.length-1;index>=0;index--){
+  const name=saved.inventory[index];
+  if(!cellsByItem.has(name))cellsByItem.set(name,[]);
+  cellsByItem.get(name).push(saved.inventoryCells[index]);
+ }
+ actor.inventoryCells=actor.inventory.map(name=>cellsByItem.get(name)?.pop());
 }
 
 function jumpCloudCampaignActor(){
@@ -501,11 +518,15 @@ function watchCloudWorldActions(cloud,id){
    const result=snapshot.data();
    const actor=activeActor();
    if(!actor||!result)return;
+   const resultAt=campaignTimestamp(result.at);
+   const appliedLoadout=result.loadoutChanged&&resultAt&&resultAt<=cloudCampaign.loadoutResultAt;
    if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
+    const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
     actor.inventory=result.inventory;
-    actor.inventoryCells=result.inventoryCells;
+    if(appliedLoadout)restoreCloudInventoryCells(actor,layout);
+    else actor.inventoryCells=result.inventoryCells;
    }
-   if(result.loadoutChanged&&result.equipment){
+   if(result.loadoutChanged&&result.equipment&&!appliedLoadout){
     actor.equipment=Object.fromEntries(Object.entries(result.equipment).filter(([slot,name])=>
      actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
     actor.armorHelmetOff=result.armorHelmetOff;
@@ -513,6 +534,7 @@ function watchCloudWorldActions(cloud,id){
     actor.equipmentLights=result.equipmentLights||{};
     if(result.wearableColors)actor.wearableColors=result.wearableColors;
     if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
+    cloudCampaign.loadoutResultAt=resultAt;
     saveCloudLocalLoadout(actor);
    }else updateUI();
    if(result.notice&&Date.now()-(result.at?.toMillis()||0)<15000)worldNotice(result.notice);
@@ -1195,6 +1217,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   snapshot.entities=hydrateCloudSceneActors(snapshot.entities,position.sceneId,snapshot.scene,actorId);
   snapshot.selectedEntityId=actorId;snapshot.currentFloor=actor.floor;
   const appearanceKey=mesaPreviewActor||mesaLiveActor||practice?null:'mesa2d-appearance:'+user.uid+':'+actorId;
+  let loadoutResultAt=0;
   try{
    const localAppearance=appearanceKey?JSON.parse(localStorage.getItem(appearanceKey)||'null'):null;
    if(!position.appearance&&localAppearance)actor.appearance={...actor.appearance,...localAppearance};
@@ -1203,8 +1226,9 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   try{
    const saved=appearanceKey?JSON.parse(localStorage.getItem(appearanceKey+':equipment')||'null'):null;
    if(saved?.equipment){
+    if(Number.isFinite(saved.loadoutResultAt))loadoutResultAt=saved.loadoutResultAt;
     if(saved.wearableColors)actor.wearableColors=saved.wearableColors;
-    if(Array.isArray(saved.inventoryCells))actor.inventoryCells=saved.inventoryCells;
+    restoreCloudInventoryCells(actor,saved);
     actor.equipment=Object.fromEntries(Object.entries(saved.equipment).filter(([slot,name])=>
      Object.hasOwn(characterSlots,slot)&&actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
     actor.armorHelmetOff=saved.armorHelmetOff===fullBodyArmorName(actor)?saved.armorHelmetOff:null;
@@ -1229,7 +1253,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   cloudPractice=practice;
   cloudHostSeenAt=campaignTimestamp(environment?.hostSeenAt||environment?.sentAt);
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},
-   nextWrite:0,nextRestAction:0,stairs:sceneData.stairs||null});
+   nextWrite:0,nextRestAction:0,loadoutResultAt,stairs:sceneData.stairs||null});
   document.body.classList.toggle('cloud-practice',practice);
   if(!mesaPreviewActor&&!mesaLiveActor){
    document.querySelector('.brand').textContent=practice?sessionLabel('Mesa RPG 2D · Treino','星际桌游 · 练习'):
