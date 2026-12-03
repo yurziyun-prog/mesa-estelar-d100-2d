@@ -289,12 +289,14 @@ function fleeCreature(attacker,threat,elapsed){
  const dx=attacker.x-threat.x,dy=attacker.y-threat.y;
  const angle=Math.atan2(dy,dx);
  const speed=Math.min(4,elapsed*98);
+ if(speed<=0)return false;
  for(const turn of [0,.6,-.6,1.15,-1.15]){
    const x=attacker.x+Math.cos(angle+turn)*speed,y=attacker.y+Math.sin(angle+turn)*speed;
    if(!canWalkStep(attacker,x,y))continue;
    attacker.x=x;attacker.y=y;markEntityWalking(attacker,130);
-   break;
+   return true;
  }
+ return false;
 }
 function creatureAutonomyEnabled(actor){
  return actor.autoCreatureAttack??['Hostil','Neutro'].includes(actor.attitude);
@@ -418,7 +420,10 @@ function updateCreatureAutonomy(elapsed){
      const behaviour=chooseCreatureBehaviour(attacker,actors,rooted?rootedPlayers:players,floor,now);
      if(!behaviour)continue;
      if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
-     else if(behaviour.flee)fleeCreature(attacker,behaviour.target,elapsed);
+     else if(behaviour.flee){
+       if(!fleeCreature(attacker,behaviour.target,elapsed))
+         creatureMeleeAttack(attacker,behaviour.target,floor,now);
+     }
      else advanceCreatureAttack(attacker,behaviour.target,floor,now,elapsed,null,behaviour.hunt);
    }
  }
