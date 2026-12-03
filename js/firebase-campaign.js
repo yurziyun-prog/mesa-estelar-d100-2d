@@ -1426,6 +1426,7 @@ function persistCloudCampaignPosition(actor,now){
  const id=cloudCampaign.id;
  const masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
  const running=actor.stepRunning===true;
+ const retryMessage=cloudCampaignText('Conexão interrompida. Tentando salvar a posição…','连接中断，正在重试保存位置…');
  cloudMovementWrite=connectCloudCampaign().then(async cloud=>{
   const ref=cloudCampaignRef(cloud,id,'positions',actor.id);
   return cloud.store.runTransaction(cloud.db,async transaction=>{
@@ -1433,6 +1434,9 @@ function persistCloudCampaignPosition(actor,now){
    const originFloor=transition?.origin.floor??next.floor;
    if(!previous||previous.sceneId!==actor.sceneId)throw Error('position-changed');
    if(previous.masterRevision!==masterRevision)throw Error('master-moved');
+   // A previous attempt may have committed even if the client lost its acknowledgement.
+   if(transition&&previous.floor===next.floor&&previous.stairLink===transition.key&&
+      cloudPositionFields.every(field=>previous[field]===next[field]))return;
    if(previous.floor!==originFloor)throw Error('position-changed');
    const {floor,...coordinates}=next;
    transaction.update(ref,{...cloudMovementFields(previous,coordinates,running),
@@ -1442,6 +1446,7 @@ function persistCloudCampaignPosition(actor,now){
   if(cloudCampaign.id===id&&(mesaLiveActor||cloudKnownPositions.get(actor.id)?.masterRevision===masterRevision)){
    cloudCampaign.committed=next;
    if(cloudCampaign.transition===transition)cloudCampaign.transition=null;
+   if(document.getElementById('playerSessionStatus').textContent===retryMessage)sessionStatus('');
   }
  }).catch(error=>{
   if(cloudCampaign.id!==id||error.message==='master-moved'||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)return;
@@ -1458,7 +1463,7 @@ function persistCloudCampaignPosition(actor,now){
    const dialog=document.getElementById('playerSessionLogin');
    if(!dialog.open)dialog.showModal();
    sessionStatus(cloudCampaignText('O acesso ou a posição mudou. Entre novamente.','访问权限或位置已变更，请重新登录。'));
-  }else sessionStatus(cloudCampaignText('Conexão interrompida. Tentando salvar a posição…','连接中断，正在重试保存位置…'));
+  }else sessionStatus(retryMessage);
  }).finally(()=>{cloudCampaign.pending=false;cloudMovementWrite=null;});
  return cloudMovementWrite;
 }
