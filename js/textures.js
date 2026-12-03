@@ -596,7 +596,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
       while(end<surfaces.length&&waterSurfaceKey(surfaces[end])===waterKey)end++;
       const joined=surfaces.slice(i,end);
       joined.forEach(drawRiverbed);
-      drawJoinedWater(joined);
+      drawJoinedWater(joined,brushView);
       i=end-1;
     }else{
       drawRiverbed(surface);

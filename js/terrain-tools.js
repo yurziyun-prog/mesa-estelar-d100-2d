@@ -653,9 +653,11 @@ function waterSurfaceKey(surface){
   return [surface.mat,color,speed,waves,depth].join('|');
 }
 
-function drawJoinedWater(surfaces){
+function drawJoinedWater(surfaces,view){
   const first=surfaces[0];
   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  let visible=false;
+  // Keep the original bounds and flow for the water and ice patterns.
   const addRect=(x,y,w,h)=>{
     left=Math.min(left,x);top=Math.min(top,y);
     right=Math.max(right,x+w);bottom=Math.max(bottom,y+h);
@@ -664,18 +666,25 @@ function drawJoinedWater(surfaces){
   ctx.beginPath();
   for(const surface of surfaces){
     if(!surface.points){
-      addRect(surface.x,surface.y,surface.w,surface.h);
-      ctx.rect(surface.x,surface.y,surface.w,surface.h);
+      const {x,y,w,h}=surface;
+      addRect(x,y,w,h);
+      if(Math.max(x,x+w)<view.left||Math.min(x,x+w)>view.right||
+         Math.max(y,y+h)<view.top||Math.min(y,y+h)>view.bottom)continue;
+      ctx.rect(x,y,w,h);
+      visible=true;
       continue;
     }
     const radius=surface.size*(surface.shape==='spray'?.18:1)/2;
-    for(const {x,y} of surface.points){
+    for(const point of surface.points){
+      const {x,y}=point;
       addRect(x-radius,y-radius,radius*2,radius*2);
+      if(!brushPointInView(point,radius,view))continue;
       if(surface.shape==='quadrado')ctx.rect(x-radius,y-radius,radius*2,radius*2);
       else{ctx.moveTo(x+radius,y);ctx.arc(x,y,radius,0,Math.PI*2);}
+      visible=true;
     }
   }
-  if(Number.isFinite(left)){
+  if(visible&&Number.isFinite(left)){
     ctx.clip();
     const start=first.points?.[0],end=first.points?.at(-1);
     const flow=start&&end?Math.atan2(end.y-start.y,end.x-start.x):first.flowAngle||0;
