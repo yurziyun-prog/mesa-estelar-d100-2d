@@ -536,10 +536,13 @@ function render() {
   roofViewFloors=state.mode==='architect'?null:visible
     .filter(entry=>entry.level>=currentLevel-1)
     .map(entry=>sc.floors[entry.i]);
+  // Every roof drawn for the same viewer can share these rays within the frame.
+  exteriorSightByFloor=new Map();
   try {
     renderMapSurfaces(sc,visible,currentLevel,interior);
   } finally {
     roofViewFloors=null;
+    exteriorSightByFloor=null;
   }
   drawVaelkorFacility(sc);
   drawSceneWeather(sc,interior);

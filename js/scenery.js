@@ -621,8 +621,19 @@ function drawIndoorSightMask(floor,interior){
  ctx.restore();
 }
 
-// The same openings that allow a view out also allow a limited view in.
+let exteriorSightByFloor=null;
+
 function exteriorSightThroughOpenings(floor,actor){
+ if(!exteriorSightByFloor)return computeExteriorSightThroughOpenings(floor,actor);
+ const cached=exteriorSightByFloor.get(floor);
+ if(cached&&cached.actor===actor)return cached.views;
+ const views=computeExteriorSightThroughOpenings(floor,actor);
+ exteriorSightByFloor.set(floor,{actor,views});
+ return views;
+}
+
+// The same openings that allow a view out also allow a limited view in.
+function computeExteriorSightThroughOpenings(floor,actor){
  if(!actor||state.mode!=='player'&&!creatureIsFlying(actor))return [];
  const slabs=floor.areas.filter(isStructuralSlab).concat(floor.buildings||[]);
  const inside=(x,y)=>slabs.some(a=>pointInArchitectArea(a,x,y));
