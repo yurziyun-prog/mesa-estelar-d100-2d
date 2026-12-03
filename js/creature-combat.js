@@ -301,8 +301,11 @@ function creatureAutonomyEnabled(actor){
 }
 
 function creatureHasNearbyCompanion(target,players){
+ const floor=state.scenes[target.sceneId]?.floors[target.floor];
+ if(!floor)return false;
  return players.some(other=>other!==target&&other.sceneId===target.sceneId&&other.floor===target.floor&&
-   Math.hypot(target.x-other.x,target.y-other.y)<=120);
+   Math.hypot(target.x-other.x,target.y-other.y)<=120&&
+   !crossesWall(floor,target.x,target.y,other.x,other.y));
 }
 
 function chooseCreatureBehaviour(attacker,actors,players,floor,now){
