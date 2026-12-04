@@ -3,10 +3,12 @@ let ctx = canvas.getContext('2d');
 
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
-  state.camera.x += (Math.floor(rect.width) - canvas.width) / 2;
-  state.camera.y += (Math.floor(rect.height) - canvas.height) / 2;
-  canvas.width = rect.width;
-  canvas.height = rect.height;
+  const width=Math.floor(rect.width),height=Math.floor(rect.height);
+  if(canvas.width===width&&canvas.height===height)return;
+  state.camera.x += (width - canvas.width) / 2;
+  state.camera.y += (height - canvas.height) / 2;
+  canvas.width = width;
+  canvas.height = height;
 }
 
 // EXPANSÃO DO MAPA CONFORME CONSTRUÇÃO
@@ -143,6 +145,11 @@ function startFurnitureDrag(ent,wx,wy){
   return true;
 }
 
+function releaseMapKeys() {
+  pressedControls.clear();
+  for(const key of Object.keys(keys))keys[key]=false;
+}
+
 function setupInputs() {
   const rosterDragType='application/x-mesa-roster';
   function finishPointerGesture() {
@@ -152,8 +159,7 @@ function setupInputs() {
     draggingProp=null;
   }
   function interruptMapInput() {
-    pressedControls.clear();
-    for(const key of Object.keys(keys))keys[key]=false;
+    releaseMapKeys();
     swimRightClick=null;
     buildingPointer=null;
     tokenPointer=null;
@@ -198,7 +204,7 @@ function setupInputs() {
   });
   canvas.addEventListener('drop',dropMarketItem);
   window.addEventListener('keydown', e => {
-    if(document.querySelector('dialog[open]:not(.market-dock)'))return;
+    if(document.querySelector('dialog[open]:not(.market-dock), .workspace[data-open-player-panel]:not([data-open-player-panel=""])'))return;
     if(e.key==='Escape'&&pendingKeyPlacement){pendingKeyPlacement=null;return;}
     if(e.key==='Escape'&&document.getElementById('architectContextMenu')){closeArchitectContextMenu();return;}
     if(e.key==='Escape'&&typeof architectEyedropper!=='undefined'&&architectEyedropper){architectEyedropper=false;document.getElementById('architectLibrarySelected').textContent='Conta-gotas cancelado.';return;}

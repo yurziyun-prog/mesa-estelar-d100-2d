@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=gm-roster-live-combat" />
+  <link rel="stylesheet" href="css/style.css?v=compact-player-map" />
 </head>
 <body class="mesa-auth-pending">
 
@@ -46,11 +46,16 @@
     <button class="btn" onclick="document.getElementById('importFile').click()">⬆️ Importar</button>
     <input type="file" id="importFile" accept=".json" class="hidden" onchange="importJSON(event)" />
   </div>
+  <div id="compactPlayerPanels">
+    <button class="btn" type="button" aria-controls="leftSidebar" aria-expanded="false">Ações no cenário</button>
+    <button class="btn" type="button" aria-controls="rightSidebar" aria-expanded="false">Ficha d100</button>
+  </div>
 </header>
 
 <div class="workspace">
+  <button id="compactPanelBackdrop" type="button" tabindex="-1" aria-hidden="true"></button>
   <!-- PAINEL ESQUERDO -->
-  <aside id="leftSidebar">
+  <aside id="leftSidebar" tabindex="-1">
     <div class="card" id="sceneBankCard">
       <div class="section-title">
         <span>Banco de Cenários</span>
@@ -357,10 +362,11 @@
     <div class="status-strip" id="hudStatus">
       Modo Arquiteto • 屋顶：建筑元素中选择种类并拖动绘制 • Selecionar/Arrastar: marque uma área, mova ou redimensione a seleção • Shift: borda livre • Ctrl+Z: desfazer • Botão direito: câmera
     </div>
+    <div id="compactPlayerFeedback"></div>
   </div>
 
   <!-- FICHA LATERAL DIREITA -->
-  <aside class="right-panel" id="rightSidebar">
+  <aside class="right-panel" id="rightSidebar" tabindex="-1">
     <div id="architectLibraryPanel" class="hidden">
       <div class="card">
         <div class="section-title" id="architectLibraryTitle">Biblioteca de construção</div>
@@ -679,7 +685,7 @@
 <script src="js/i18n.js?v=gear-effects" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=airborne-targets" defer></script>
+<script src="js/player-session.js?v=compact-player-map" defer></script>
 <script src="js/cloud-bank.js?v=guest-login-recovery" defer></script>
 <script src="firebase/campaign-config.js?v=mesa-account-login" defer></script>
 <script src="js/firebase-campaign.js?v=shared-door-reach" defer></script>
@@ -709,7 +715,7 @@
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=hen-ground-detail" defer></script>
 <script src="js/game-music.js?v=epic-fall-sidearm" defer></script>
-<script src="js/main.js?v=release-map-input" defer></script>
+<script src="js/main.js?v=compact-player-map" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

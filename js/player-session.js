@@ -315,10 +315,55 @@ function publishPlayerState(now){
   playerDirty=!saveBank(true);
  }
 }
+function initCompactPlayerPanels(){
+ const narrow=window.matchMedia('(max-width: 960px)');
+ const buttons=[...document.querySelectorAll('#compactPlayerPanels button')];
+ const workspace=document.querySelector('.workspace');
+ const feedback=document.getElementById('compactPlayerFeedback');
+ const notices=['playerSessionStatus','worldActionStatus','cloudActionStatus'].map(id=>{
+  const node=document.getElementById(id);
+  return {node,parent:node.parentElement};
+ });
+ function showPanel(id){
+  workspace.dataset.openPlayerPanel=id;
+  for(const button of buttons)button.setAttribute('aria-expanded',String(button.getAttribute('aria-controls')===id));
+  if(id){
+   releaseMapKeys();
+   document.getElementById(id).focus({preventScroll:true});
+  }
+ }
+ function syncLayout(){
+  showPanel('');
+  for(const {node,parent} of notices)(narrow.matches?feedback:parent).append(node);
+ }
+ for(const button of buttons)button.addEventListener('click',()=>{
+  const id=button.getAttribute('aria-controls');
+  showPanel(workspace.dataset.openPlayerPanel===id?'':id);
+ });
+ const returnToMap=()=>{
+  showPanel('');
+  canvas.focus({preventScroll:true});
+ };
+ document.getElementById('compactPanelBackdrop').addEventListener('click',returnToMap);
+ document.getElementById('leftSidebar').addEventListener('click',event=>{
+  if(narrow.matches&&event.target.closest('button[data-world-action]'))returnToMap();
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!workspace.dataset.openPlayerPanel||document.querySelector('dialog[open]'))return;
+  const button=buttons.find(button=>button.getAttribute('aria-expanded')==='true');
+  showPanel('');
+  button?.focus();
+  event.stopPropagation();
+ });
+ narrow.addEventListener('change',syncLayout);
+ syncLayout();
+ new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+}
 function initPlayerSession(){
  initCloudCampaign();
  if(guestPage){
   document.body.classList.add('guest-player');
+  initCompactPlayerPanels();
   const login=document.getElementById('playerSessionLogin');
   login.addEventListener('cancel',event=>event.preventDefault());
   login.showModal();
