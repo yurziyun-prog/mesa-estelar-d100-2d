@@ -371,17 +371,28 @@ function sceneryEmitter(prop){
  return luminous?{prop,color:luminous[0],radius:luminous[1]*(plantTypes.has(prop.type)?treeSizeFactor(prop):1),strength:.39}:null;
 }
 
+function sceneryLightInView(prop,radius){
+ const {x,y,zoom}=state.camera;
+ const reach=radius*(prop.scale||1)*zoom;
+ const sx=prop.x*zoom+x,sy=prop.y*zoom+y;
+ return sx>=-reach&&sy>=-reach&&sx<=canvas.width+reach&&sy<=canvas.height+reach;
+}
+
 function lightFromLowerStairs(floor){
  const scene=getScene(),index=state.currentFloor;
  return (floor.stairs||[]).filter(s=>s.dir==='down').flatMap(stair=>{
+   if(!sceneryLightInView(stair,62))return [];
    const target=stairLinkedIndex(scene,index,stair);
    const lower=scene.floors[target];
    if(!lower||floorLevel(scene,target)>=floorLevel(scene,index))return [];
-   const walls=lightWallsWithOpenings(lower);
+   let walls;
    for(const lamp of lower.props.map(sceneryEmitter).filter(Boolean)){
      const dx=stair.x-lamp.prop.x,dy=stair.y-lamp.prop.y,dist=Math.hypot(dx,dy);
      if(dist>=lamp.radius*.68)continue;
-     if(dist&&walls.some(w=>w.source!==lamp.prop&&rayWallDistance(lamp.prop.x,lamp.prop.y,dx/dist,dy/dist,w,dist)<dist-.01))continue;
+     if(dist){
+       walls??=lightWallsWithOpenings(lower);
+       if(walls.some(w=>w.source!==lamp.prop&&rayWallDistance(lamp.prop.x,lamp.prop.y,dx/dist,dy/dist,w,dist)<dist-.01))continue;
+     }
      return [{prop:stair,color:lamp.color,radius:62,strength:.32}];
    }
    return [];
@@ -431,16 +442,16 @@ function renderSceneryLights(floor,interior,daylight=false){
  const emitters=daylight?actorLights.filter(light=>light.cone!==null):
   [...floor.props.map(sceneryEmitter).filter(Boolean),...lightFromLowerStairs(floor),...actorLights];
  if(!emitters.length)return;
- const walls=lightWallsWithOpenings(floor);
+ let walls;
  ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
  ctx.globalCompositeOperation=daylight?'screen':'destination-out';
  for(const {prop,radius,strength=1,fire,cone=null} of emitters){
-   const x=prop.x,y=prop.y,r=radius*(prop.scale||1),zoom=state.camera.zoom;
-   if(x*zoom+state.camera.x<-r*zoom||y*zoom+state.camera.y<-r*zoom||
-      x*zoom+state.camera.x>canvas.width+r*zoom||y*zoom+state.camera.y>canvas.height+r*zoom)continue;
+   if(!sceneryLightInView(prop,radius))continue;
+   const x=prop.x,y=prop.y,r=radius*(prop.scale||1);
    if(interior&&!connectedCaves(floor,interior).some(c=>insideCave(c,x,y)))continue;
    const cave=(floor.caves||[]).find(c=>insideCave(c,x,y));
    if(state.mode==='player'&&cave&&(!interior||!connectedCaves(floor,interior).includes(cave)))continue;
+   walls??=lightWallsWithOpenings(floor);
    const nearby=walls.filter(wall=>wall.source!==prop&&distToSegment(x,y,wall.x1,wall.y1,wall.x2,wall.y2)<r);
    ctx.save();
    if(interior)clipCaveInterior(floor,interior);
