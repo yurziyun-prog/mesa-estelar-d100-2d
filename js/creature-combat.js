@@ -311,7 +311,7 @@ function creatureAutonomyEnabled(actor){
 function creatureHasNearbyCompanion(target,players){
  const floor=state.scenes[target.sceneId]?.floors[target.floor];
  if(!floor)return false;
- return players.some(other=>other!==target&&other.sceneId===target.sceneId&&other.floor===target.floor&&
+ return players.some(other=>other!==target&&!tokenIsProne(other)&&other.sceneId===target.sceneId&&other.floor===target.floor&&
    Math.hypot(target.x-other.x,target.y-other.y)<=120&&
    !crossesWall(floor,target.x,target.y,other.x,other.y));
 }
