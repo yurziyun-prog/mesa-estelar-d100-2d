@@ -259,7 +259,7 @@ function advanceMapDaylight(elapsed){
  if(save)saveBank();
 }
 
-function drawSunShadows(floor){
+function drawSunShadows(floor,view){
  const sun=daylightLighting().shadow;
  if(!sun)return;
  ctx.save();
@@ -280,7 +280,7 @@ function drawSunShadows(floor){
  }
  ctx.fill();
  ctx.restore();
- for(const prop of floor.props)if(plantTypes.has(prop.type))drawPlantSunShadow(prop,sun);
+ for(const prop of floor.props)if(plantTypes.has(prop.type))drawPlantSunShadow(prop,sun,view);
 }
 
 const renderedRoofCovers=[];

@@ -53,10 +53,19 @@ function plantCanopyImage(type){
  return {image,size:image.width/2};
 }
 
-function drawPlantSunShadow(p,sun){
+function plantOutsideView(view,x,y,margin){
+ return view&&(x+margin<view.left||x-margin>view.right||y+margin<view.top||y-margin>view.bottom);
+}
+
+function drawPlantSunShadow(p,sun,view){
  const [, ,radius,kind]=plantTypes.get(p.type);
  if(!plantTallKinds.has(kind))return;
  const bare=kind==='dead'||kind==='winter';
+ const scale=(p.scale||1)*treeSizeFactor(p);
+ const reach=radius*.76*scale,x=p.x+sun.x*reach,y=p.y+sun.y*reach;
+ // Test the displaced shadow itself, even when the tree is offscreen.
+ const margin=(radius+(bare?14:7))*Math.SQRT2*Math.abs(scale);
+ if(plantOutsideView(view,x,y,margin))return;
  const {image,size}=bare?{image:plantBases.get(p.type),size:(radius+14)*2}:plantCanopyImage(p.type);
  if(!image)return;
  let mask=plantShadowMasks.get(image);
@@ -68,11 +77,10 @@ function drawPlantSunShadow(p,sun){
    g.fillRect(0,0,mask.width,mask.height);
    plantShadowMasks.set(image,mask);
  }
- const scale=(p.scale||1)*treeSizeFactor(p),w=size*scale;
- const reach=radius*.76*scale;
+ const w=size*scale;
  ctx.save();
  ctx.globalAlpha*=sun.alpha;
- ctx.translate(p.x+sun.x*reach,p.y+sun.y*reach);
+ ctx.translate(x,y);
  ctx.scale(1,.68);
  ctx.rotate((p.rot||0)*Math.PI/2+(p.freeAngle||0));
  ctx.drawImage(mask,-w/2,-w/2,w,w);
@@ -211,17 +219,22 @@ function drawPlantBase(p){
  ctx.restore();
 }
 
-function drawPlantCanopy(p,actor=null,floor=null){
+function drawPlantCanopy(p,actor=null,floor=null,view=null){
  const [, ,radius,kind]=plantTypes.get(p.type);
- const scene=floor?getScene():null;
- const cover=scene&&snowExposed(scene,floor,p.x,p.y)?settledSnow(scene.weather,Date.now()):0;
+ const scene=floor||ctx.canvas===canvas?getScene():null;
+ const wind=ctx.canvas===canvas&&!terrainMotionPreference.matches?sceneWindStrength(scene):0;
+ const scale=(p.scale||1)*treeSizeFactor(p);
+ // The rotated sprite and its full wind offset must fit in the tested bounds.
+ const margin=(Math.SQRT2*(radius+7)+5*Math.abs(wind))*Math.abs(scale);
+ if(plantOutsideView(view,p.x,p.y,margin))return;
+ const snow=floor?settledSnow(scene.weather,Date.now()):0;
+ const cover=snow&&snowExposed(scene,floor,p.x,p.y)?snow:0;
  if(kind==='dead'||kind==='winter'){
   if(cover){beginPlantTransform(p);drawPlantSnow(ctx,0,0,radius*.56,cover,p.x+p.y);ctx.restore();}
   return;
  }
- const actorUnderCanopy=plantTallKinds.has(kind)&&actor&&Math.hypot(actor.x-p.x,actor.y-p.y)<radius*.79*(p.scale||1)*treeSizeFactor(p);
+ const actorUnderCanopy=plantTallKinds.has(kind)&&actor&&Math.hypot(actor.x-p.x,actor.y-p.y)<radius*.79*scale;
  const {image:art,size}=plantCanopyImage(p.type);
- const wind=ctx.canvas===canvas&&!terrainMotionPreference.matches?sceneWindStrength(getScene()):0;
  const phase=performance.now()/1000*2+p.x*.055+p.y*.024;
  beginPlantTransform(p);
  if(actorUnderCanopy)ctx.globalAlpha*=.34;

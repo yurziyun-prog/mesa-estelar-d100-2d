@@ -610,7 +610,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   if(!interior)drawSettledSnow(sc,floor);
   for(const stroke of floor.brushStrokes||[])if(stroke.mesaScatter&&stroke.points?.length)drawMesaScatter(stroke);
   if(!interior&&!isBelow){
-    drawSunShadows(floor);
+    drawSunShadows(floor,brushView);
     drawStructureStorey(sc,floorIdx);
   }
   drawReliefs(floor);
@@ -868,7 +868,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   for(const prop of floor.props)if(overheadDecorations.has(prop.type))drawProp(prop);
   const viewer=activeActor();
   const underCanopy=viewer?.floor===floorIdx&&viewer.sceneId===state.activeSceneId?viewer:null;
-  for(const p of floor.props)if(plantTypes.has(p.type))drawPlantCanopy(p,underCanopy,floor);
+  for(const p of floor.props)if(plantTypes.has(p.type))drawPlantCanopy(p,underCanopy,floor,brushView);
   if(!interior){
     drawBuildingRoofs(floor,floorIdx);
     drawCaveRoofs(floor,floorIdx);
