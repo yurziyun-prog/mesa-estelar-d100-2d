@@ -667,7 +667,7 @@ async function processCloudWorldAction(cloud,id,ref){
   const effect=mapShot!==previousShot?mapShot:creatureStrike!==previousStrike?creatureStrike:null;
   if(effect){
    const {floor:effectFloor,targetFloor,until,...visual}=effect;
-   result.effect={...visual,nonce,floor:actor.floor,...(targetFloor?{targetFloor:state.scenes[sceneId].floors.indexOf(targetFloor)}:{}),
+   result.effect={...visual,nonce:visual.nonce||nonce,floor:actor.floor,...(targetFloor?{targetFloor:state.scenes[sceneId].floors.indexOf(targetFloor)}:{}),
     kind:effect===mapShot?'shot':'melee',at:Date.now()};
   }
   hostActionResults.set(ref.id,result);
@@ -757,19 +757,27 @@ function tickCloudLiveScene(){
   .finally(()=>{cloudLivePending=false;});
 }
 let lastCloudWorldEffect=null;
+function applyCloudWorldEffect(scene,effect,actors){
+ if(!effect?.nonce||Date.now()-effect.at>=8000||!scene.floors[effect.floor])return;
+ const now=performance.now(),fresh=lastCloudWorldEffect?.nonce!==effect.nonce;
+ if(fresh)lastCloudWorldEffect={nonce:effect.nonce,started:now};
+ const started=lastCloudWorldEffect.started;
+ if(now-started>=270||effect.floor!==state.currentFloor&&effect.targetFloor!==state.currentFloor)return;
+ // Scene refreshes can replace the tokens and floor objects during the animation.
+ const visual={...effect,floor:scene.floors[effect.floor],targetFloor:scene.floors[effect.targetFloor],until:started+270};
+ if(effect.kind==='shot')mapShot=visual;
+ else{
+  creatureStrike=visual;
+  const attacker=actors.get(effect.attackerId),target=actors.get(effect.targetId);
+  const dx=effect.x-effect.x0,dy=effect.y-effect.y0;
+  if(attacker?.floor===effect.floor)markBattleMotion(attacker,'melee',dx,dy,effect.tentacle,started);
+  if(effect.hit&&target?.floor===(effect.targetFloor??effect.floor))markBattleMotion(target,'hit',dx,dy,0,started);
+ }
+ if(fresh)playGameSound(effect.kind==='melee'?(effect.energy?'energy':'melee'):effect.energy?'energy':'shot',.29);
+}
 function applyCloudLiveScene(sceneId,data){
  const scene=state.scenes[sceneId];
  if(!scene)return;
- const effect=data.effect;
- if(effect&&effect.nonce!==lastCloudWorldEffect&&Date.now()-effect.at<8000&&scene.floors[effect.floor]){
-  lastCloudWorldEffect=effect.nonce;
-  if(effect.floor===state.currentFloor||effect.targetFloor===state.currentFloor){
-   const visual={...effect,floor:scene.floors[effect.floor],targetFloor:scene.floors[effect.targetFloor],until:performance.now()+270};
-   if(effect.kind==='shot')mapShot=visual;
-   else creatureStrike=visual;
-   playGameSound(effect.kind==='melee'?(effect.energy?'energy':'melee'):effect.energy?'energy':'shot',.29);
-  }
- }
  for(const [floorIndex,doors] of (data.doors||[]).entries()){
   const floor=scene.floors[floorIndex];
   if(!floor)continue;
@@ -839,6 +847,7 @@ function applyCloudLiveScene(sceneId,data){
    }
   }
  }
+ applyCloudWorldEffect(scene,data.effect,actors);
  if(sheetChanged)updateUI();
 }
 function watchCloudLiveScene(cloud,id,sceneId){

@@ -8,9 +8,9 @@ const latestCreatureStrikeByScene=new Map();
 const recentCloudPlayerActivity=new Map();
 
 const tokenBattleMotion=new WeakMap();
-function markBattleMotion(ent,kind,dx=0,dy=0,tentacle=0){
+function markBattleMotion(ent,kind,dx=0,dy=0,tentacle=0,started=performance.now()){
  const length=Math.hypot(dx,dy)||1;
- tokenBattleMotion.set(ent,{kind,dx:dx/length,dy:dy/length,tentacle,started:performance.now()});
+ tokenBattleMotion.set(ent,{kind,dx:dx/length,dy:dy/length,tentacle,started});
 }
 function tokenBattlePose(ent,now){
  const motion=tokenBattleMotion.get(ent);
@@ -179,15 +179,16 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
    (attacker.attrs.FOR+attacker.attrs.DES)));
  const roll=Math.floor(Math.random()*100)+1;
  const targetFloor=attacker.floor===target.floor?null:state.scenes[target.sceneId].floors[target.floor];
- creatureStrike={floor,targetFloor,x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,energy:Boolean(move?.energy),until:now+270};
- latestCreatureStrikeByScene.set(attacker.sceneId,{x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,
-   hit:creatureStrike.hit,energy:creatureStrike.energy,floor:attacker.floor,...(targetFloor?{targetFloor:target.floor}:{}),
-   kind:'melee',nonce:crypto.randomUUID(),at:Date.now()});
- playGameSound(move?.energy?'energy':'melee',.29);
- if(roll<=chance)playGameSound('hit',.24);
  const dx=target.x-attacker.x,dy=target.y-attacker.y;
  const facing=Math.atan2(dy/.85,dx)-(attacker.facingY<0?Math.PI:0);
  const tentacle=creatureIsRooted(attacker)?move?.tentacle||1+(Math.round(facing/(Math.PI/3))+6)%6:0;
+ const strike={x0:attacker.x,y0:attacker.y,x:target.x,y:target.y,hit:roll<=chance,
+   energy:Boolean(move?.energy),attackerId:attacker.id,targetId:target.id,tentacle,nonce:crypto.randomUUID()};
+ creatureStrike={...strike,floor,targetFloor,until:now+270};
+ latestCreatureStrikeByScene.set(attacker.sceneId,{...strike,floor:attacker.floor,...(targetFloor?{targetFloor:target.floor}:{}),
+   kind:'melee',at:Date.now()});
+ playGameSound(move?.energy?'energy':'melee',.29);
+ if(strike.hit)playGameSound('hit',.24);
  markBattleMotion(attacker,'melee',dx,dy,tentacle);
  if(roll<=chance){
    markBattleMotion(target,'hit',target.x-attacker.x,target.y-attacker.y);
