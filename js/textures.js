@@ -537,6 +537,8 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   // Keep the antialiased edge of any point that touches the viewport.
   const pad=2/zoom;
   const brushView={left:left-pad,top:top-pad,right:right+pad,bottom:bottom+pad};
+  const intersectsView=(x1,y1,x2,y2)=>x2>=brushView.left&&x1<=brushView.right&&
+    y2>=brushView.top&&y1<=brushView.bottom;
   const submergedRocks=new Set(),rocksByWater=new Map();
   if(!interior&&!isBelow){
     for(const prop of floor.props){
@@ -665,6 +667,10 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   }
   walls.forEach((w,idx)=>{
     const width=w.width||16,material=w.material||'wallMasonry';
+    // Keep the full grouped strokes above. Only individual wall finishes are culled.
+    const margin=Math.max(24,Math.abs(width)+12);
+    if(!intersectsView(Math.min(w.x1,w.x2)-margin,Math.min(w.y1,w.y2)-margin,
+      Math.max(w.x1,w.x2)+margin,Math.max(w.y1,w.y2)+margin))return;
     const dx=w.x2-w.x1,dy=w.y2-w.y1,length=Math.hypot(dx,dy);
     if(!length)return;
     if(material==='wallBrick')drawMesaBrickWall(w.x1,w.y1,w.x2,w.y2,width);
@@ -722,9 +728,12 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   });
 
   floor.windows.forEach(win => {
+    const halfWidth=Math.abs(win.width||40)/2+6; // Includes the curtain rod.
+    const vertical=win.orient==='v',rx=vertical?10:halfWidth,ry=vertical?halfWidth:10;
+    if(!intersectsView(win.x-rx,win.y-ry,win.x+rx,win.y+ry))return;
     ctx.save();
     ctx.translate(win.x, win.y);
-    if (win.orient === 'v') ctx.rotate(Math.PI / 2);
+    if (vertical) ctx.rotate(Math.PI / 2);
     ctx.fillStyle=win.color||(isRetroFuture(win)?'rgba(55,210,226,.6)':'rgba(135,220,255,.45)');
     ctx.fillRect(-(win.width||40)/2, -8, win.width||40, 16);
     ctx.strokeStyle = ({wood:'#b9875b',stone:'#a7b3b5',castle:'#90939a',brick:'#a65f49',masonry:'#b4bbbc',metal:'#729bab',rust:'#9a6344',sandstone:'#d7b36f'})[win.material] || (isRetroFuture(win) ? '#dba95d' : isArabia(win) ? '#e0a44e' : '#eaf7ff');
@@ -737,6 +746,9 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   });
 
   floor.doors.forEach(d => {
+    // An open hinged door can extend beyond its frame in either direction.
+    const margin=70;
+    if(!intersectsView(d.x-margin,d.y-margin,d.x+margin,d.y+margin))return;
     ctx.save();
     ctx.translate(d.x,d.y);
     if(d.orient==='v') ctx.rotate(Math.PI/2);
