@@ -255,15 +255,20 @@ function selectedCombatCreature(actor){
  return state.entities.includes(target)&&creatureAttackLevelAllowed(actor,target,true)?target:null;
 }
 function targetCreatureAt(actor,x,y){
- let selected=null,distance=Infinity;
- for(const ent of state.entities){
+ const candidates=[],now=performance.now();
+ for(let i=state.entities.length-1;i>=0;i--){
+   const ent=state.entities[i];
    if(ent===actor||!creatureAttackLevelAllowed(actor,ent,true)||!combatCreature(ent))continue;
    const radius=(ent.creature?creatureMapWidth(ent)/2:27)+3;
-   const dx=(x-ent.x)/radius,dy=(y-ent.y+creatureHoverHeight(ent,performance.now()))/radius;
+   const dx=(x-ent.x)/radius,dy=(y-ent.y+creatureHoverHeight(ent,now))/radius;
    const score=dx*dx+dy*dy;
-   if(score<=1&&score<=distance){selected=ent;distance=score;}
+   if(score<=1)candidates.push({ent,score});
  }
- return selected;
+ if(candidates.length<2)return candidates[0]?.ent??null;
+ candidates.sort((a,b)=>a.score-b.score);
+ const floor=state.scenes[actor.sceneId]?.floors[actor.floor];
+ // Keep a blocked target selectable on its own so an attack can explain why it failed.
+ return candidates.find(({ent})=>ent.hp>0&&floor&&!creatureAttackLineBlocked(actor,ent,floor))?.ent??candidates[0].ent;
 }
 function equippedMapGun(actor){
  return [actor.equipment?.hand,actor.equipment?.leftHand].find(weapon=>weapon&&characterHandStyle(weapon)==='gun')||null;
