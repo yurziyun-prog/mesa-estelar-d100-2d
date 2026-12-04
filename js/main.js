@@ -145,6 +145,32 @@ function startFurnitureDrag(ent,wx,wy){
 
 function setupInputs() {
   const rosterDragType='application/x-mesa-roster';
+  function finishPointerGesture() {
+    isDragging=false;
+    isPanning=false;
+    draggingEntity=null;
+    draggingProp=null;
+  }
+  function interruptMapInput() {
+    pressedControls.clear();
+    for(const key of Object.keys(keys))keys[key]=false;
+    swimRightClick=null;
+    buildingPointer=null;
+    tokenPointer=null;
+    if(isDragging){
+      // Discard previews while keeping edits already applied by the drag.
+      if(window.activeBrushStroke?.terrain)delete window.activeBrushStroke.last;
+      window.activeBrushStroke=null;
+      dragStart=null;
+      previewRect=null;
+      draggedObj=null;
+      architectSelectionGesture=null;
+      architectShiftHeld=false;
+      architectCtrlHeld=false;
+    }
+    if(isDragging||draggingEntity||draggingProp)finishEdit();
+    finishPointerGesture();
+  }
   document.getElementById('gmRosterPortrait').addEventListener('dragstart',event=>{
     const id=document.getElementById('gmRosterSelect').value;
     if(state.mode!=='gm'||!id){event.preventDefault();return;}
@@ -234,9 +260,9 @@ function setupInputs() {
     if(binding)keys[binding]=[...pressedControls.values()].includes(binding);
     if(controlBindings.shift==='shift')keys.shift=e.shiftKey;
   });
-  window.addEventListener('blur',()=>{
-    pressedControls.clear();
-    for(const key of Object.keys(keys))keys[key]=false;
+  window.addEventListener('blur',interruptMapInput);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)interruptMapInput();
   });
   canvas.addEventListener('mouseleave',()=>{buildingPointer=null;tokenPointer=null;});
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -389,10 +415,7 @@ function setupInputs() {
       finalizeArchitectDrag(wx, wy, e.shiftKey);
     }
     finishEdit();
-    isDragging = false;
-    isPanning = false;
-    draggingEntity = null;
-    draggingProp = null;
+    finishPointerGesture();
   });
 
   canvas.addEventListener('wheel', e => {
