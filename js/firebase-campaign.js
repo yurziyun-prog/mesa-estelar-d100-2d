@@ -450,7 +450,7 @@ let hostActionChain=Promise.resolve();
 const hostActionResults=new Map();
 
 function cloudActionUsesPosition(action,data){
- return action==='shoot'||action==='interact'&&!data?.loadout&&!data?.riding;
+ return ['shoot','push','trim','dig'].includes(action)||action==='interact'&&!data?.loadout&&!data?.riding;
 }
 
 async function submitCloudWorldAction(action,data){
