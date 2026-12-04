@@ -148,6 +148,16 @@ function openedDoorLeaf(d){
   const hx=d.x+side*half;
   return {x1:hx,y1:d.y,x2:hx,y2:d.y+2*half*swing};
 }
+function nearbyInteractableDoor(floor,actor){
+ let nearest=null,best=58;
+ for(const door of floor.doors){
+  const center=Math.hypot(door.x-actor.x,door.y-actor.y);
+  const leaf=openedDoorLeaf(door);
+  const distance=leaf?Math.min(center,distToSegment(actor.x,actor.y,leaf.x1,leaf.y1,leaf.x2,leaf.y2)):center;
+  if(distance<best){best=distance;nearest=door;}
+ }
+ return nearest;
+}
 const CLOSED_DOOR_RADIUS=24;
 function doorOccupants(entity){
  return state.entities.filter(other=>other.sceneId===entity.sceneId&&other.floor===entity.floor);
@@ -648,11 +658,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(entity.seatPose){standFromSeat(entity);return;}
   if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
-  const door = floor.doors.map(d=>{
-    const leaf=d.open?openedDoorLeaf(d):null;
-    const center=Math.hypot(d.x-entity.x,d.y-entity.y);
-    return {d,distance:leaf?Math.min(center,distToSegment(entity.x,entity.y,leaf.x1,leaf.y1,leaf.x2,leaf.y2)):center};
-  }).filter(hit=>hit.distance<58).sort((a,b)=>a.distance-b.distance)[0]?.d;
+  const door=nearbyInteractableDoor(floor,entity);
   if(toggleNearbyCurtain(floor,entity,door))return;
   if (door) {
     if(door.facilityDoor==='archive'&&!getScene().facility?.archiveOpen){

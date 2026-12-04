@@ -407,7 +407,8 @@ async function submitUnlockedCloudDoor(actor,door,open){
    if(actor.stairClimb||cloudCampaign.transition||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)
     throw Error('door-position-changed');
    if(!cloudDoorPositionIsNear(cloudCampaign.committed,floor,door)){
-    if(Math.hypot(actor.x-door.x,actor.y-door.y)>=58)throw Error('door-position-changed');
+    if(!cloudDoorPositionIsNear(actor,floor,door)||nearbyInteractableDoor(state.scenes[sceneId].floors[floor],actor)!==door)
+     throw Error('door-position-changed');
     await persistCloudCampaignPosition(actor,performance.now());
    }
    if(cloudCampaign.id!==id||activeActor()!==actor||actor.sceneId!==sceneId||actor.floor!==floor)return;
@@ -424,13 +425,14 @@ async function submitUnlockedCloudDoor(actor,door,open){
 function interactCloudDoor(){
  const actor=activeActor(),floor=state.scenes[actor?.sceneId]?.floors[actor?.floor];
  if(!floor||actor.hp<=0||actorIncapacitated(actor)||actor.seatPose||actor.sleepPose)return;
- const door=floor.doors.filter(door=>Math.hypot(door.x-actor.x,door.y-actor.y)<58)
-  .sort((a,b)=>Math.hypot(a.x-actor.x,a.y-actor.y)-Math.hypot(b.x-actor.x,b.y-actor.y))[0];
+ const door=nearbyInteractableDoor(floor,actor);
  if(!door)return false;
  if(mesaPreviewActor){if(!door.lockCode&&!door.keyId&&!door.facilityDoor)interactNearby(actor,null,true);return true;}
  const saved=knownCloudDoors.get(cloudDoorId(actor.sceneId,actor.floor,door));
  // Let the host resolve key, code and facility locks using the real sheet and map.
  if(saved?.locked||door.keyId||door.lockCode||door.facilityDoor)return false;
+ // A hinged leaf may be within reach even outside the direct-write radius.
+ if(!mesaLiveActor&&!cloudDoorPositionIsNear(actor,actor.floor,door))return false;
  if(!saved){
   worldNotice(sessionLabel('O Mestre precisa publicar as portas do mapa.','主持人需要发布地图的门。'));
   return true;
