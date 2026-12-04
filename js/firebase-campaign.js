@@ -446,6 +446,7 @@ let actionSending=false;
 let actionPositionSending=false;
 let cloudMovementWrite=null;
 let cloudWorldActionsReady=false;
+let cloudActionFeedback=null;
 let hostActionChain=Promise.resolve();
 const hostActionResults=new Map();
 
@@ -453,9 +454,18 @@ function cloudActionUsesPosition(action,data){
  return ['shoot','push','trim','dig'].includes(action)||action==='interact'&&!data?.loadout&&!data?.riding;
 }
 
+function clearCloudActionFeedback(){
+ if(!cloudActionFeedback)return;
+ clearTimeout(cloudActionFeedback.timer);
+ const status=document.getElementById('cloudActionStatus');
+ status.hidden=true;
+ status.textContent='';
+ cloudActionFeedback=null;
+}
+
 async function submitCloudWorldAction(action,data){
  const actor=activeActor();
- if(actionSending||cloudPractice||cloudPracticeSwitching||!cloudCampaign.id||!actor)return;
+ if(actionSending||cloudActionFeedback&&!cloudActionFeedback.delayed||cloudPractice||cloudPracticeSwitching||!cloudCampaign.id||!actor)return;
  const syncPosition=cloudActionUsesPosition(action,data);
  if(syncPosition&&(actor.stairClimb||cloudCampaign.transition)){
   worldNotice(sessionLabel('Aguarde a troca de andar para agir.','请等换层完成后再行动。'));
@@ -465,6 +475,17 @@ async function submitCloudWorldAction(action,data){
  const pose=syncPosition?cloudCampaignPosition(actor):null;
  const running=actor.stepRunning===true;
  let masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
+ clearCloudActionFeedback();
+ const status=document.getElementById('cloudActionStatus');
+ const feedback={nonce:crypto.randomUUID(),delayed:false};
+ cloudActionFeedback=feedback;
+ status.hidden=false;
+ status.textContent=sessionLabel('Aguardando resposta do Mestre…','正在等待主持人回应…');
+ feedback.timer=setTimeout(()=>{
+  if(cloudActionFeedback!==feedback)return;
+  feedback.delayed=true;
+  status.textContent=sessionLabel('O Mestre ainda não respondeu. Confira a conexão.','主持人尚未回应，请检查连接。');
+ },8000);
  actionSending=true;
  actionPositionSending=syncPosition;
  try{
@@ -472,7 +493,10 @@ async function submitCloudWorldAction(action,data){
    await cloudMovementWrite;
    if(mesaLiveActor)masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
   }
-  if(cloudCampaign.id!==id||activeActor()?.id!==actor.id)return;
+  if(cloudCampaign.id!==id||activeActor()?.id!==actor.id){
+   if(cloudActionFeedback===feedback)clearCloudActionFeedback();
+   return;
+  }
   const cloud=await connectCloudCampaign();
   const ref=cloudCampaignRef(cloud,id,'actions',actor.id);
   const positionRef=syncPosition?cloudCampaignRef(cloud,id,'positions',actor.id):null;
@@ -490,7 +514,7 @@ async function submitCloudWorldAction(action,data){
      tx.update(positionRef,fields);
     }
    }
-   tx.set(ref,{nonce:crypto.randomUUID(),action,data:position?{...data,positionRevision:revision}:data,sceneId,floor,
+   tx.set(ref,{nonce:feedback.nonce,action,data:position?{...data,positionRevision:revision}:data,sceneId,floor,
     createdAt:cloud.store.serverTimestamp()});
    return Boolean(position);
   });
@@ -499,6 +523,7 @@ async function submitCloudWorldAction(action,data){
    cloudCampaign.committed={...pose,floor};
   }
  }catch(error){
+  if(cloudActionFeedback===feedback)clearCloudActionFeedback();
   worldNotice(error.message==='action-pending'?
    sessionLabel('Aguarde o Mestre processar a ação anterior.','请等待主持人处理上一项动作。'):
    error.message==='action-position-changed'?
@@ -513,12 +538,21 @@ function watchCloudWorldActions(cloud,id){
  const {store,db}=cloud;
  if(guestPage){
   cloudWorldActionsReady=false;
+  let lastResultAt=0;
   stopCloudActionResult=store.onSnapshot(cloudCampaignRef(cloud,id,'actionResults',cloudCampaign.actorId),{includeMetadataChanges:true},snapshot=>{
+   const hadServerResult=cloudWorldActionsReady;
    if(!snapshot.metadata.fromCache)cloudWorldActionsReady=true;
    const result=snapshot.data();
    const actor=activeActor();
    if(!actor||!result)return;
    const resultAt=campaignTimestamp(result.at);
+   if(!snapshot.metadata.fromCache){
+    // Older Master clients send a timestamp without the action nonce.
+    const matches=cloudActionFeedback&&(result.nonce?result.nonce===cloudActionFeedback.nonce:
+     hadServerResult&&resultAt>lastResultAt);
+    if(matches)clearCloudActionFeedback();
+    lastResultAt=Math.max(lastResultAt,resultAt);
+   }
    const appliedLoadout=result.loadoutChanged&&resultAt&&resultAt<=cloudCampaign.loadoutResultAt;
    if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
     const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
@@ -550,7 +584,7 @@ function watchCloudWorldActions(cloud,id){
     cloudCampaign.loadoutResultAt=resultAt;
     saveCloudLocalLoadout(actor);
    }else updateUI();
-   if(result.notice&&Date.now()-(result.at?.toMillis()||0)<15000)worldNotice(result.notice);
+   if(!cloudActionFeedback&&result.notice&&Date.now()-resultAt<15000)worldNotice(result.notice);
   },()=>{});
   return;
  }
@@ -699,7 +733,7 @@ async function processCloudWorldAction(cloud,id,ref){
   }
   if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
   if(!inspection)tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
-  tx.set(resultRef,{notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
+  tx.set(resultRef,{nonce,notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
    ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
     equipmentLights:result.equipmentLights,wearableColors:result.wearableColors||{},hunger:result.hunger??null}:{}),at:store.serverTimestamp()});
@@ -861,6 +895,7 @@ function watchCloudLiveScene(cloud,id,sceneId){
 }
 
 function stopCloudCampaign(){
+ clearCloudActionFeedback();
  guestAppearanceKey=null;
  stopCloudActions?.();stopCloudActions=null;
  stopCloudActionResult?.();stopCloudActionResult=null;
