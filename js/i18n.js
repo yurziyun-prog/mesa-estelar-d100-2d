@@ -151,6 +151,11 @@ Térreo|一楼
 Centralizar mapa|地图居中
 Centralizar personagem|角色居中
 Mover mapa|移动地图
+Mover personagem|移动角色
+Mover para cima|向上移动
+Mover para baixo|向下移动
+Mover para a esquerda|向左移动
+Mover para a direita|向右移动
 Arraste para mover a câmera|拖动鼠标平移镜头
 Cria outro mapa vazio e mantém o mapa atual.|另建一张空地图，保留当前地图。
 Altera apenas o terreno base e suas dimensões. Construções, pinturas, objetos e personagens ficam onde estão.|仅调整基础地形及其尺寸。建筑、笔刷地形、物件和角色都留在原位。

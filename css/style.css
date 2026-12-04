@@ -679,6 +679,35 @@ body:not(.personal-workshop) .workshop-share,
 .player-mode-tabs .mode-btn[aria-current="page"] {background:#295480;color:#fff}
 
 #compactPlayerPanels,#compactPanelBackdrop,#compactPlayerFeedback {display:none}
+#touchMovement {display:none}
+@media (any-pointer: coarse) {
+  .guest-player #touchMovement {
+    position:absolute;
+    bottom:10px;
+    inset-inline-start:10px;
+    display:grid;
+    grid-template-columns:repeat(3,44px);
+    grid-template-areas:". up ." "left down right";
+    gap:4px;
+    pointer-events:none;
+  }
+  .guest-player [data-open-player-panel]:not([data-open-player-panel=""]) #touchMovement {display:none}
+  #touchMovement button {
+    min-height:44px;
+    border:1px solid #8794a5;
+    border-radius:9px;
+    background:rgba(14,17,23,.85);
+    color:var(--text);
+    font-size:17px;
+    pointer-events:auto;
+    touch-action:none;
+  }
+  #touchMovement button:active {border-color:var(--gold);color:var(--gold);background:var(--bg-dark)}
+  #touchMovement [data-direction="arrowup"] {grid-area:up}
+  #touchMovement [data-direction="arrowleft"] {grid-area:left}
+  #touchMovement [data-direction="arrowdown"] {grid-area:down}
+  #touchMovement [data-direction="arrowright"] {grid-area:right}
+}
 @media (max-width: 960px) {
   .guest-player {height:100dvh}
   .guest-player > header {

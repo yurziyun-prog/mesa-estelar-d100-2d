@@ -150,8 +150,32 @@ function releaseMapKeys() {
   for(const key of Object.keys(keys))keys[key]=false;
 }
 
+function releaseMapControl(source) {
+  const binding=pressedControls.get(source);
+  pressedControls.delete(source);
+  if(binding)keys[binding]=[...pressedControls.values()].includes(binding);
+}
+
+function setupTouchMovement() {
+  const pad=document.getElementById('touchMovement');
+  pad.addEventListener('contextmenu',event=>event.preventDefault());
+  pad.addEventListener('pointerdown',event=>{
+    const button=event.target.closest('button[data-direction]');
+    if(!button||event.button!==0||!guestToken||!activeActor()||document.querySelector('dialog[open]'))return;
+    const direction=button.dataset.direction;
+    pad.setPointerCapture(event.pointerId);
+    pressedControls.set(event.pointerId,direction);
+    keys[direction]=true;
+    event.preventDefault();
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    pad.addEventListener(type,event=>releaseMapControl(event.pointerId));
+  }
+}
+
 function setupInputs() {
   const rosterDragType='application/x-mesa-roster';
+  if(guestPage)setupTouchMovement();
   function finishPointerGesture() {
     isDragging=false;
     isPanning=false;
@@ -261,9 +285,7 @@ function setupInputs() {
   });
 
   window.addEventListener('keyup', e=>{
-    const binding=pressedControls.get(e.code);
-    pressedControls.delete(e.code);
-    if(binding)keys[binding]=[...pressedControls.values()].includes(binding);
+    releaseMapControl(e.code);
     if(controlBindings.shift==='shift')keys.shift=e.shiftKey;
   });
   window.addEventListener('blur',interruptMapInput);
