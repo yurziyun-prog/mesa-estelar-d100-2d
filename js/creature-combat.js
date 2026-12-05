@@ -254,12 +254,15 @@ function moveCreatureToward(attacker,dx,dy,distance,elapsed){
  return false;
 }
 const creatureBehaviour=new WeakMap();
+const creatureLastSeen=new WeakMap();
 const creatureHungerClock=new WeakMap();
+const creatureSearchTimeout=2500;
 
 function noteCreatureAttacked(creature,attacker,damage=0){
  if(!combatCreature(creature)||creature===attacker)return;
  const now=performance.now();
  const previous=creatureBehaviour.get(creature);
+ if(creatureLastSeen.get(creature)?.target!==attacker)creatureLastSeen.delete(creature);
  const fleeUntil=creature.attitude!=='Hostil'&&creature.hp>0&&damage>0&&(creature.hp<=creature.maxHp*.25||damage>=creature.maxHp*.4)
    ?now+6500:previous?.fleeUntil||0;
  creatureBehaviour.set(creature,{target:attacker,provokedUntil:now+11000,fleeUntil});
@@ -363,6 +366,20 @@ function forageCreature(attacker,fruit,elapsed){
  saveBank(true);
 }
 
+function followLastSeenCreatureTarget(attacker,actors,players,floor,now,elapsed){
+ const seen=creatureLastSeen.get(attacker);
+ if(!seen)return;
+ const {target,x,y}=seen,dx=x-attacker.x,dy=y-attacker.y,distance=Math.hypot(dx,dy);
+ if(now>=seen.until||distance<=4||seen.floor!==floor||seen.attitude!==attacker.attitude||
+    target.hp<=0||!actors.includes(target)||target.type==='pc'&&!players.includes(target)||
+    !creatureAttackLevelAllowed(attacker,target)){
+   creatureLastSeen.delete(attacker);
+   return;
+ }
+ // Walk to the last observed position without aiming at or attacking the hidden target.
+ moveCreatureToward(attacker,dx,dy,distance,elapsed);
+}
+
 function updateCreatureAutonomy(elapsed){
  const liveHost=!guestPage&&Boolean(cloudCampaign.id);
  if(!liveHost&&(state.mode==='architect'||document.querySelector('dialog[open]')))return;
@@ -424,7 +441,20 @@ function updateCreatureAutonomy(elapsed){
        else creatureHungerClock.set(attacker,seconds);
      }
      const behaviour=chooseCreatureBehaviour(attacker,actors,rooted?rootedPlayers:players,floor,now);
-     if(!behaviour)continue;
+     if(!behaviour){
+       if(!rooted)followLastSeenCreatureTarget(attacker,actors,players,floor,now,elapsed);
+       continue;
+     }
+     const {target}=behaviour;
+     const hostile=attacker.attitude==='Hostil';
+     const provoked=creatureBehaviour.get(attacker)?.provokedUntil??now;
+     const searchUntil=hostile?now+creatureSearchTimeout:Math.min(provoked,now+creatureSearchTimeout);
+     if(!rooted&&target?.floor===index&&!behaviour.flee&&!behaviour.hunt&&searchUntil>now){
+       const seen=creatureLastSeen.get(attacker)||{};
+       seen.target=target;seen.x=target.x;seen.y=target.y;
+       seen.floor=floor;seen.attitude=attacker.attitude;seen.until=searchUntil;
+       creatureLastSeen.set(attacker,seen);
+     }else creatureLastSeen.delete(attacker);
      if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
      else if(behaviour.flee){
        if(!fleeCreature(attacker,behaviour.target,elapsed))
