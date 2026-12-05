@@ -167,7 +167,7 @@ function addMesaScatterPoint(floor,x,y,isDrag,size,id){
 }
 
 const mesaScatterCache=new WeakMap();
-function drawMesaScatter(stroke){
+function drawMesaScatter(stroke,view){
  let cached=mesaScatterCache.get(stroke);
  if(!cached||cached.points!==stroke.points||cached.count!==stroke.points.length){
    const margin=stroke.size/2+32;
@@ -176,16 +176,22 @@ function drawMesaScatter(stroke){
      left=Math.min(left,x-margin);top=Math.min(top,y-margin);
      right=Math.max(right,x+margin);bottom=Math.max(bottom,y+margin);
    }
-   const w=right-left,h=bottom-top,scale=Math.min(1,2048/Math.max(w,h));
+   cached={left,top,right,bottom,points:stroke.points,count:stroke.points.length};
+   mesaScatterCache.set(stroke,cached);
+ }
+ const {left,top,right,bottom}=cached;
+ if(view&&(right<view.left||left>view.right||bottom<view.top||top>view.bottom))return;
+ const w=right-left,h=bottom-top;
+ if(!cached.image){
+   const scale=Math.min(1,2048/Math.max(w,h));
    const image=document.createElement('canvas');
    image.width=Math.ceil(w*scale);image.height=Math.ceil(h*scale);
    const layer=image.getContext('2d');layer.scale(scale,scale);
    drawMesaScatterPattern(layer,{...stroke.mesaScatter,tam:stroke.size/32,dens:.45,
      pts:stroke.points.map(({x,y})=>[(x-left)/32,(y-top)/32])});
-   cached={image,left,top,w,h,points:stroke.points,count:stroke.points.length};
-   mesaScatterCache.set(stroke,cached);
+   cached.image=image;
  }
- ctx.drawImage(cached.image,cached.left,cached.top,cached.w,cached.h);
+ ctx.drawImage(cached.image,left,top,w,h);
 }
 
 function initMesaImports(){

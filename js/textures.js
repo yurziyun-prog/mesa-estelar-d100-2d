@@ -623,7 +623,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   }
   for(const area of floor.areas)if(!isStackedArea(area))drawArea(area);
   if(!interior)drawSettledSnow(sc,floor);
-  for(const stroke of floor.brushStrokes||[])if(stroke.mesaScatter&&stroke.points?.length)drawMesaScatter(stroke);
+  for(const stroke of floor.brushStrokes||[])if(stroke.mesaScatter&&stroke.points?.length)drawMesaScatter(stroke,brushView);
   if(!interior&&!isBelow){
     drawSunShadows(floor,brushView);
     drawStructureStorey(sc,floorIdx);
