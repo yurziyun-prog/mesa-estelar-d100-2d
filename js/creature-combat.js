@@ -272,8 +272,9 @@ function noteCreatureAttacked(creature,attacker,damage=0){
  const now=performance.now();
  const previous=creatureBehaviour.get(creature);
  if(creatureLastSeen.get(creature)?.target!==attacker)creatureLastSeen.delete(creature);
- const fleeUntil=creature.attitude!=='Hostil'&&creature.hp>0&&damage>0&&(creature.hp<=creature.maxHp*.25||damage>=creature.maxHp*.4)
-   ?now+6500:previous?.fleeUntil||0;
+ const injured=creature.hp>0&&damage>0&&(creature.hp<=creature.maxHp*.25||damage>=creature.maxHp*.4);
+ const fleeUntil=creature.attitude==='Hostil'?0:injured?now+6500:
+   (previous?.target===attacker?previous.fleeUntil:0);
  creatureBehaviour.set(creature,{target:attacker,provokedUntil:now+11000,fleeUntil});
 }
 
@@ -332,16 +333,17 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
  const memory=creatureBehaviour.get(attacker);
  const threat=memory?.target;
  const neutral=attacker.attitude==='Neutro';
- if(threat&&threat.hp>0&&creatureAttackLevelAllowed(attacker,threat)){
-   const rooted=creatureIsRooted(attacker);
+ if(threat?.hp>0&&memory.provokedUntil>now&&
+    (threat.type==='pc'?players.includes(threat):state.entities.includes(threat))&&
+    creatureAttackLevelAllowed(attacker,threat)){
    const distance=Math.hypot(threat.x-attacker.x,threat.y-attacker.y);
-   const reach=creatureAttackReach(attacker);
-   const canRetreat=!rooted&&attacker.floor===threat.floor;
-   if(canRetreat&&memory.fleeUntil>now&&distance<=300)return {target:threat,flee:true};
-   const maxDistance=rooted||attacker.floor!==threat.floor?reach:300;
-   if(memory.provokedUntil>now&&distance<=maxDistance&&!creatureAttackLineBlocked(attacker,threat,floor)){
-     const outnumbered=neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players);
-     return {target:threat,flee:canRetreat&&outnumbered};
+   const canRetreat=!creatureIsRooted(attacker)&&attacker.floor===threat.floor;
+   const maxDistance=canRetreat?300:creatureAttackReach(attacker);
+   if(distance<=maxDistance&&!creatureAttackLineBlocked(attacker,threat,floor)){
+     const frightened=attacker.attitude!=='Hostil'&&memory.fleeUntil>now;
+     const flee=canRetreat&&(frightened||
+       neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players));
+     return {target:threat,flee};
    }
  }
  if(attacker.attitude==='Hostil'){
