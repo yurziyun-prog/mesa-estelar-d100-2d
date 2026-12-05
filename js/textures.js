@@ -528,6 +528,21 @@ function clipLowerFloorUnderSlabs(sc,floorIdx){
  return true;
 }
 
+function orderedGroundProps(floor,submergedRocks){
+  const props=floor.props.filter(prop=>!submergedRocks.has(prop)&&!overheadDecorations.has(prop.type));
+  const heights=floor.reliefs?.length?new Map():null;
+  const height=prop=>{
+    let value=heights.get(prop);
+    if(value===undefined){
+      value=reliefAt(floor,prop.x,prop.y);
+      heights.set(prop,value);
+    }
+    return value;
+  };
+  return props.sort((a,b)=>(a.baseMetres||0)-(b.baseMetres||0)||
+    (heights?height(a)-height(b):0)||a.y-b.y);
+}
+
 function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   const floor = sc.floors[floorIdx];
   if (!floor) return;
@@ -813,8 +828,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   const liftOffset=p=>p.type==='hoverLift'&&liftViewer?.floor===floorIdx&&Math.hypot(liftViewer.x-p.x,liftViewer.y-p.y)<28?
     liftVisualOffset(liftViewer):0;
   for(const {prop} of remoteLifts(sc,floorIdx))drawProp({...prop,y:prop.y-liftOffset(prop)});
-  [...floor.props].sort((a,b)=>(a.baseMetres||0)-(b.baseMetres||0)||reliefAt(floor,a.x,a.y)-reliefAt(floor,b.x,b.y)||(a.y-b.y)).forEach(p => {
-    if(submergedRocks.has(p)||overheadDecorations.has(p.type))return;
+  orderedGroundProps(floor,submergedRocks).forEach(p => {
     if(p.type==='fishSchool')drawFishSchool(p,floor);
     else if(plantTypes.has(p.type))drawPlantBase(p);
     else{drawProp({...p,y:p.y-(p.baseMetres||0)*7-liftOffset(p)});drawFireEffect(p);}
