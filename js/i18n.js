@@ -152,6 +152,7 @@ Centralizar mapa|地图居中
 Centralizar personagem|角色居中
 Mover mapa|移动地图
 Mover personagem|移动角色
+Interagir|互动
 Mover para cima|向上移动
 Mover para baixo|向下移动
 Mover para a esquerda|向左移动

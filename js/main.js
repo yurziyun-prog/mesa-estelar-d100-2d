@@ -171,6 +171,10 @@ function setupTouchMovement() {
   for(const type of ['pointerup','pointercancel','lostpointercapture']){
     pad.addEventListener(type,event=>releaseMapControl(event.pointerId));
   }
+  document.getElementById('touchInteract').addEventListener('click',()=>{
+    const actor=activeActor();
+    if(guestToken&&actor?.sceneId===state.activeSceneId&&!document.querySelector('dialog[open]'))guestCommand('interact');
+  });
 }
 
 function setupInputs() {

@@ -679,7 +679,7 @@ body:not(.personal-workshop) .workshop-share,
 .player-mode-tabs .mode-btn[aria-current="page"] {background:#295480;color:#fff}
 
 #compactPlayerPanels,#compactPanelBackdrop,#compactPlayerFeedback {display:none}
-#touchMovement {display:none}
+#touchMovement,#touchInteract {display:none}
 @media (any-pointer: coarse) {
   .guest-player #touchMovement {
     position:absolute;
@@ -691,8 +691,15 @@ body:not(.personal-workshop) .workshop-share,
     gap:4px;
     pointer-events:none;
   }
-  .guest-player [data-open-player-panel]:not([data-open-player-panel=""]) #touchMovement {display:none}
-  #touchMovement button {
+  .guest-player #touchInteract {
+    display:block;
+    position:absolute;
+    bottom:10px;
+    inset-inline-end:10px;
+    padding:0 12px;
+  }
+  .guest-player [data-open-player-panel]:not([data-open-player-panel=""]) :is(#touchMovement,#touchInteract) {display:none}
+  #touchMovement button,#touchInteract {
     min-height:44px;
     border:1px solid #8794a5;
     border-radius:9px;
@@ -702,7 +709,7 @@ body:not(.personal-workshop) .workshop-share,
     pointer-events:auto;
     touch-action:none;
   }
-  #touchMovement button:active {border-color:var(--gold);color:var(--gold);background:var(--bg-dark)}
+  #touchMovement button:active,#touchInteract:active {border-color:var(--gold);color:var(--gold);background:var(--bg-dark)}
   #touchMovement [data-direction="arrowup"] {grid-area:up}
   #touchMovement [data-direction="arrowleft"] {grid-area:left}
   #touchMovement [data-direction="arrowdown"] {grid-area:down}
