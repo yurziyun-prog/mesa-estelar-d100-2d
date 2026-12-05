@@ -282,16 +282,22 @@ function attackMapCreature(actor,floor,target,{allowUnarmed=false}={}){
  if(name){
   const data=characterItems[name].data;
   const move={name,damage:data.dano,penetration:Number(data.penetracao)||0,energy:true};
-  if(!creatureMeleeAttack(actor,target,floor,performance.now(),move)){
-   worldNotice(sessionLabel('Aproxime-se do alvo ou aguarde o próximo ataque.','请靠近目标，或等待下次攻击。'));
-  }
-  return;
+  return tryMapMeleeAttack(actor,floor,target,move);
  }
  const gun=equippedMapGun(actor);
  if(gun||!allowUnarmed)fireAtCreature(actor,floor,target,gun);
- else if(!creatureMeleeAttack(actor,target,floor,performance.now())){
-  worldNotice(sessionLabel('Aproxime-se para atacar.','请靠近目标再攻击。'));
- }
+ else tryMapMeleeAttack(actor,floor,target);
+}
+function tryMapMeleeAttack(actor,floor,target,move){
+ if(target.hp<=0){worldNotice('Criatura já derrotada.');return;}
+ if(actor.hp<=0){worldNotice('Personagem caído. O Mestre pode restaurar seus PV.');return;}
+ if(actorIncapacitated(actor)){worldNotice(exertionMessage(actor));return;}
+ if(creatureMeleeAttack(actor,target,floor,performance.now(),move))return;
+ const obstacle=creatureMeleeObstacle(actor,target,floor);
+ if(obstacle==='level')worldNotice(sessionLabel('O alvo está em outro andar ou fora da sua altura de ataque.','目标在另一层或超出攻击高度。'));
+ else if(obstacle==='reach')worldNotice(sessionLabel('Aproxime-se para atacar.','请靠近目标再攻击。'));
+ else if(obstacle==='cover')worldNotice(sessionLabel('Um obstáculo bloqueia o alvo.','有障碍物挡住了目标。'));
+ else worldNotice(sessionLabel('Aguarde para atacar novamente.','还没准备好再次攻击。'));
 }
 function useMapFireButton(){
  const actor=activeActor();
@@ -305,7 +311,10 @@ function fireAtCreature(actor,floor,target,weapon){
  if(target.hp<=0){worldNotice('Criatura já derrotada.');return true;}
  if(actor.hp<=0){worldNotice('Personagem caído. O Mestre pode restaurar seus PV.');return true;}
  if(!weapon){worldNotice('Equipe uma arma de disparo.');return true;}
- if(!creatureAttackLevelAllowed(actor,target,true))return true;
+ if(!creatureAttackLevelAllowed(actor,target,true)){
+  worldNotice(sessionLabel('O alvo não está em um andar acessível para esse disparo.','当前楼层无法射击该目标。'));
+  return true;
+ }
  const altitude=actor.floor===target.floor?0:LEVEL_METRES*MAP_UNITS_PER_METER;
  if(!shotWithinMapRange(Math.hypot(target.x-actor.x,target.y-actor.y,altitude),weapon))return true;
  if(creatureAttackLineBlocked(actor,target,floor)){worldNotice('Uma parede bloqueia o alvo.');return true;}

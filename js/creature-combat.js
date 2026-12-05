@@ -170,9 +170,13 @@ function setCreatureAutonomy(enabled){
  refreshCreatureCombatControls();
 }
 
+function creatureMeleeObstacle(attacker,target,floor){
+ if(!creatureAttackLevelAllowed(attacker,target))return 'level';
+ if(Math.hypot(target.x-attacker.x,target.y-attacker.y)>creatureAttackReach(attacker))return 'reach';
+ return creatureAttackLineBlocked(attacker,target,floor)?'cover':null;
+}
 function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
- if(attacker.hp<=0||target.hp<=0||!creatureAttackLevelAllowed(attacker,target)||Math.hypot(target.x-attacker.x,target.y-attacker.y)>creatureAttackReach(attacker)||
-   creatureAttackLineBlocked(attacker,target,floor))return false;
+ if(attacker.hp<=0||target.hp<=0||creatureMeleeObstacle(attacker,target,floor))return false;
  if((creatureAttackReady.get(attacker)||0)>now||!canStartStressedAttack(attacker))return false;
  creatureAttackReady.set(attacker,now+1800);
  const chance=Math.max(5,Math.min(95,attacker.skillsD100?.find(s=>(move?.skill?s.name===move.skill:/combate desarmado/i.test(s.name))&&Number.isFinite(s.total))?.total||

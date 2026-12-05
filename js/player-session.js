@@ -196,7 +196,8 @@ function performPlayerCommand(peer,action,data){
  }
  if(!['buy','interact','equip','shoot','push','inspect','trim','dig','jump','hen'].includes(action)||actor.hp<=0&&action!=='buy')return false;
  if(actorIncapacitated(actor)){if(!peer.cloud)playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
- const previousNotice=document.getElementById('worldActionStatus').textContent;
+ const notice=document.getElementById('worldActionStatus');
+ const previousNotice=notice.textContent;
  let result;
  const perform=()=>{
   const floor=getScene().floors[actor.floor];
@@ -223,18 +224,22 @@ function performPlayerCommand(peer,action,data){
    }
   }
   if(action==='shoot'&&!actor.sleepPose&&!actor.seatPose&&!liftRides.has(actor)){
-   const target=state.entities.find(ent=>ent.id===data.target&&ent.type!=='pc'&&
-     combatCreature(ent)&&creatureAttackLevelAllowed(actor,ent,true));
+   const target=state.entities.find(ent=>ent.id===data.target&&ent!==actor&&ent.type!=='pc'&&
+     ent.sceneId===actor.sceneId&&combatCreature(ent));
    if(target)attackMapCreature(actor,floor,target,{allowUnarmed:Boolean(peer.cloud)});
+   else worldNotice(sessionLabel('Alvo indisponível neste cenário.','该目标在当前场景中不可用。'));
   }
  };
  // Practice already uses the local player view. Restoring a host view here
  // would undo camera and floor changes made by interactions such as stairs.
- if(peer.practice)perform();
- else inActorSession(actor,perform);
- const notice=document.getElementById('worldActionStatus');
- const text=action==='buy'?(result?sessionLabel('Compra salva.','购买已保存。'):sessionLabel('Compra não concluída.','购买未完成。')):notice.textContent!==previousNotice?notice.textContent:'';
- notice.textContent=previousNotice;
+ let text;
+ try{
+  if(action==='shoot')notice.textContent='';
+  if(peer.practice)perform();
+  else inActorSession(actor,perform);
+  text=action==='buy'?(result?sessionLabel('Compra salva.','购买已保存。'):sessionLabel('Compra não concluída.','购买未完成。')):
+    action==='shoot'||notice.textContent!==previousNotice?notice.textContent:'';
+ }finally{notice.textContent=previousNotice;}
  if(peer.cloud){peer.notice=text;if(peer.practice&&text)worldNotice(text);if(action!=='inspect')updateUI();return true;}
  if(text)playerBus.postMessage({type:'notice',to:peer.client,text});
  playerDirty=true;
