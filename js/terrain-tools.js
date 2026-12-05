@@ -419,6 +419,31 @@ const terrainMotionKinds=new Map([
   ['lava','lava'],['lavaAbyss','lava']
 ]);
 
+function drawGrassMotion(mat,left,top,right,bottom,cell,time){
+  ctx.strokeStyle=mat==='grassDry'?'rgba(236,212,128,.38)':'rgba(160,209,113,.42)';
+  ctx.lineWidth=1.2;
+  const firstCol=Math.floor(left/cell),firstRow=Math.floor(top/cell);
+  // Separate neighboring columns so overlapping tufts keep their original opacity.
+  for(let offsetCol=0;offsetCol<2;offsetCol++){
+    ctx.beginPath();
+    for(let row=firstRow;row*cell<bottom;row++){
+      for(let col=firstCol+offsetCol;col*cell<right;col+=2){
+        const seed=Math.sin(col*127.1+row*311.7)*43758.5453;
+        const n=seed-Math.floor(seed);
+        const px=(col+.12+n*.62)*cell,py=(row+.12+(n*7%1)*.62)*cell;
+        const phase=px*.018+py*.012;
+        const wind=Math.sin(time*2.2-phase);
+        for(let offset=-3;offset<=3;offset+=3){
+          const blade=7+Math.abs(offset)*.6;
+          ctx.moveTo(px+offset,py);
+          ctx.quadraticCurveTo(px+offset+wind*1.2,py-blade*.58,px+offset*1.5+wind*4,py-blade);
+        }
+      }
+    }
+    ctx.stroke();
+  }
+}
+
 function drawTerrainMotion(mat,x,y,w,h,flow=0,water=null){
   const kind=terrainMotionKinds.get(mat);
   if(!kind||ctx.canvas!==canvas||terrainMotionPreference.matches)return;
@@ -457,6 +482,11 @@ function drawTerrainMotion(mat,x,y,w,h,flow=0,water=null){
   }
   const cell=(kind==='grass'?29:52)*Math.max(1,Math.ceil(.8/zoom));
   ctx.lineCap='round';
+  if(kind==='grass'){
+    drawGrassMotion(mat,left,top,right,bottom,cell,time);
+    ctx.restore();
+    return;
+  }
   for(let row=Math.floor(top/cell);row*cell<bottom;row++){
     for(let col=Math.floor(left/cell);col*cell<right;col++){
       const seed=Math.sin(col*127.1+row*311.7)*43758.5453;
@@ -465,15 +495,7 @@ function drawTerrainMotion(mat,x,y,w,h,flow=0,water=null){
       const phase=px*.018+py*.012;
       const wind=Math.sin(time*2.2-phase);
       ctx.beginPath();
-      if(kind==='grass'){
-        ctx.strokeStyle=mat==='grassDry'?'rgba(236,212,128,.38)':'rgba(160,209,113,.42)';
-        ctx.lineWidth=1.2;
-        for(const offset of [-3,0,3]){
-          const blade=7+Math.abs(offset)*.6;
-          ctx.moveTo(px+offset,py);
-          ctx.quadraticCurveTo(px+offset+wind*1.2,py-blade*.58,px+offset*1.5+wind*4,py-blade);
-        }
-      }else if(kind==='river'){
+      if(kind==='river'){
         const travel=(time*.48*(water?.speed??1)+n)%1;
         const distance=(travel-.5)*cell;
         const dx=Math.cos(flow),dy=Math.sin(flow);
