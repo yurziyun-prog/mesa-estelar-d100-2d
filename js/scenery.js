@@ -167,8 +167,8 @@ function rayWallDistance(x,y,dx,dy,wall,radius){
  return range>0&&along>=0&&along<=1?Math.min(range,radius):radius;
 }
 
-function lightOccluders(floor){
- const walls=[...floor.walls];
+function lightOccluders(floor,includeProps=true){
+ const walls=includeProps?[...floor.walls]:floor.walls.filter(wall=>!wall.source);
  for(const cave of floor.caves||[]){
    for(const [a,b] of caveWallPieces(cave,true))walls.push({x1:a.x,y1:a.y,x2:b.x,y2:b.y});
  }
@@ -193,6 +193,7 @@ function lightOccluders(floor){
      }
    }
  }
+ if(!includeProps)return walls;
  for(const prop of floor.props){
    const r=scenerySolidRadius(prop.type)||plantTrunkRadius(prop.type);
    if(!r)continue;
@@ -532,7 +533,7 @@ function sightWallsWithOpenings(walls,openings){
 }
 
 function slabSightLimit(slabs,x,y,dx,dy){
- const spans=[];
+ let limit=0,separateSpans;
  const parallelX=Math.abs(dx)<1e-9,parallelY=Math.abs(dy)<1e-9;
  for(const slab of slabs){
    const left=slab.x,right=left+slab.w,top=slab.y,bottom=top+slab.h;
@@ -549,10 +550,13 @@ function slabSightLimit(slabs,x,y,dx,dy){
      const a=(top-y)/dy,b=(bottom-y)/dy;
      start=Math.max(start,Math.min(a,b));end=Math.min(end,Math.max(a,b));
    }
-   if(end>=start)spans.push([start,end]);
+   if(!(end>=start))continue;
+   if(start<=limit+.01)limit=Math.max(limit,end);
+   else (separateSpans??=[]).push([start,end]);
  }
- let limit=0;
- for(const [start,end] of spans.sort((a,b)=>a[0]-b[0])){
+ // Most rays start inside a slab and can extend it without sorting intervals.
+ if(!separateSpans)return limit;
+ for(const [start,end] of separateSpans.sort((a,b)=>a[0]-b[0])){
    if(start>limit+.01)break;
    limit=Math.max(limit,end);
  }
@@ -582,7 +586,7 @@ function indoorSightPolygon(floor,actor){
    ...(floor.windows||[]).map(window=>({opening:window,width:window.width||40,pass:!window.curtain?.closed}))
  ].map(item=>({...item,edge:sightOpeningEdge(item.opening,item.width)}));
  const nearbyOpenings=nearbySightOpenings(openings,x,y);
- const solid=sightWallsWithOpenings(lightOccluders(floor).filter(wall=>!wall.source),openings);
+ const solid=sightWallsWithOpenings(lightOccluders(floor,false),openings);
  const walls=[...solid,...openings.map(item=>item.edge)];
  const rim=12;
  const wallRim=slabs.map(a=>({x:a.x-rim,y:a.y-rim,w:a.w+2*rim,h:a.h+2*rim}));
@@ -656,7 +660,7 @@ function computeExteriorSightThroughOpenings(floor,actor){
  const {x,y}=actor;
  const nearbyOpenings=nearbySightOpenings(openings,x,y);
  if(!nearbyOpenings.length)return [];
- const solid=sightWallsWithOpenings(lightOccluders(floor).filter(w=>!w.source),openings);
+ const solid=sightWallsWithOpenings(lightOccluders(floor,false),openings);
  const walls=solid.concat(openings.map(item=>item.edge));
  const nearest=(x,y,dx,dy,limit)=>walls.reduce((r,w)=>rayWallDistance(x,y,dx,dy,w,r),limit);
  const views=[];
