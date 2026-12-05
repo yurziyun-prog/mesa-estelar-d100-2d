@@ -127,6 +127,12 @@ function stairPathBlocked(floor,stair){
         &&Math.abs(x-o.x)<o.w/2+8&&Math.abs(y-o.y)<o.h/2+8);
  });
 }
+function stairApproachBlocked(floor,stair,actor){
+ return crossesWall(floor,actor.x,actor.y,stair.x,stair.y);
+}
+function reportBlockedStair(){
+ worldNotice(sessionLabel('O acesso à escada está bloqueado.','楼梯入口被挡住了。'));
+}
 function safeStairArrival(scene,targetIndex,x,y,offset,stair=null,ignoreId=null){
  const floor=scene.floors[targetIndex];
  // 出梯位置根据目标楼层确定：下楼时抵达台阶底部，上楼时离开洞口边缘。
@@ -260,6 +266,15 @@ function transferOnStair(ent,stair,automatic=false){
  const now=performance.now();
  if(automatic && now<(ent.stairCooldown||0))return false;
  const originFloor=ent.floor;
+ const floor=scene.floors[originFloor];
+ if(stairPathBlocked(floor,stair)||!automatic&&stairApproachBlocked(floor,stair,ent)){
+  reportBlockedStair();
+  return false;
+ }
+ if(!automatic&&stairBusyForEntity(ent,stair)){
+  worldNotice(sessionLabel('Aguarde a outra pessoa sair da escada.','请等其他人离开楼梯。'));
+  return false;
+ }
  const target=counterpart.index;
  if(!stairRoofHatchAccessible(scene.floors[target],counterpart.stair)){
   logEvent('⚠️ 目标楼层的屋顶没有楼梯出口。请让建筑师添加 Alçapão。');
@@ -324,19 +339,9 @@ function stairEntryAllowed(stair,ent,dx,dy){
  if(stair.dir==='down')return localY>=-65&&localY<=12&&movement.y>.45&&movement.y>=Math.abs(movement.x)*.65;
  return localY>=22&&localY<=65&&movement.y<-.55;
 }
-function beginStairClimb(ent,stair,dx,dy){
- if(!cloudCanUseStair(ent,stair))return false;
- if(ent.stairClimb||performance.now()<(ent.stairCooldown||0))return false;
- const scene=getScene(),counterpart=findStairCounterpart(scene,ent.floor,stair);
+function beginStairClimb(ent,stair){
+ const counterpart=findStairCounterpart(getScene(),ent.floor,stair);
  if(!counterpart)return false;
- if(!stairEntryAllowed(stair,ent,dx,dy))return false;
- // 同一梯段同一时间只有一人开始攀爬；其他人继续按移动键即可排队。
- if(stairBusyForEntity(ent,stair))return false;
- if(stairPathBlocked(scene.floors[ent.floor],stair)){
-   ent.stairCooldown=performance.now()+750;
-   logEvent('⚠️ 楼梯被墙壁、门或窗挡住，不能开始攀爬。');
-   return false;
- }
  ent.stairClimb={
   floor:ent.floor,linkId:stair.linkId||null,x:stair.x,y:stair.y,
   fromX:ent.x,fromY:ent.y,
@@ -392,12 +397,17 @@ function advanceStairClimb(ent){
 }
 function tryWalkingStair(ent,dx,dy){
  if(!ent||(!dx&&!dy)||ent.stairClimb)return false;
- const floor=getScene().floors[ent.floor];if(!floor)return false;
+ const floor=getScene().floors[ent.floor];if(!floor||performance.now()<(ent.stairCooldown||0))return false;
  for(const stair of floor.stairs){
-  if(!stairEntryAllowed(stair,ent,dx,dy))continue;
+  if(!stairEntryAllowed(stair,ent,dx,dy)||!cloudCanUseStair(ent,stair))continue;
+  if(stairApproachBlocked(floor,stair,ent)||stairPathBlocked(floor,stair)){
+   ent.stairCooldown=performance.now()+750;
+   reportBlockedStair();
+   continue;
+  }
   // 在同一楼梯入口排队，而不是走进正在攀爬的人物体内。
   if(stairBusyForEntity(ent,stair))return true;
-  if(beginStairClimb(ent,stair,dx,dy))return true;
+  if(beginStairClimb(ent,stair))return true;
  }
  return false;
 }
