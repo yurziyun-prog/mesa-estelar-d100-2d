@@ -245,7 +245,20 @@ function wallBlocksAtOpening(floor,wall,x,y,clearance,walker=null){
    Math.abs(vertical?door.x-wall.x1:door.y-wall.y1)<=(wall.width||16)/2+5&&
    openDoorPassageAt(door,x,y,clearance,26,walker));
 }
+function crossesClosedDoor(door,x1,y1,x2,y2){
+ if(door.open)return false;
+ const vertical=door.orient==='v';
+ const dx=x2-x1,dy=y2-y1;
+ const across=vertical?dx:dy;
+ if(!across)return false;
+ const t=(vertical?door.x-x1:door.y-y1)/across;
+ if(t<=0||t>1)return false;
+ const along=vertical?y1+dy*t-door.y:x1+dx*t-door.x;
+ return Math.abs(along)<=(door.width||68)/2;
+}
 function crossesWall(floor,x1,y1,x2,y2,extensionsOnly=false){
+ // A carved doorway can have no wall segment behind its closed leaf.
+ if(!extensionsOnly&&floor.doors?.some(door=>crossesClosedDoor(door,x1,y1,x2,y2)))return true;
  const walls=extensionsOnly?floor.walls.filter(wall=>wall.extendedUp):floor.walls;
  const steps=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/4));
  for(let step=1;step<=steps;step++){
