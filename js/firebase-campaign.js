@@ -746,9 +746,15 @@ async function processCloudWorldAction(cloud,id,ref){
 
 const cloudLiveScenePrefix='__live__';
 let cloudLiveNext=0;
+let cloudLivePriorityNext=0;
 let cloudLivePending=false;
 let cloudLiveSceneCursor=0;
 const cloudLiveSent=new Map();
+const cloudLiveStrikes=new Map();
+
+function prioritizeCloudCreatureStrike(sceneId,nonce){
+ if(!guestPage&&cloudCampaign.id&&!playerHostView)cloudLiveStrikes.set(sceneId,nonce);
+}
 
 function cloudLiveSceneData(scene,sceneId){
  const doors=scene.floors.map(floor=>floor.doors.map(door=>({
@@ -765,31 +771,47 @@ function cloudLiveSceneData(scene,sceneId){
 }
 function tickCloudLiveScene(){
  const now=performance.now();
- if(guestPage||!cloudCampaign.id||cloudLivePending||now<cloudLiveNext)return;
- cloudLiveNext=now+1600;
+ if(guestPage||!cloudCampaign.id||cloudLivePending)return;
+ const scheduled=now>=cloudLiveNext;
+ if(!scheduled&&(!cloudLiveStrikes.size||now<cloudLivePriorityNext))return;
+ if(scheduled)cloudLiveNext=now+1600;
  const campaignId=cloudCampaign.id;
  const sceneIds=[...new Set([state.activeSceneId,...state.entities.filter(actor=>actor.type==='pc').map(actor=>actor.sceneId)])]
    .filter(id=>state.scenes[id]);
- const sceneId=sceneIds[cloudLiveSceneCursor++%sceneIds.length],scene=state.scenes[sceneId];
+ let sceneId;
+ if(scheduled)sceneId=sceneIds[cloudLiveSceneCursor++%sceneIds.length];
+ else for(const [id,nonce] of cloudLiveStrikes){
+   const effect=latestCreatureStrikeByScene.get(id);
+   if(sceneIds.includes(id)&&effect?.nonce===nonce&&Date.now()-effect.at<8000){sceneId=id;break;}
+   cloudLiveStrikes.delete(id);
+ }
+ const scene=state.scenes[sceneId];
  if(!scene)return;
  const key=campaignId+'/'+sceneId,previous=cloudLiveSent.get(key);
+ const queuedStrike=cloudLiveStrikes.get(sceneId);
+ const clearSentStrike=()=>{
+   if(cloudLiveStrikes.get(sceneId)===queuedStrike)cloudLiveStrikes.delete(sceneId);
+ };
  const data=cloudLiveSceneData(scene,sceneId);
  const signature=JSON.stringify(data);
- if(previous?.signature===signature||previous?.retryAt>now)return;
+ if(previous?.signature===signature||previous?.retryAt>now){clearSentStrike();return;}
  cloudLivePending=true;
+ cloudLivePriorityNext=now+450;
  connectCloudCampaign().then(async cloud=>{
-  if(cloud.auth.currentUser?.uid!==campaignId)return;
+  if(cloud.auth.currentUser?.uid!==campaignId||cloudCampaign.id!==campaignId)return;
   const {store}=cloud;
   if(!previous?.published){
    const published=await store.getDocFromServer(cloudCampaignRef(cloud,campaignId,'scenes',sceneId));
    if(!published.exists()){
     cloudLiveSent.set(key,{retryAt:now+30000});
+    clearSentStrike();
     return;
    }
   }
   await store.setDoc(cloudCampaignRef(cloud,campaignId,'scenes',cloudLiveScenePrefix+sceneId),data);
   cloudLiveSent.set(key,{published:true,signature});
- }).catch(()=>{cloudLiveNext=performance.now()+10000;})
+  clearSentStrike();
+ }).catch(()=>{cloudLiveNext=cloudLivePriorityNext=performance.now()+10000;})
   .finally(()=>{cloudLivePending=false;});
 }
 let lastCloudWorldEffect=null;
@@ -912,6 +934,7 @@ function stopCloudCampaign(){
  cloudMarketWallets.clear();
  cloudKnownPositions.clear();
  recentCloudPlayerActivity.clear();
+ cloudLiveStrikes.clear();
  cloudPlayerPresenceNext=0;
  document.body.classList.remove('guest-appearance');
  cloudCampaign.unsubscribe?.();
@@ -1616,6 +1639,8 @@ async function publishCloudCampaign(cloud,output){
  await batch.commit();
  cloudCampaign.id=id;
  cloudLiveSent.clear();
+ cloudLiveStrikes.clear();
+ cloudLivePriorityNext=0;
  cloudLiveNext=0;
  cloudEnvironmentCheck=0;
  cloudEnvironmentLast=null;

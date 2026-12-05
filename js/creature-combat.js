@@ -187,6 +187,8 @@ function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  creatureStrike={...strike,floor,targetFloor,until:now+270};
  latestCreatureStrikeByScene.set(attacker.sceneId,{...strike,floor:attacker.floor,...(targetFloor?{targetFloor:target.floor}:{}),
    kind:'melee',at:Date.now()});
+ if(target.type==='pc'&&now-(recentCloudPlayerActivity.get(target.id)??-Infinity)<cloudPlayerActivityWindow)
+   prioritizeCloudCreatureStrike(attacker.sceneId,strike.nonce);
  playGameSound(move?.energy?'energy':'melee',.29);
  if(strike.hit)playGameSound('hit',.24);
  markBattleMotion(attacker,'melee',dx,dy,tentacle);
