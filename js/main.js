@@ -364,7 +364,7 @@ function setupInputs() {
       }
       if(guestPage){
         if(worldAction&&worldAction!=='shoot'){guestCommand(worldAction,{x:wx,y:wy});return;}
-        const target=targetCreatureAt(ent,wx,wy);
+        const target=targetCreatureAt(ent,wx,wy,{attack:worldAction==='shoot',allowUnarmed:cloudCampaignEnabled||cloudPractice});
         if(target){
           selectCombatCreature(ent,target);
           if(worldAction==='shoot')guestCommand('shoot',{target:target.id});

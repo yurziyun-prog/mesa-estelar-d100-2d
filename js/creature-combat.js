@@ -170,9 +170,12 @@ function setCreatureAutonomy(enabled){
  refreshCreatureCombatControls();
 }
 
+function creatureMeleeInReach(attacker,target){
+ return Math.hypot(target.x-attacker.x,target.y-attacker.y)<=creatureAttackReach(attacker);
+}
 function creatureMeleeObstacle(attacker,target,floor){
  if(!creatureAttackLevelAllowed(attacker,target))return 'level';
- if(Math.hypot(target.x-attacker.x,target.y-attacker.y)>creatureAttackReach(attacker))return 'reach';
+ if(!creatureMeleeInReach(attacker,target))return 'reach';
  return creatureAttackLineBlocked(attacker,target,floor)?'cover':null;
 }
 function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){

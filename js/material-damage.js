@@ -254,7 +254,7 @@ function selectedCombatCreature(actor){
  const target=combatTarget.target;
  return state.entities.includes(target)&&creatureAttackLevelAllowed(actor,target,true)?target:null;
 }
-function targetCreatureAt(actor,x,y){
+function targetCreatureAt(actor,x,y,{attack=false,allowUnarmed=false}={}){
  const candidates=[],now=performance.now();
  for(let i=state.entities.length-1;i>=0;i--){
    const ent=state.entities[i];
@@ -267,18 +267,37 @@ function targetCreatureAt(actor,x,y){
  if(candidates.length<2)return candidates[0]?.ent??null;
  candidates.sort((a,b)=>a.score-b.score);
  const floor=state.scenes[actor.sceneId]?.floors[actor.floor];
+ const blade=attack&&equippedMapBlade(actor);
+ const gun=attack&&!blade&&equippedMapGun(actor);
+ const melee=blade||attack&&!gun&&allowUnarmed;
+ const gunReach=gun?mapWeaponRangeMetres(gun):0;
+ let visible=null;
+ for(const {ent} of candidates){
+   if(ent.hp<=0||!floor||creatureAttackLineBlocked(actor,ent,floor))continue;
+   visible??=ent;
+   if(melee&&(!creatureAttackLevelAllowed(actor,ent)||!creatureMeleeInReach(actor,ent)))continue;
+   if(gun&&mapShotDistance(actor,ent)/MAP_UNITS_PER_METER>gunReach)continue;
+   return ent;
+ }
  // Keep a blocked target selectable on its own so an attack can explain why it failed.
- return candidates.find(({ent})=>ent.hp>0&&floor&&!creatureAttackLineBlocked(actor,ent,floor))?.ent??candidates[0].ent;
+ return visible??candidates[0].ent;
 }
 function equippedMapGun(actor){
  return [actor.equipment?.hand,actor.equipment?.leftHand].find(weapon=>weapon&&characterHandStyle(weapon)==='gun')||null;
+}
+function equippedMapBlade(actor){
+ return [actor.equipment?.hand,actor.equipment?.leftHand].find(isEnergyBlade);
+}
+function mapShotDistance(actor,target){
+ const altitude=actor.floor===target.floor?0:LEVEL_METRES*MAP_UNITS_PER_METER;
+ return Math.hypot(target.x-actor.x,target.y-actor.y,altitude);
 }
 function selectCombatCreature(actor,target){
  combatTarget={actor,target};
  worldNotice(translateSiteText('Alvo selecionado.')+' '+target.name+' · '+target.hp+'/'+target.maxHp+' PV');
 }
 function attackMapCreature(actor,floor,target,{allowUnarmed=false}={}){
- const name=[actor.equipment?.hand,actor.equipment?.leftHand].find(isEnergyBlade);
+ const name=equippedMapBlade(actor);
  if(name){
   const data=characterItems[name].data;
   const move={name,damage:data.dano,penetration:Number(data.penetracao)||0,energy:true};
@@ -315,8 +334,7 @@ function fireAtCreature(actor,floor,target,weapon){
   worldNotice(sessionLabel('O alvo não está em um andar acessível para esse disparo.','当前楼层无法射击该目标。'));
   return true;
  }
- const altitude=actor.floor===target.floor?0:LEVEL_METRES*MAP_UNITS_PER_METER;
- if(!shotWithinMapRange(Math.hypot(target.x-actor.x,target.y-actor.y,altitude),weapon))return true;
+ if(!shotWithinMapRange(mapShotDistance(actor,target),weapon))return true;
  if(creatureAttackLineBlocked(actor,target,floor)){worldNotice('Uma parede bloqueia o alvo.');return true;}
  if(!canStartStressedAttack(actor)){worldNotice(actorIncapacitated(actor)?exertionMessage(actor):(siteLanguage==='zh-CN'?'还没准备好再次攻击。':'Aguarde para atacar novamente.'));return true;}
  const chance=mapWeaponHitChance(actor,weapon);
@@ -370,7 +388,7 @@ function inspectOrDamage(actor,floor,x,y,action=worldAction){
  if(action==='shoot'&&actor.hp<=0){worldNotice('Personagem caído. O Mestre pode restaurar seus PV.');return;}
  const weapon=equippedMapGun(actor);
  if(action==='shoot'){
-   const creature=targetCreatureAt(actor,x,y);
+   const creature=targetCreatureAt(actor,x,y,{attack:true});
    if(creature){
      selectCombatCreature(actor,creature);
      attackMapCreature(actor,floor,creature);
