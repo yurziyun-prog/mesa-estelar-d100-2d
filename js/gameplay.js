@@ -664,6 +664,10 @@ function performDragonRiding(actor,operation,targetId){
  saveBank();updateUI();
 }
 
+function interactionLootName(item){
+  return item==='chave_dourada'?sessionLabel('Chave dourada','金钥匙'):characterItemName(item);
+}
+
 function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   const floor = getScene().floors[entity.floor];
   if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
@@ -671,6 +675,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(entity.seatPose){standFromSeat(entity);return;}
   if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
+  const report=remote?worldNotice:message=>say(entity,message);
   const door=nearbyInteractableDoor(floor,entity);
   if(toggleNearbyCurtain(floor,entity,door))return;
   if (door) {
@@ -695,10 +700,10 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
       if (entity.inventory.includes(door.keyId)) {
         door.open = true;
         logEvent(`🔓 ${entity.name} destrancou a porta com [${door.keyId}].`);
+        if(remote)report(sessionLabel('Porta destrancada.','门锁已打开。'));
       } else {
-        const message=`Trancada! Requer: ${door.keyId}`;
-        if(remote)worldNotice(message);
-        else say(entity,message);
+        const key=door.keyLabel||interactionLootName(door.keyId);
+        report(sessionLabel('Porta trancada. Chave necessária: ','门已锁。需要钥匙：')+key);
       }
     } else {
       door.open = !door.open;
@@ -724,23 +729,24 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   const chest = floor.chests.find(c => Math.hypot(c.x - entity.x, c.y - entity.y) < 58);
   if (chest) {
     if (chest.opened||!chest.loot?.length) {
-      say(entity, 'Baú vazio.');
+      report(sessionLabel('Baú vazio.','箱子是空的。'));
       return;
     }
     if(chest.lockCode){
-      if(remote){say(entity,'Peça ao Mestre para abrir o baú com código.');return;}
+      if(remote){report(sessionLabel('Peça ao Mestre para abrir o baú com código.','请主持人打开密码箱。'));return;}
       const code=prompt('Digite o código do baú:');
       if(code===null)return;
       if(code!==chest.lockCode){say(entity,'Código incorreto.');return;}
     }
     if (chest.keyId && !entity.inventory.includes(chest.keyId)) {
-      say(entity, `Trancado (${chest.keyId}).`);
+      const key=chest.keyLabel||interactionLootName(chest.keyId);
+      report(sessionLabel('Baú trancado. Chave necessária: ','箱子已锁。需要钥匙：')+key);
       return;
     }
     chest.opened = true;
     const loot=chest.loot.splice(0);
     entity.inventory.push(...loot);
-    say(entity, `Peguei: ${loot.join(', ')}!`);
+    report(sessionLabel('Itens recolhidos: ','已拾取：')+loot.map(interactionLootName).join(', ')+'.');
     logEvent(`🧰 ${entity.name} pegou: ${loot.join(', ')}.`);
     saveBank();
     updateUI();
