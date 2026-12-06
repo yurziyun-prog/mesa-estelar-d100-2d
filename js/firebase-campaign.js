@@ -848,12 +848,15 @@ function applyCloudLiveScene(sceneId,data){
   }
  }
  for(const [index,fruit] of (data.harvestedFruit||[]).entries()){
+  if(!fruit.length)continue;
   const days=new Map(fruit.map(({x,y,harvestDay})=>[x+','+y,harvestDay]));
   for(const prop of scene.floors[index]?.props||[]){
+   if(prop.type!=='fruitTree')continue;
    const day=days.get(prop.x+','+prop.y);
-   if(prop.type==='fruitTree'&&Number.isInteger(day))prop.harvestDay=day;
+   if(Number.isInteger(day))prop.harvestDay=day;
   }
  }
+ const viewer=activeActor();
  let sheetChanged=false;
  const actors=new Map(state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>[actor.id,actor]));
  for(const status of data.actors||[]){
@@ -864,7 +867,7 @@ function applyCloudLiveScene(sceneId,data){
    if(status.wearableColors)actor.wearableColors=status.wearableColors;
   }
   for(const field of ['seatPose','sleepPose','sleepBed'])if(Object.hasOwn(status,field)){
-   if(actor===activeActor()&&JSON.stringify(actor[field]??null)!==JSON.stringify(status[field]))sheetChanged=true;
+   if(actor===viewer&&JSON.stringify(actor[field]??null)!==JSON.stringify(status[field]))sheetChanged=true;
    actor[field]=status[field];
   }
   if(Object.hasOwn(status,'dragonMountId')&&actor.dragonMountId!==status.dragonMountId){
@@ -891,7 +894,7 @@ function applyCloudLiveScene(sceneId,data){
    applyCloudAppearance(actor,status.appearance);
    if(Number.isFinite(status.creatureScale))actor.publishedCreatureScale=status.creatureScale;
    if(actor.creature&&Object.hasOwn(status,'creatureFlying')){
-    if(activeActor()?.dragonMountId===actor.id&&actor.creature.flying!==(status.creatureFlying??undefined))sheetChanged=true;
+    if(viewer?.dragonMountId===actor.id&&actor.creature.flying!==(status.creatureFlying??undefined))sheetChanged=true;
     if(typeof status.creatureFlying==='boolean')actor.creature.flying=status.creatureFlying;
     else delete actor.creature.flying;
    }
