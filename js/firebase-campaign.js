@@ -692,7 +692,7 @@ async function processCloudWorldAction(cloud,id,ref){
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
   // Keep the published recovery snapshot current when an attack changes HP.
-  const sceneUnchanged=inspection||(action==='shoot'&&shotTarget?.hp===previousHp);
+  const sceneUnchanged=inspection||peer.sceneUnchanged||(action==='shoot'&&shotTarget?.hp===previousHp);
   result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
    inventoryCells:backpackLayout(actor),
    ...(stowed?{stowed}:{}),
@@ -734,7 +734,8 @@ async function processCloudWorldAction(cloud,id,ref){
    tx.update(walletRef,{items,revision:wallet.revision+1,actionNonce:nonce});
   }
   if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
-  if(!inspection)tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
+  if(!inspection&&!(action==='interact'&&result.sceneUnchanged))
+   tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
   tx.set(resultRef,{nonce,notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
    ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,

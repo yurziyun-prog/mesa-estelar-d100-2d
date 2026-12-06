@@ -691,7 +691,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
       return;
     }
     if (door.lockCode && !door.open) {
-      if(remote){worldNotice(sessionLabel('Peça ao Mestre para abrir a porta com código.','请主持人打开密码门。'));return;}
+      if(remote){report(sessionLabel('Peça ao Mestre para abrir a porta com código.','请主持人打开密码门。'));return false;}
       const answer=prompt('Digite o código de acesso:');
       if(answer===null)return;
       if(answer!==door.lockCode){say(entity,'Código incorreto.');return;}
@@ -704,6 +704,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
       } else {
         const key=door.keyLabel||interactionLootName(door.keyId);
         report(sessionLabel('Porta trancada. Chave necessária: ','门已锁。需要钥匙：')+key);
+        return false;
       }
     } else {
       door.open = !door.open;
@@ -730,10 +731,10 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if (chest) {
     if (chest.opened||!chest.loot?.length) {
       report(sessionLabel('Baú vazio.','箱子是空的。'));
-      return;
+      return false;
     }
     if(chest.lockCode){
-      if(remote){report(sessionLabel('Peça ao Mestre para abrir o baú com código.','请主持人打开密码箱。'));return;}
+      if(remote){report(sessionLabel('Peça ao Mestre para abrir o baú com código.','请主持人打开密码箱。'));return false;}
       const code=prompt('Digite o código do baú:');
       if(code===null)return;
       if(code!==chest.lockCode){say(entity,'Código incorreto.');return;}
@@ -741,7 +742,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
     if (chest.keyId && !entity.inventory.includes(chest.keyId)) {
       const key=chest.keyLabel||interactionLootName(chest.keyId);
       report(sessionLabel('Baú trancado. Chave necessária: ','箱子已锁。需要钥匙：')+key);
-      return;
+      return false;
     }
     chest.opened = true;
     const loot=chest.loot.splice(0);
