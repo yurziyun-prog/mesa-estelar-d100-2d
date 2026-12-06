@@ -479,8 +479,8 @@ function drawExcavations(floor){
  }
 }
 
-function pickupWorldTool(actor,floor){
- const item=floor.props.find(p=>p.type==='handgunPickup'&&Math.hypot(p.x-actor.x,p.y-actor.y)<35);
+function pickupWorldTool(actor,floor,canReachItem){
+ const item=floor.props.find(p=>p.type==='handgunPickup'&&Math.hypot(p.x-actor.x,p.y-actor.y)<35&&canReachItem(p));
  if(!item)return false;
  beginEdit();
  floor.props=floor.props.filter(p=>p!==item);

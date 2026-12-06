@@ -535,14 +535,19 @@ function interactWithBed(ent,bed){
   if(ent.sleepPose||state.entities.some(other=>other!==ent&&other.sleepPose&&other.sceneId===ent.sceneId&&other.floor===ent.floor&&other.sleepBed?.x===bed.x&&other.sleepBed?.y===bed.y))return;
   if(confirm(clockLabel('Dormir agora?'))){startEntitySleep(ent,bed);saveBank();}
 }
-function collectMapFood(entity,floor){
+function collectMapFood(entity,floor,canReachItem){
  const now=worldDay();
- const candidates=floor.props.filter(prop=>{
-  const distance=Math.hypot(prop.x-entity.x,prop.y-entity.y);
-  return prop.type==='fruitTree'&&distance<=86||
-   prop.type==='fishSchool'&&distance<=96&&liquidWaterDepthAt(floor,prop.x,prop.y);
- }).sort((a,b)=>Math.hypot(a.x-entity.x,a.y-entity.y)-Math.hypot(b.x-entity.x,b.y-entity.y));
- const prop=candidates[0];
+ let prop=null,best=Infinity;
+ for(const candidate of floor.props){
+  if(candidate.type!=='fruitTree'&&candidate.type!=='fishSchool')continue;
+  const fishing=candidate.type==='fishSchool';
+  const distance=Math.hypot(candidate.x-entity.x,candidate.y-entity.y);
+  if(!(distance<best&&distance<=(fishing?96:86)))continue;
+  if(fishing&&!liquidWaterDepthAt(floor,candidate.x,candidate.y))continue;
+  if(!canReachItem(candidate))continue;
+  prop=candidate;
+  best=distance;
+ }
  if(!prop)return false;
  const fishing=prop.type==='fishSchool';
  if(prop.harvestDay===now){
@@ -742,14 +747,14 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
     return;
   }
 
-  if(useExcavation(entity)||pickupWorldTool(entity,floor)||interactCaveDoor(floor,entity)||interactPortableLadder(entity)||interactVending(entity,floor))return;
-  let coveredLoot=false;
-  const canReachLoot=(item,reach)=>{
-    if(!(Math.hypot(item.x-entity.x,item.y-entity.y)<reach))return false;
+  let coveredItem=false;
+  const canReachItem=item=>{
     if(!crossesWall(floor,entity.x,entity.y,item.x,item.y))return true;
-    coveredLoot=true;
+    coveredItem=true;
     return false;
   };
+  if(useExcavation(entity)||pickupWorldTool(entity,floor,canReachItem)||interactCaveDoor(floor,entity)||interactPortableLadder(entity)||interactVending(entity,floor))return;
+  const canReachLoot=(item,reach)=>Math.hypot(item.x-entity.x,item.y-entity.y)<reach&&canReachItem(item);
   const keyIndex=floor.props.findIndex(p=>p.type==='key'&&canReachLoot(p,48));
   if(keyIndex!==-1){const key=floor.props.splice(keyIndex,1)[0];entity.inventory.push(key.keyId);updateUI();saveBank();logEvent('🔑 '+entity.name+' recolheu '+(key.label||'uma chave')+'.');return;}
 
@@ -783,7 +788,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
     updateUI();
     return;
   }
-  if(collectMapFood(entity,floor))return;
+  if(collectMapFood(entity,floor,canReachItem))return;
   const nearBed=floor.props.filter(isSleepingFurniture).map(p=>({p,d:Math.hypot(p.x-entity.x,p.y-entity.y)})).sort((a,b)=>a.d-b.d)[0];
   if(nearBed && nearBed.d<(TENT_TYPES.has(nearBed.p.type)?48*(nearBed.p.scale||1):90)){if(remote)startEntitySleep(entity,nearBed.p);else interactWithBed(entity,nearBed.p);return;}
   const seat=floor.props.find(p=>REST_SEATS[p.type]&&seatBlocksPoint(p,entity.x,entity.y,24));
@@ -795,7 +800,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(fire&&fire.distance<62){
     fire.p.fireLit=fire.p.fireLit===false||fire.p.decorationOff===true;
     fire.p.decorationOff=!fire.p.fireLit;
-  }else if(coveredLoot){
+  }else if(coveredItem){
     report(sessionLabel('Há um obstáculo entre você e o item.','你和物品之间有障碍物。'));
     return false;
   }
