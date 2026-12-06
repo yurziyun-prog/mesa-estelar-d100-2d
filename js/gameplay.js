@@ -743,14 +743,21 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   }
 
   if(useExcavation(entity)||pickupWorldTool(entity,floor)||interactCaveDoor(floor,entity)||interactPortableLadder(entity)||interactVending(entity,floor))return;
-  const keyIndex=floor.props.findIndex(p=>p.type==='key'&&Math.hypot(p.x-entity.x,p.y-entity.y)<48);
+  let coveredLoot=false;
+  const canReachLoot=(item,reach)=>{
+    if(!(Math.hypot(item.x-entity.x,item.y-entity.y)<reach))return false;
+    if(!crossesWall(floor,entity.x,entity.y,item.x,item.y))return true;
+    coveredLoot=true;
+    return false;
+  };
+  const keyIndex=floor.props.findIndex(p=>p.type==='key'&&canReachLoot(p,48));
   if(keyIndex!==-1){const key=floor.props.splice(keyIndex,1)[0];entity.inventory.push(key.keyId);updateUI();saveBank();logEvent('🔑 '+entity.name+' recolheu '+(key.label||'uma chave')+'.');return;}
 
   const stair=floor.stairs.find(s=>Math.hypot(s.x-entity.x,s.y-entity.y)<48);
   // E continua funcionando em escadas antigas; as novas também se atravessam caminhando.
   if(stair && transferOnStair(entity,stair,false))return;
 
-  const chest = floor.chests.find(c => Math.hypot(c.x - entity.x, c.y - entity.y) < 58);
+  const chest=floor.chests.find(item=>canReachLoot(item,58));
   if (chest) {
     if (chest.opened||!chest.loot?.length) {
       report(sessionLabel('Baú vazio.','箱子是空的。'));
@@ -788,6 +795,9 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(fire&&fire.distance<62){
     fire.p.fireLit=fire.p.fireLit===false||fire.p.decorationOff===true;
     fire.p.decorationOff=!fire.p.fireLit;
+  }else if(coveredLoot){
+    report(sessionLabel('Há um obstáculo entre você e o item.','你和物品之间有障碍物。'));
+    return false;
   }
 }
 
