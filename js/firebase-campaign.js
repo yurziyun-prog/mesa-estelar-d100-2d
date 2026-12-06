@@ -1488,6 +1488,11 @@ function tickCloudCampaignMovement(elapsed){
 }
 function persistCloudCampaignPosition(actor,now){
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
+ // A frame of the climb is only an animation. Until landing, save the stair entrance.
+ if(actor.stairClimb){
+  next.x=actor.stairClimb.fromX;
+  next.y=actor.stairClimb.fromY;
+ }
  const transition=cloudCampaign.transition;
  if(!transition&&cloudPositionFields.every(field=>next[field]===cloudCampaign.committed[field]))return;
  cloudCampaign.pending=true;

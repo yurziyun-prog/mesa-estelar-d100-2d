@@ -256,9 +256,9 @@ function stairRoofHatchAccessible(floor,stair){
   ||(floor.openings||[]).some(o=>o.stairLinkId&&Math.abs(stair.x-o.x-o.w/2)<55&&Math.abs(stair.y-o.y-o.h/2)<55);
  return hatch;
 }
-function transferOnStair(ent,stair,automatic=false){
+function transferOnStair(ent,stair,automatic=false,climbOrigin=null){
  if(!cloudCanUseStair(ent,stair))return false;
- const origin={...cloudCampaignPosition(ent),floor:ent.floor};
+ const origin={...cloudCampaignPosition(ent),...climbOrigin,floor:ent.floor};
  const key=cloudStairKey(ent,stair);
  const scene=getScene();
  const counterpart=findStairCounterpart(scene,ent.floor,stair);
@@ -389,7 +389,7 @@ function advanceStairClimb(ent){
   const sourceX=climb.fromX,sourceY=climb.fromY;
   delete ent.stairClimb;
   delete ent.stairClimbProgress;
-  if(!transferOnStair(ent,stair,true)){
+  if(!transferOnStair(ent,stair,true,{x:sourceX,y:sourceY})){
    ent.x=sourceX;ent.y=sourceY;ent.stairCooldown=performance.now()+400;
   }
  }
