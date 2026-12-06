@@ -145,6 +145,10 @@ function startFurnitureDrag(ent,wx,wy){
   return true;
 }
 
+function isMapTextInput(element) {
+  return element?.matches?.('input, textarea, select')||element?.isContentEditable;
+}
+
 function releaseMapKeys() {
   pressedControls.clear();
   for(const key of Object.keys(keys))keys[key]=false;
@@ -236,7 +240,7 @@ function setupInputs() {
     if(e.key==='Escape'&&pendingKeyPlacement){pendingKeyPlacement=null;return;}
     if(e.key==='Escape'&&document.getElementById('architectContextMenu')){closeArchitectContextMenu();return;}
     if(e.key==='Escape'&&typeof architectEyedropper!=='undefined'&&architectEyedropper){architectEyedropper=false;document.getElementById('architectLibrarySelected').textContent='Conta-gotas cancelado.';return;}
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+    if(isMapTextInput(document.activeElement))return;
     if(state.mode==='gm'&&!e.ctrlKey&&!e.metaKey){
       if(e.key==='Tab'){e.preventDefault();if(!e.repeat)gmCycle();return;}
       if(e.key==='Enter'){e.preventDefault();gmConfirm();return;}
@@ -291,6 +295,9 @@ function setupInputs() {
   window.addEventListener('keyup', e=>{
     releaseMapControl(e.code);
     if(controlBindings.shift==='shift')keys.shift=e.shiftKey;
+  });
+  document.addEventListener('focusin',event=>{
+    if(isMapTextInput(event.target)||event.target.closest?.('dialog[open]:not(.market-dock)'))releaseMapKeys();
   });
   window.addEventListener('blur',interruptMapInput);
   document.addEventListener('visibilitychange',()=>{
