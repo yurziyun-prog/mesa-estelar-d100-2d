@@ -443,6 +443,35 @@ function recoverBlockedWalkingStart(actor){
  }
  return false;
 }
+const basicSolidProps=new Set([
+ 'table','chair','bench','desk','lowTable','crate','screen','bookshelf','barrel',
+ 'cabinet','sofa','sofaBlue','sofaRed','sofaGreen','fountain'
+]);
+
+function floorPropBlocksMovement(prop,x,y,bodyRadius){
+ const {type}=prop,scale=prop.scale||1;
+ const seat=REST_SEATS[type];
+ if(seat&&seatBlocksPoint(prop,x,y,bodyRadius))return true;
+ if(isSleepingFurniture(prop)&&type!=='sleepingBag'&&!TENT_TYPES.has(type)){
+   const {w,h}=sleepFurnitureSize(prop);
+   if(Math.abs(x-prop.x)<w*scale/2+bodyRadius-4&&Math.abs(y-prop.y)<h*scale/2+bodyRadius-4)return true;
+ }
+ const trunk=plantTrunkRadius(type),rock=geologyPropRadius(type),scenery=scenerySolidRadius(type);
+ const fixture=seat?0:fixtureRadius(type);
+ // A prop may belong to more than one catalog. Keep its largest collision radius.
+ let radius=-Infinity;
+ if(trunk)radius=trunk*scale*treeSizeFactor(prop);
+ if(rock)radius=Math.max(radius,rock*scale);
+ if(scenery)radius=Math.max(radius,scenery*scale);
+ if(fixture)radius=Math.max(radius,fixture*scale);
+ if(!seat&&(catalogPropIsSolid(type)||mesaFurnitureById.has(type)||furnitureFinishById.has(type)))
+   radius=Math.max(radius,19*scale);
+ if(!seat&&(basicSolidProps.has(type)||fireplaceDesign(type)))radius=Math.max(radius,14*scale);
+ if(isKenneyObject(type)&&KENNEY_OBJECTS[type].solid||isKenneyRoguelikeObject(type)&&KENNEY_ROGUELIKE_OBJECTS[type].solid)
+   radius=Math.max(radius,17*scale);
+ return radius!==-Infinity&&Math.hypot(prop.x-x,prop.y-y)<bodyRadius+radius;
+}
+
 function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ignoredProp = null, walker = null, scene = getScene()) {
   const source = scene.floors[floorIdx];
   const floor = source && ignoredProp ? {...source,props:source.props.filter(prop=>prop!==ignoredProp)} : source;
@@ -458,30 +487,18 @@ function canMoveTo(floorIdx, nx, ny, jumpLanding = false, waterAccess = null, ig
   if (floor.windows.some(win => win.orient==='v'?(Math.abs(nx-win.x)<r+9&&Math.abs(ny-win.y)<(win.width||40)/2+r):(Math.abs(ny-win.y)<r+9&&Math.abs(nx-win.x)<(win.width||40)/2+r))) return false;
   if (floor.chests.some(c => Math.hypot(c.x - nx, c.y - ny) < r + 14)) return false;
 
-  if(floor.props.some(p=>REST_SEATS[p.type]&&seatBlocksPoint(p,nx,ny,r)))return false;
-  if(floor.props.some(p=>!REST_SEATS[p.type]&&(catalogPropIsSolid(p.type)||mesaFurnitureById.has(p.type)||furnitureFinishById.has(p.type))&&Math.hypot(p.x-nx,p.y-ny)<r+19*(p.scale||1)))return false;
-  if(floor.props.some(p=>plantTrunkRadius(p.type)&&Math.hypot(p.x-nx,p.y-ny)<r+plantTrunkRadius(p.type)*(p.scale||1)*treeSizeFactor(p)))return false;
-  if(floor.props.some(p=>geologyPropRadius(p.type)&&Math.hypot(p.x-nx,p.y-ny)<r+geologyPropRadius(p.type)*(p.scale||1)))return false;
-  if(floor.props.some(p=>!REST_SEATS[p.type]&&fixtureRadius(p.type)&&Math.hypot(p.x-nx,p.y-ny)<r+fixtureRadius(p.type)*(p.scale||1)))return false;
-  if(floor.props.some(p=>scenerySolidRadius(p.type)&&Math.hypot(p.x-nx,p.y-ny)<r+scenerySolidRadius(p.type)*(p.scale||1)))return false;
-  const solidProps = ['table','chair','bench','desk','lowTable','crate','screen','bookshelf','barrel','cabinet','sofa','sofaBlue','sofaRed','sofaGreen','fountain'];
-  if (floor.props.some(p => !REST_SEATS[p.type]&&(solidProps.includes(p.type)||fireplaceDesign(p.type)) && Math.hypot(p.x - nx, p.y - ny) < r + 14*(p.scale||1))) return false;
-  if (floor.props.some(p => isKenneyObject(p.type) && KENNEY_OBJECTS[p.type].solid && Math.hypot(p.x-nx,p.y-ny)<r+17*(p.scale||1)))return false;
-  if (floor.props.some(p => isKenneyRoguelikeObject(p.type) && KENNEY_ROGUELIKE_OBJECTS[p.type].solid && Math.hypot(p.x-nx,p.y-ny)<r+17*(p.scale||1)))return false;
-  // As camas têm colisão retangular proporcional ao seu tamanho.
-  if(floor.props.some(p=>isSleepingFurniture(p)&&p.type!=='sleepingBag' && !TENT_TYPES.has(p.type) && Math.abs(nx-p.x)<sleepFurnitureSize(p).w*(p.scale||1)/2+r-4 && Math.abs(ny-p.y)<sleepFurnitureSize(p).h*(p.scale||1)/2+r-4))return false;
+  if(floor.props.some(prop=>floorPropBlocksMovement(prop,nx,ny,r)))return false;
 
   // 平屋顶上的玻璃天窗不是安全行走区域；连接楼梯的出入口仍交给楼梯系统。
   if((floor.roofOpenings||[]).some(o=>o.type==='skylight' &&
     Math.abs(nx-o.x)<o.w/2+r&&Math.abs(ny-o.y)<o.h/2+r &&
     floor.areas.some(a=>a.roof&&roofPitchFor(a.mat,a.roofPitch)==='flat' &&
       nx>=a.x&&nx<=a.x+a.w&&ny>=a.y&&ny<=a.y+a.h)))return false;
-  const lift=[...floor.props.filter(p=>p.type==='hoverLift'),...remoteLifts(scene,floorIdx).map(x=>x.prop)]
-    .some(p=>Math.hypot(p.x-nx,p.y-ny)<26*(p.scale||1));
-  if (!(waterAccess||waterDepthAt(floor,nx,ny)==='shallow'||frozenWaterAt(floor,nx,ny))&&!walkableFloor(floor,nx,ny)&&!reliefAt(floor,nx,ny)&&
-      !onStructureTop(scene,floorIdx,nx,ny)&&!lift) return false;
-
-  return true;
+  if(waterAccess||waterDepthAt(floor,nx,ny)==='shallow'||frozenWaterAt(floor,nx,ny)||
+     walkableFloor(floor,nx,ny)||reliefAt(floor,nx,ny)||onStructureTop(scene,floorIdx,nx,ny))return true;
+  const onLift=prop=>Math.hypot(prop.x-nx,prop.y-ny)<26*(prop.scale||1);
+  return floor.props.some(prop=>prop.type==='hoverLift'&&onLift(prop))||
+    remoteLifts(scene,floorIdx).some(({prop})=>onLift(prop));
 }
 
 const TENT_TYPES=new Set(['tent','campTent','roundPavilion']);
