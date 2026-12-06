@@ -472,7 +472,6 @@ function setupInputs() {
 let animTick = 0;
 let lastFrameTime = null;
 const WALK_SPEED = 4 * MAP_UNITS_PER_METER;
-const HIGH_GRASS_SPEED_FACTOR = .6;
 const SPRINT_SPEED = 224;
 const MAX_MOVEMENT_STEP = 4;
 
@@ -557,9 +556,9 @@ function stepControlledActor(ent,elapsed,input,sameFloorOnly=false,mountInput=fa
         const {grass,water:depth}=flying?{grass:null,water:null}:terrainFootingAt(floor,ent.x,ent.y);
         const sprinting=!depth&&input.shift&&actorCanSprint(ent);
         if(input.shift&&!depth&&!sprinting&&ent===getSelectedEntity()&&!playerHostView)document.getElementById('worldActionStatus').textContent=exertionMessage(ent);
-        const travelSpeed=depth?WALK_SPEED*(depth==='shallow'?.62:.48):(sprinting?SPRINT_SPEED:WALK_SPEED);
-        const footingSlows=!flying&&(grass&&!depth||proneTokenAt(ent,ent.x,ent.y));
-        const distance = travelSpeed*actorSpeedFactor(ent)*elapsed*(footingSlows?HIGH_GRASS_SPEED_FACTOR:1);
+        const travelSpeed=sprinting?SPRINT_SPEED:WALK_SPEED;
+        const footing=flying?1:groundFootingSpeedFactor(ent,grass,depth);
+        const distance = travelSpeed*actorSpeedFactor(ent)*elapsed*footing;
         const steps = Math.max(1, Math.ceil(distance / MAX_MOVEMENT_STEP));
         const vx = ent.facingX * distance / steps;
         const vy = ent.facingY * distance / steps;

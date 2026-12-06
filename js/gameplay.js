@@ -306,6 +306,12 @@ function proneTokenAt(ent,x,y){
  });
 }
 
+function groundFootingSpeedFactor(actor,grass,depth){
+ const waterFactor=depth?(depth==='shallow'?.62:.48):1;
+ const footingSlows=(!depth&&grass)||proneTokenAt(actor,actor.x,actor.y);
+ return waterFactor*(footingSlows?.6:1);
+}
+
 // Narrow horizontal footprint leaves room to skirt a token near a doorway.
 function tokenBlocksStep(ent,x,y){
  const scale=ent.creature?creatureRenderScale(ent):1;

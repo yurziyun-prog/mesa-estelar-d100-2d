@@ -254,8 +254,17 @@ function tryCreatureStep(attacker,x,y){
  markEntityWalking(attacker,130);
  return true;
 }
+function creatureTravelStep(actor,elapsed,speed){
+ const step=Math.min(4,elapsed*speed);
+ if(creatureIsFlying(actor))return step;
+ const floor=state.scenes[actor.sceneId]?.floors[actor.floor];
+ if(!floor)return 0;
+ const {grass,water}=terrainFootingAt(floor,actor.x,actor.y);
+ return step*groundFootingSpeedFactor(actor,grass,water);
+}
 function moveCreatureToward(attacker,dx,dy,distance,elapsed){
- const speed=Math.min(4,distance,elapsed*65);
+ const speed=Math.min(distance,creatureTravelStep(attacker,elapsed,65));
+ if(!(speed>0))return false;
  const stepX=dx/distance*speed,stepY=dy/distance*speed;
  for(const [x,y] of [[attacker.x+stepX,attacker.y+stepY],[attacker.x+stepX,attacker.y],[attacker.x,attacker.y+stepY]]){
    if(tryCreatureStep(attacker,x,y))return true;
@@ -309,7 +318,7 @@ function closestCreatureTarget(attacker,candidates,floor,range){
 function fleeCreature(attacker,threat,elapsed){
  const dx=attacker.x-threat.x,dy=attacker.y-threat.y;
  const angle=Math.atan2(dy,dx);
- const speed=Math.min(4,elapsed*98);
+ const speed=creatureTravelStep(attacker,elapsed,98);
  if(speed<=0)return false;
  for(const turn of [0,.6,-.6,1.15,-1.15]){
    const x=attacker.x+Math.cos(angle+turn)*speed,y=attacker.y+Math.sin(angle+turn)*speed;
