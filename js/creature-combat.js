@@ -333,7 +333,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
  const memory=creatureBehaviour.get(attacker);
  const threat=memory?.target;
  const neutral=attacker.attitude==='Neutro';
- if(threat?.hp>0&&memory.provokedUntil>now&&
+ if(threat&&!tokenIsProne(threat)&&memory.provokedUntil>now&&
     (threat.type==='pc'?players.includes(threat):state.entities.includes(threat))&&
     creatureAttackLevelAllowed(attacker,threat)){
    const distance=Math.hypot(threat.x-attacker.x,threat.y-attacker.y);
@@ -347,7 +347,8 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
    }
  }
  if(attacker.attitude==='Hostil'){
-   const target=closestCreatureTarget(attacker,players.filter(player=>creatureAttackLevelAllowed(attacker,player)),floor,creatureIsRooted(attacker)?creatureAttackReach(attacker):170);
+   const candidates=players.filter(player=>!tokenIsProne(player)&&creatureAttackLevelAllowed(attacker,player));
+   const target=closestCreatureTarget(attacker,candidates,floor,creatureIsRooted(attacker)?creatureAttackReach(attacker):170);
    if(target)return {target};
  }
  if(!neutral||!creatureIsOrganic(attacker)||(attacker.hunger??100)>30)return null;
@@ -356,7 +357,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
    prop.type==='fruitTree'&&prop.harvestDay!==worldDay()),floor,160);
  if(fruit)return {fruit};
  const species=creatureSpeciesKey(attacker);
- const prey=actors.filter(target=>target!==attacker&&target.hp>0&&creatureIsOrganic(target)&&
+ const prey=actors.filter(target=>target!==attacker&&!tokenIsProne(target)&&creatureIsOrganic(target)&&
    (target.type!=='pc'||players.includes(target))&&creatureAttackLevelAllowed(attacker,target)&&
    creatureSpeciesKey(target)!==species&&creaturePower(target)<creaturePower(attacker)*.82);
  const animal=closestCreatureTarget(attacker,prey.filter(target=>target.type!=='pc'&&combatCreature(target)),floor,120);
@@ -382,7 +383,7 @@ function followLastSeenCreatureTarget(attacker,actors,players,floor,now,elapsed)
  if(!seen)return;
  const {target,x,y}=seen,dx=x-attacker.x,dy=y-attacker.y,distance=Math.hypot(dx,dy);
  if(now>=seen.until||distance<=4||seen.floor!==floor||seen.attitude!==attacker.attitude||
-    target.hp<=0||!actors.includes(target)||target.type==='pc'&&!players.includes(target)||
+    tokenIsProne(target)||!actors.includes(target)||target.type==='pc'&&!players.includes(target)||
     !creatureAttackLevelAllowed(attacker,target)){
    creatureLastSeen.delete(attacker);
    return;
