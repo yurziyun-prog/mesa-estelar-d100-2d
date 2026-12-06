@@ -33,8 +33,7 @@ function tickCloudPracticePresence(){
  const {id,actorId}=cloudCampaign;
  cloudPracticeSwitching=true;
  connectCloudCampaign().then(async cloud=>{
-  await loadCloudGuestActor(cloud,cloud.auth.currentUser,id,actorId);
-  for(const key of Object.keys(keys))keys[key]=false;
+  await loadCloudGuestActor(cloud,cloud.auth.currentUser,id,actorId,null,offline);
  }).catch(()=>{}).finally(()=>{cloudPracticeSwitching=false;});
 }
 function tickCloudPlayerPresence(actor){
@@ -1273,7 +1272,7 @@ async function cloudCampaignGuestLogin(form,resume=false){
   sessionStatus(campaignLoginFailure(error,stage));
  }finally{cloudCampaign.pending=false;}
 }
-async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
+async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPractice=null){
  const {store,db}=cloud;
  const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
  const mapState=store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions')).then(async positions=>{
@@ -1300,6 +1299,12 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
   try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
   catch{throw Error('invalid-scene');}
   if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
+ if(expectedPractice!==null){
+  // Keep the current session when presence could not confirm the requested switch.
+  if(!environmentDoc||!cloudCampaign.active||cloudCampaign.id!==id||cloudCampaign.actorId!==actorId||
+     cloudPractice===practice||practice!==expectedPractice||
+     practice&&cloudHostIsOnline({hostSeenAt:cloudHostSeenAt}))return;
+ }
   // A published character may predate migrations run on the Master's local bank.
   normalizeD100Character(actor);
  const wallet=walletDoc?.data();
@@ -1339,7 +1344,8 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
     creature.autoCreatureAttack??=creature.attitude!=='Aliado';
    }
   }
-  if(cloudPracticeSwitching){
+  if(expectedPractice!==null){
+   releaseMapKeys();
    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   }
   stopCloudCampaign();
