@@ -1275,25 +1275,24 @@ async function cloudCampaignGuestLogin(form,resume=false){
 }
 async function loadCloudGuestActor(cloud,user,id,actorId,actor=null){
  const {store,db}=cloud;
+ const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
+ const mapState=store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions')).then(async positions=>{
+  const position=positions.docs.find(doc=>doc.id===actorId)?.data();
+  if(!position)throw Error('no-position');
+  const sceneDoc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId));
+  return {positions,position,sceneData:sceneDoc.data()};
+ });
+ // Only the map read depends on positions. Start the optional reads while it loads.
+ const [sheet,{positions,position,sceneData},environmentDoc,walletDoc]=await Promise.all([
+  actor?null:store.getDocFromServer(cloudCampaignRef(cloud,id,'actors',actorId)),
+  mapState,
+  masterView?null:store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc)).catch(()=>null),
+  store.getDocFromServer(cloudCampaignRef(cloud,id,'wallets',actorId)).catch(()=>null)
+ ]);
  if(!actor){
-  const sheet=await store.getDocFromServer(cloudCampaignRef(cloud,id,'actors',actorId));
   if(!sheet.exists())throw Error('no-character');
   actor=JSON.parse(sheet.data().sheet);
  }
-  const positions=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions'));
-  cloudKnownPositions.clear();
-  for(const doc of positions.docs)cloudKnownPositions.set(doc.id,doc.data());
-  const position=cloudKnownPositions.get(actorId);
-  if(!position)throw Error('no-position');
-  const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
-  // Presence is optional for entry. Without it, start in practice and let
-  // the existing listener switch to live play when it receives a heartbeat.
- const [sceneDoc,environmentDoc,walletDoc]=await Promise.all([
-   store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',position.sceneId)),
-   masterView?null:store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc)).catch(()=>null),
-   store.getDocFromServer(cloudCampaignRef(cloud,id,'wallets',actorId)).catch(()=>null)
- ]);
- const sceneData=sceneDoc.data();
  if(!sceneData?.snapshot)throw Error('no-scene');
   const environment=environmentDoc?.data();
   const practice=!masterView&&!cloudHostIsOnline(environment);
