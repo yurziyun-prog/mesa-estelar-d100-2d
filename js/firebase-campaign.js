@@ -534,13 +534,47 @@ async function submitCloudWorldAction(action,data){
  }finally{actionSending=false;actionPositionSending=false;}
 }
 
+function applyCloudWorldActionResult(actor,result,resultAt){
+ const appliedLoadout=result.loadoutChanged&&resultAt&&resultAt<=cloudCampaign.loadoutResultAt;
+ if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
+  const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
+  actor.inventory=result.inventory;
+  if(appliedLoadout||result.stowed)restoreCloudInventoryCells(actor,layout);
+  else actor.inventoryCells=result.inventoryCells;
+ }
+ if(result.loadoutChanged&&result.equipment&&!appliedLoadout){
+  // The guest may organize the same inventory differently from the host.
+  const wornBefore=result.stowed?new Set(equippedInventoryIndices(actor).values()):null;
+  const stowCell=result.stowed?cloudStowCell(actor,result.stowed.cell):undefined;
+  actor.equipment=Object.fromEntries(Object.entries(result.equipment).filter(([slot,name])=>
+   actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
+  actor.armorHelmetOff=result.armorHelmetOff;
+  if(Number.isFinite(result.hunger))actor.hunger=result.hunger;
+  actor.equipmentLights=result.equipmentLights||{};
+  if(result.wearableColors)actor.wearableColors=result.wearableColors;
+  if(result.stowed){
+   const wornAfter=new Set(equippedInventoryIndices(actor).values());
+   const index=actor.inventory.findIndex((name,index)=>name===result.stowed.name&&wornBefore.has(index)&&!wornAfter.has(index));
+   if(index>=0&&stowCell!==undefined){
+    const positions=backpackLayout(actor);
+    const occupant=positions.indexOf(stowCell);
+    if(occupant>=0)positions[occupant]=positions[index];
+    positions[index]=stowCell;
+    actor.inventoryCells=positions;
+   }
+  }else if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
+  cloudCampaign.loadoutResultAt=resultAt;
+  saveCloudLocalLoadout(actor);
+ }else updateUI();
+}
+
 function watchCloudWorldActions(cloud,id){
  stopCloudActions?.();
  stopCloudActionResult?.();
  const {store,db}=cloud;
  if(guestPage){
   cloudWorldActionsReady=false;
-  let lastResultAt=0;
+  let lastResultAt=0,lastApplied=null,lastNotified=null;
   stopCloudActionResult=store.onSnapshot(cloudCampaignRef(cloud,id,'actionResults',cloudCampaign.actorId),{includeMetadataChanges:true},snapshot=>{
    const hadServerResult=cloudWorldActionsReady;
    if(!snapshot.metadata.fromCache)cloudWorldActionsReady=true;
@@ -555,38 +589,16 @@ function watchCloudWorldActions(cloud,id){
     if(matches)clearCloudActionFeedback();
     lastResultAt=Math.max(lastResultAt,resultAt);
    }
-   const appliedLoadout=result.loadoutChanged&&resultAt&&resultAt<=cloudCampaign.loadoutResultAt;
-   if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
-    const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
-    actor.inventory=result.inventory;
-    if(appliedLoadout||result.stowed)restoreCloudInventoryCells(actor,layout);
-    else actor.inventoryCells=result.inventoryCells;
+   const resultKey=result.nonce||resultAt;
+   // Metadata changes can redeliver the same result without changing the sheet.
+   if(!resultKey||lastApplied?.key!==resultKey||lastApplied.at!==resultAt||lastApplied.actor!==actor){
+    applyCloudWorldActionResult(actor,result,resultAt);
+    lastApplied={key:resultKey,at:resultAt,actor};
    }
-   if(result.loadoutChanged&&result.equipment&&!appliedLoadout){
-    // The guest may organize the same inventory differently from the host.
-    const wornBefore=result.stowed?new Set(equippedInventoryIndices(actor).values()):null;
-    const stowCell=result.stowed?cloudStowCell(actor,result.stowed.cell):undefined;
-    actor.equipment=Object.fromEntries(Object.entries(result.equipment).filter(([slot,name])=>
-     actor.inventory.includes(name)&&canEquipInSlot(name,slot)));
-    actor.armorHelmetOff=result.armorHelmetOff;
-    if(Number.isFinite(result.hunger))actor.hunger=result.hunger;
-    actor.equipmentLights=result.equipmentLights||{};
-    if(result.wearableColors)actor.wearableColors=result.wearableColors;
-    if(result.stowed){
-     const wornAfter=new Set(equippedInventoryIndices(actor).values());
-     const index=actor.inventory.findIndex((name,index)=>name===result.stowed.name&&wornBefore.has(index)&&!wornAfter.has(index));
-     if(index>=0&&stowCell!==undefined){
-      const positions=backpackLayout(actor);
-      const occupant=positions.indexOf(stowCell);
-      if(occupant>=0)positions[occupant]=positions[index];
-      positions[index]=stowCell;
-      actor.inventoryCells=positions;
-     }
-    }else if(Array.isArray(result.inventoryCells))actor.inventoryCells=result.inventoryCells;
-    cloudCampaign.loadoutResultAt=resultAt;
-    saveCloudLocalLoadout(actor);
-   }else updateUI();
-   if(!cloudActionFeedback&&result.notice&&Date.now()-resultAt<15000)worldNotice(result.notice);
+   if(!cloudActionFeedback&&result.notice&&resultAt&&resultKey!==lastNotified&&Date.now()-resultAt<15000){
+    lastNotified=resultKey;
+    worldNotice(result.notice);
+   }
   },()=>{});
   return;
  }
