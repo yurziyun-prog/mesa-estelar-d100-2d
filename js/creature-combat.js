@@ -422,15 +422,8 @@ function updateCreatureAutonomy(elapsed){
    }
  }
  const controlled=state.mode==='gm'?getGmControlledEntity():activeActor();
- const groups=new Map();
- for(const actor of liveHost?state.entities:activeActors){
-   if(!state.scenes[actor.sceneId]?.floors[actor.floor])continue;
-   const key=actor.sceneId+'/'+actor.floor;
-   if(!groups.has(key))groups.set(key,[]);
-   groups.get(key).push(actor);
- }
  const aerialPlayersByLevel=new Map();
- for(const player of state.entities){
+ for(const player of liveHost?state.entities:activeActors){
    if(!availablePlayer(player)||!combatantInFlight(player))continue;
    const scene=state.scenes[player.sceneId];
    if(!scene?.floors[player.floor])continue;
@@ -442,6 +435,20 @@ function updateCreatureAutonomy(elapsed){
      if(!aerialPlayersByLevel.has(key))aerialPlayersByLevel.set(key,[]);
      aerialPlayersByLevel.get(key).push(player);
    }
+ }
+ const groups=new Map();
+ // Local play normally simulates only the visible floor. Include nearby rooted
+ // attackers when an airborne player can be reached from an adjacent floor.
+ const candidates=liveHost||aerialPlayersByLevel.size?state.entities:activeActors;
+ for(const actor of candidates){
+   const floor=state.scenes[actor.sceneId]?.floors[actor.floor];
+   if(!floor)continue;
+   if(!liveHost&&(actor.sceneId!==state.activeSceneId||
+     actor.floor!==state.currentFloor&&(!creatureIsRooted(actor)||
+       !aerialPlayersByLevel.has(actor.sceneId+'/'+floor.level))))continue;
+   const key=actor.sceneId+'/'+actor.floor;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(actor);
  }
  for(const actors of groups.values()){
    const players=actors.filter(availablePlayer);
