@@ -9,6 +9,9 @@ const legacyCharacterItems={
  'Peixe pescado':{use:'food',nutrition:22,data:{nome_zh:'钓到的鱼'}},
  'Ovo de galinha':{use:'food',nutrition:12,data:{nome_zh:'鸡蛋'}},
  [sanctuaryKey]:{data:{nome_zh:'卡利科设备仓库门卡'}},
+ [sanctuaryPulse]:{slot:'hand',data:{nome_zh:'休眠发射器',
+   descricao:'Equipamento veterinário de Calico. Equipe na mão e use E perto do Lagarto de Basalto.',
+   descricao_zh:'卡利科兽医设备。装备到手上，在玄武岩蜥蜴附近按 E。'}},
  'Ração':{use:'food'},'Poção':{use:'heal'}
 };
 const characterSlots={head:'Cabeça',body:'Tronco',feet:'Pés',hand:'Mão direita',leftHand:'Mão esquerda',wrist:'Pulso',waist:'Cintura',pack:'Mochila equipada'};
@@ -626,7 +629,9 @@ function drawCharacterHeldItem(g,name,x,y){
  g.translate(x,y);
  g.rotate(.13);
  const style=characterHandStyle(name);
- if(characterItems[name]?.use==='light'){
+ if(name===sanctuaryPulse){
+   drawSanctuaryPulse(g);
+ }else if(characterItems[name]?.use==='light'){
    g.fillStyle='#996c32';g.fillRect(-3,-8,6,10);
    g.fillStyle='#f0cf84';g.fillRect(-2,-6,4,5);
  }else if(isEnergyBlade(name)){
@@ -1329,9 +1334,10 @@ function equipmentProductIcon(name,id,customColor){
 }
 
 function inventoryProductIcon(name,productId,customColor){
- if(name===sanctuaryKey){
+ if(name===sanctuaryKey||name===sanctuaryPulse){
   const {icon}=productIconBrush(),g=icon.getContext('2d');
-  g.translate(24,18);g.scale(1.5,1.5);drawSanctuaryCard(g);
+  g.translate(24,18);g.scale(1.5,1.5);
+  if(name===sanctuaryPulse)drawSanctuaryPulse(g);else drawSanctuaryCard(g);
   return icon;
  }
  const item=characterItems[name];

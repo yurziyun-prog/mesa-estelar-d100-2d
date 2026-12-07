@@ -484,6 +484,7 @@ function gameLoop(now) {
   updateExposures(elapsed);
   updateSimulation(elapsed);
   updateVaelkorHazards(Date.now(),elapsed);
+  updateCalicoSedation(Date.now());
   if(!guestPage||cloudPractice&&!cloudPracticeSwitching){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
   followCamera();
   render();

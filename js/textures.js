@@ -927,7 +927,11 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
     if(ent.sleepBed?.portable)drawSleepingFurniture(ent.sleepBed);
     const bed=ent.sleepBed||{x:cx,y:cy,type:'bed',rot:0};
     ctx.save();ctx.translate(cx,cy);
-    if(bed.type!=='capsuleBed'){
+    const sedated=ent.sleepPose==='calicoSedated';
+    if(sedated){
+      ctx.scale(1,.78);
+      drawCharacterAppearance(ctx,ent,0,false,ent.facingX);
+    }else if(bed.type!=='capsuleBed'){
       ctx.rotate((bed.rot||0)*Math.PI/2);
       ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(0,0,10,31,0,0,Math.PI*2);ctx.fill();
       ctx.fillStyle=ent.color||'#6986a1';ctx.beginPath();ctx.roundRect(-10,-9,20,37,7);ctx.fill();
@@ -935,7 +939,7 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
       ctx.fillStyle='#5c443d';ctx.fillRect(-8,-29,16,4);
     }
     ctx.restore();
-    if(ent.sleepPose==='sleeping'&&!isBelow){
+    if((ent.sleepPose==='sleeping'||sedated)&&!isBelow){
       const n=2+Math.floor((now/1400)%3);
       ctx.save();ctx.textAlign='center';ctx.font='bold '+(15+Math.round((Math.sin(now/450)+1)*3))+'px system-ui';ctx.fillStyle='#e1eefb';
       ctx.fillText('Z'.repeat(n),cx+28,cy-39-Math.sin(now/600)*8);ctx.restore();

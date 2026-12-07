@@ -1,5 +1,8 @@
 const CALICO_SANCTUARY='calico_sanctuary';
 const sanctuaryKey='Cartão do depósito de Calico';
+const sanctuaryPulse='Emissor de repouso';
+const sanctuaryCabinet={x:390,y:522};
+const CALICO_LIZARD='calico_zoo_lizard';
 const sanctuaryPoints=[
  {id:'reception',x:200,y:316,pt:'Recepção',zh:'接待处'},
  {id:'rocks',x:498,y:322,pt:'Recinto rochoso',zh:'岩地围场'},
@@ -73,7 +76,7 @@ function installCalicoSanctuary(){
    sanctuaryArt:'keeper',attitude:'Aliado'},
   {id:'calico_zoo_hauler',name:'Mimo · Robô tratador',role:'Tratador',species:'Robô imperial',x:600,y:516,
    sanctuaryArt:'hauler',hp:30,attitude:'Aliado'},
-  {id:'calico_zoo_lizard',name:'Lagarto de Basalto',role:'Fera',species:'Réptil de Calico',x:742,y:523,
+  {id:CALICO_LIZARD,name:'Lagarto de Basalto',role:'Fera',species:'Réptil de Calico',x:742,y:523,
    creature:{form:'reptile',color:'#586b57',scale:1.55},sanctuaryArt:'lizard',hp:20,attitude:'Neutro',autoCreatureAttack:true},
   {id:'calico_zoo_moth',name:'Mariposa Cinza de Calico',role:'Animal',species:'Artrópode',x:697,y:230,
    creature:{form:'winged',color:'#857e9d',scale:1.1,flying:true},hp:14,attitude:'Neutro'}
@@ -122,6 +125,22 @@ function interactCalicoSanctuary(actor){
   return true;
  }
  if(actor.sceneId!==CALICO_SANCTUARY)return null;
+ if(near(sanctuaryCabinet,35)){
+  if(actor.inventory.includes(sanctuaryPulse)){
+   worldNotice(sessionLabel('Equipe o emissor na mão e use E perto do lagarto.','请将发射器装备到手上，然后在蜥蜴附近按 E。'));
+   return false;
+  }
+  beginEdit();
+  const stored=storeInBackpack(actor,sanctuaryPulse);
+  finishEdit();
+  if(stored){saveBank(true);updateUI();}
+  worldNotice(stored?
+   sessionLabel('Emissor de repouso recolhido. Equipe-o na mão e use E perto do lagarto.','已拾取休眠发射器。请将它装备到手上，然后在蜥蜴附近按 E。'):
+   sessionLabel('Sem espaço na mochila.','背包已满。'));
+  return stored;
+ }
+ const recovery=sedateCalicoLizard(actor,floor);
+ if(recovery!==null)return recovery;
  const point=sanctuaryPoints.find(entry=>near(entry,29));
  if(!point)return null;
  const done=actor.calicoSurvey||[];
@@ -145,6 +164,47 @@ function interactCalicoSanctuary(actor){
   sessionLabel('Recinto inspecionado.','围场已检查。');
  worldNotice(sessionLabel('Ronda','巡查')+' '+count+'/3 · '+detail);
  return !inspected;
+}
+
+function sedateCalicoLizard(actor,floor){
+ if(actor.equipment?.hand!==sanctuaryPulse&&actor.equipment?.leftHand!==sanctuaryPulse)return null;
+ const lizard=state.entities.find(ent=>ent.id===CALICO_LIZARD&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor);
+ if(!lizard)return null;
+ const distance=Math.hypot(actor.x-lizard.x,actor.y-lizard.y);
+ if(distance>118)return null;
+ if(lizard.hp<=0||lizard.sleepPose||creatureIsFlying(lizard)){
+  worldNotice(sessionLabel('O lagarto precisa estar acordado, vivo e no chão.','蜥蜴必须清醒、存活并且在地面上。'));
+  return false;
+ }
+ if(distance>68||crossesWall(floor,actor.x,actor.y,lizard.x,lizard.y)){
+  worldNotice(sessionLabel('Aproxime-se do lagarto por um caminho livre.','请从没有障碍的方向接近蜥蜴。'));
+  return false;
+ }
+ beginEdit();
+ clearCreatureAggression(lizard);
+ lizard.sleepPose='calicoSedated';
+ lizard.calicoWakeAt=Date.now()+90000;
+ finishEdit();saveBank(true);
+ worldNotice(sessionLabel('O Lagarto de Basalto adormeceu.','玄武岩蜥蜴睡着了。'));
+ return true;
+}
+
+function updateCalicoSedation(now){
+ if(state.activeSceneId!==CALICO_SANCTUARY||guestPage&&!cloudPractice)return;
+ const lizard=state.entities.find(ent=>ent.id===CALICO_LIZARD&&ent.sceneId===CALICO_SANCTUARY);
+ if(lizard?.sleepPose!=='calicoSedated'||!Number.isFinite(lizard.calicoWakeAt)||now<lizard.calicoWakeAt)return;
+ delete lizard.sleepPose;
+ delete lizard.calicoWakeAt;
+ saveBank(true);
+}
+
+function drawSanctuaryPulse(g){
+ g.save();
+ avatarShape(g,'#6e8887',[[-4,7],[-5,1],[-3,-2],[-3,-10],[3,-10],[4,-1],[2,4],[2,7]]);
+ avatarShape(g,'#c6ddd4',[[-5,-9],[-4,-13],[4,-13],[5,-9],[3,-5],[-3,-5]]);
+ g.fillStyle='#73ecd7';g.fillRect(-3,-10,6,2);
+ g.fillStyle='#dfb573';g.fillRect(-1,1,3,2);
+ g.restore();
 }
 
 function drawSanctuaryCard(g){
@@ -181,7 +241,15 @@ function drawCalicoSanctuary(scene){
  };
  if(passage)sign(passage,onSite?sessionLabel('Voltar à casa','返回双层住宅'):
   sessionLabel('Santuário de Calico','卡利科动物保护区'),true);
- if(onSite)for(const point of sanctuaryPoints)sign(point,sessionLabel(point.pt,point.zh));
+ if(onSite){
+  for(const point of sanctuaryPoints)sign(point,sessionLabel(point.pt,point.zh));
+  sign(sanctuaryCabinet,sessionLabel('Emissor de repouso','休眠发射器'));
+  const {x,y}=sanctuaryCabinet;
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='#3d5659';ctx.strokeStyle='#acc1b4';ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(-15,-13,30,26,4);ctx.fill();ctx.stroke();
+  ctx.translate(0,2);drawSanctuaryPulse(ctx);ctx.restore();
+ }
  ctx.restore();
 }
 
@@ -231,7 +299,11 @@ function drawBasaltLizard(g,ent,stride,mirrored){
   g.beginPath();g.ellipse(x,y,3.3,1.25,0,0,Math.PI*2);g.fill();
  }
  g.strokeStyle='#34463a';g.lineWidth=1;g.beginPath();g.moveTo(27,1);g.quadraticCurveTo(33,2,36,0);g.stroke();
- g.fillStyle='#e7b864';g.beginPath();g.ellipse(29,-5,2.4,1.55,0,0,Math.PI*2);g.fill();
- g.fillStyle='#27342e';g.fillRect(29,-6,1,2);
+ if(ent.sleepPose==='calicoSedated'){
+  g.beginPath();g.moveTo(27,-5);g.lineTo(31,-5);g.stroke();
+ }else{
+  g.fillStyle='#e7b864';g.beginPath();g.ellipse(29,-5,2.4,1.55,0,0,Math.PI*2);g.fill();
+  g.fillStyle='#27342e';g.fillRect(29,-6,1,2);
+ }
  g.restore();
 }
