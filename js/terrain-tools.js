@@ -567,6 +567,32 @@ function readWaterControls(prefix,mat){
   });
 }
 
+function waterNoiseSampler(size,frequency){
+  // Reuse the lattice and interpolation weights for every pixel of the repeating tile.
+  const lattice=new Float64Array(frequency*frequency);
+  for(let y=0;y<frequency;y++){
+    for(let x=0;x<frequency;x++){
+      const seed=Math.sin(x*127.1+y*311.7)*43758.5453;
+      lattice[y*frequency+x]=seed-Math.floor(seed);
+    }
+  }
+  const index=new Uint16Array(size),next=new Uint16Array(size),weight=new Float64Array(size);
+  for(let pixel=0;pixel<size;pixel++){
+    const position=pixel*frequency/size;
+    const cell=Math.floor(position),fraction=position-cell;
+    index[pixel]=cell;
+    next[pixel]=(cell+1)%frequency;
+    weight[pixel]=fraction*fraction*(3-2*fraction);
+  }
+  return (x,y)=>{
+    const left=index[x],right=next[x],a=weight[x],b=weight[y];
+    const topRow=index[y]*frequency,bottomRow=next[y]*frequency;
+    const top=lattice[topRow+left]*(1-a)+lattice[topRow+right]*a;
+    const bottom=lattice[bottomRow+left]*(1-a)+lattice[bottomRow+right]*a;
+    return top*(1-b)+bottom*b;
+  };
+}
+
 function waterPattern(mat,color){
   const key=mat+color;
   if(waterPatterns.has(key))return waterPatterns.get(key);
@@ -576,24 +602,14 @@ function waterPattern(mat,color){
   const g=tile.getContext('2d');
   const pixels=g.createImageData(size,size);
   const rgb=[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16));
-  const noise=(x,y,frequency)=>{
-    const ix=Math.floor(x),iy=Math.floor(y);
-    let a=x-ix,b=y-iy;
-    a=a*a*(3-2*a);b=b*b*(3-2*b);
-    const at=(u,v)=>{
-      const seed=Math.sin((u%frequency)*127.1+(v%frequency)*311.7)*43758.5453;
-      return seed-Math.floor(seed);
-    };
-    const top=at(ix,iy)*(1-a)+at(ix+1,iy)*a;
-    const bottom=at(ix,iy+1)*(1-a)+at(ix+1,iy+1)*a;
-    return top*(1-b)+bottom*b;
-  };
+  const broadDepth=waterNoiseSampler(size,5),fineDepth=waterNoiseSampler(size,11);
+  const highlights=waterNoiseSampler(size,mat==='coastSea'?19:24);
+  const grainNoise=waterNoiseSampler(size,64);
   for(let y=0;y<size;y++){
     for(let x=0;x<size;x++){
-      const sample=f=>noise(x*f/size,y*f/size,f);
-      const depth=(sample(5)-.5)*.47+(sample(11)-.5)*.24;
-      const shimmer=sample(mat==='coastSea'?19:24);
-      const grain=(sample(64)-.5)*11;
+      const depth=(broadDepth(x,y)-.5)*.47+(fineDepth(x,y)-.5)*.24;
+      const shimmer=highlights(x,y);
+      const grain=(grainNoise(x,y)-.5)*11;
       const shine=(mat==='water'?15:24)*Math.pow(shimmer,3);
       const i=(y*size+x)*4;
       for(let channel=0;channel<3;channel++)pixels.data[i+channel]=rgb[channel]*(.94+depth)+shine+grain;
