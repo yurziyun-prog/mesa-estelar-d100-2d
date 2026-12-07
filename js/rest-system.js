@@ -11,10 +11,15 @@ const restMenuText={
 function restLabel(label){return document.documentElement.lang.startsWith('zh')?restMenuText[label]||label:translateSiteText(label);}
 function fatigueValue(ent){return Math.max(0,Number(ent.fatigue)||0);}
 function changeFatigue(ent,amount){ent.fatigue=Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,fatigueValue(ent)+amount));}
+let displayedFatigue=null;
 function showFatigue(ent){
- const value=fatigueValue(ent);
- document.getElementById('fatigueText').textContent=Math.ceil(value).toLocaleString();
- document.getElementById('fatigueBar').style.width=Math.min(value,100)+'%';
+ const value=Math.ceil(fatigueValue(ent));
+ if(value===displayedFatigue)return;
+ document.getElementById('fatigueText').textContent=value.toLocaleString();
+ const width=Math.min(value,100);
+ if(displayedFatigue===null||width!==Math.min(displayedFatigue,100))
+  document.getElementById('fatigueBar').style.width=width+'%';
+ displayedFatigue=value;
 }
 function tickActorFatigue(ent,elapsed,moved,sprinting){
  if(ent.sleepPose==='sleeping')return;
