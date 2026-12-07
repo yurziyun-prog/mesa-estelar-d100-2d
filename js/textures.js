@@ -929,6 +929,11 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
     ctx.save();ctx.translate(cx,cy);
     const sedated=ent.sleepPose==='calicoSedated';
     if(sedated){
+      if(ent.calicoCargo){
+        ctx.translate(0,-17);
+        drawSanctuaryCradle(ctx);
+        ctx.scale(.68,.72);
+      }
       ctx.scale(1,.78);
       drawCharacterAppearance(ctx,ent,0,false,ent.facingX);
     }else if(bed.type!=='capsuleBed'){

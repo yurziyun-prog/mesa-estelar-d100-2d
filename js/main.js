@@ -483,8 +483,10 @@ function gameLoop(now) {
   updateSergioHen(elapsed);
   updateExposures(elapsed);
   updateSimulation(elapsed);
-  updateVaelkorHazards(Date.now(),elapsed);
-  updateCalicoSedation(Date.now());
+  const wallTime=Date.now();
+  updateVaelkorHazards(wallTime,elapsed);
+  updateCalicoSedation(wallTime);
+  updateCalicoTransport(wallTime,elapsed);
   if(!guestPage||cloudPractice&&!cloudPracticeSwitching){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
   followCamera();
   render();

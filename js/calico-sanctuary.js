@@ -3,6 +3,12 @@ const sanctuaryKey='Cartão do depósito de Calico';
 const sanctuaryPulse='Emissor de repouso';
 const sanctuaryCabinet={x:390,y:522};
 const CALICO_LIZARD='calico_zoo_lizard';
+const CALICO_HAULER='calico_zoo_hauler';
+const sanctuaryRockGate={x:423,y:286};
+const sanctuaryFeeder={x:460,y:236};
+const sanctuaryHaulRoute=[
+ {x:600,y:516},{x:575,y:376},{x:423,y:329},{x:423,y:236}
+];
 const sanctuaryPoints=[
  {id:'reception',x:200,y:316,pt:'Recepção',zh:'接待处'},
  {id:'rocks',x:498,y:322,pt:'Recinto rochoso',zh:'岩地围场'},
@@ -35,7 +41,7 @@ function buildCalicoSanctuary(){
   [312,117,230,142,'patchyBedrock'],[646,102,253,159,'deepGreenGrass'],
   [716,128,134,91,'water'],[212,468,242,142,'scifiMetal'],[631,486,289,145,'mesaDrySoil']
  ])floor.areas.push({x,y,w,h,mat,...(mat==='water'?{water:{color:'#317e77',depth:'shallow',waves:.45}}:{})});
- sanctuaryEnclosure(floor,270,92,308,194,423,'wallCastle','#7c8b7b');
+ sanctuaryEnclosure(floor,270,92,308,194,sanctuaryRockGate.x,'wallCastle','#7c8b7b');
  sanctuaryEnclosure(floor,624,92,318,194,783,'wallCastle','#698988');
  // The supply room opens north onto the public path.
  sanctuaryWall(floor,207,462,282,462,'wallMetal','#809391');
@@ -74,7 +80,7 @@ function installCalicoSanctuary(){
   {id:'calico_zoo_keeper',name:'Íris Vale',role:'Veterinária',species:'Humano',sex:'Feminino',x:218,y:247,
    appearance:{body:'broad',hairStyle:'short',hair:'#392d36',skin:'#9d6546',clothing:'#749783'},hp:24,
    sanctuaryArt:'keeper',attitude:'Aliado'},
-  {id:'calico_zoo_hauler',name:'Mimo · Robô tratador',role:'Tratador',species:'Robô imperial',x:600,y:516,
+  {id:CALICO_HAULER,name:'Mimo · Robô tratador',role:'Tratador',species:'Robô imperial',x:600,y:516,
    sanctuaryArt:'hauler',hp:30,attitude:'Aliado'},
   {id:CALICO_LIZARD,name:'Lagarto de Basalto',role:'Fera',species:'Réptil de Calico',x:742,y:523,
    creature:{form:'reptile',color:'#586b57',scale:1.55},sanctuaryArt:'lizard',hp:20,attitude:'Neutro',autoCreatureAttack:true},
@@ -139,9 +145,11 @@ function interactCalicoSanctuary(actor){
    sessionLabel('Sem espaço na mochila.','背包已满。'));
   return stored;
  }
+ const point=sanctuaryPoints.find(entry=>near(entry,29));
+ const care=point?.id==='service'?null:interactCalicoCare(actor,near,floor);
+ if(care!==null)return care;
  const recovery=sedateCalicoLizard(actor,floor);
  if(recovery!==null)return recovery;
- const point=sanctuaryPoints.find(entry=>near(entry,29));
  if(!point)return null;
  const done=actor.calicoSurvey||[];
  if(point.id==='reception'){
@@ -171,7 +179,7 @@ function sedateCalicoLizard(actor,floor){
  const lizard=state.entities.find(ent=>ent.id===CALICO_LIZARD&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor);
  if(!lizard)return null;
  const distance=Math.hypot(actor.x-lizard.x,actor.y-lizard.y);
- if(distance>118)return null;
+ if(distance>118||lizard.calicoRecovered||lizard.calicoCargo)return null;
  if(lizard.hp<=0||lizard.sleepPose||creatureIsFlying(lizard)){
   worldNotice(sessionLabel('O lagarto precisa estar acordado, vivo e no chão.','蜥蜴必须清醒、存活并且在地面上。'));
   return false;
@@ -185,14 +193,123 @@ function sedateCalicoLizard(actor,floor){
  lizard.sleepPose='calicoSedated';
  lizard.calicoWakeAt=Date.now()+90000;
  finishEdit();saveBank(true);
- worldNotice(sessionLabel('O Lagarto de Basalto adormeceu.','玄武岩蜥蜴睡着了。'));
+ worldNotice(sessionLabel('O Lagarto de Basalto adormeceu. Chame o Mimo na estação de manejo.','玄武岩蜥蜴睡着了。请到饲养站呼叫米莫。'));
  return true;
+}
+
+function calicoResident(id){
+ return state.entities.find(ent=>ent.id===id&&ent.sceneId===CALICO_SANCTUARY&&ent.floor===0);
+}
+
+function calicoRockGate(floor){
+ return floor.doors.find(door=>door.x===sanctuaryRockGate.x&&door.y===sanctuaryRockGate.y&&door.orient==='h');
+}
+
+function interactCalicoCare(actor,near,floor){
+ const hauler=calicoResident(CALICO_HAULER);
+ const atFeeder=near(sanctuaryFeeder,30);
+ if(!atFeeder&&(!hauler||!near(hauler,43)))return null;
+ if(guestPage||playerHostView||cloudKnownPositions.has(actor.id)){
+  worldNotice(sessionLabel('Use um personagem local do Mestre para dar ordens ao Mimo.','请使用主持人的本地角色向米莫下达指令。'));
+  return false;
+ }
+ // Leave the normal interaction available at the gate even when Mimo is waiting nearby.
+ const door=nearbyInteractableDoor(floor,actor);
+ if(door&&(!atFeeder||Math.hypot(actor.x-door.x,actor.y-door.y)<
+    Math.hypot(actor.x-sanctuaryFeeder.x,actor.y-sanctuaryFeeder.y)))return null;
+ const lizard=calicoResident(CALICO_LIZARD);
+ const gate=calicoRockGate(floor);
+ const report=(pt,zh)=>{worldNotice(sessionLabel(pt,zh));return false;};
+ if(!gate||!hauler||hauler.hp<=0||!lizard||lizard.hp<=0)
+  return report('O resgate precisa do Mimo, do lagarto vivo e do portão rochoso.','救援需要米莫、活着的蜥蜴和岩地围场门。');
+ if(lizard.calicoRecovered){
+  if(lizard.calicoFed)return report('Manejo concluído. O lagarto está de volta e recebeu a ração.','饲养任务完成。蜥蜴已回到围场并吃了饲料。');
+  if(!atFeeder)return report('Use E perto do comedouro para pedir a ração ao Mimo.','在食槽旁按 E，让米莫喂食。');
+  if(gate.open)return report('Feche o portão rochoso antes de alimentar o lagarto.','喂食前请关闭岩地围场门。');
+  if(lizard.sleepPose)return report('Espere o lagarto acordar antes de servir a ração.','请等蜥蜴醒来后再喂食。');
+  if(lizard.x<270||lizard.x>578||lizard.y<92||lizard.y>=gate.y||
+     Math.hypot(lizard.x-sanctuaryFeeder.x,lizard.y-sanctuaryFeeder.y)>72||
+     Math.hypot(hauler.x-sanctuaryFeeder.x,hauler.y-sanctuaryFeeder.y)>70||
+     crossesWall(floor,hauler.x,hauler.y,lizard.x,lizard.y))
+   return report('O Mimo e o lagarto precisam estar perto do comedouro.','米莫和蜥蜴都需要靠近食槽。');
+  beginEdit();
+  lizard.hunger=Math.min(100,(lizard.hunger??100)+25);
+  lizard.calicoFed=true;
+  finishEdit();saveBank(true);updateUI();
+  worldNotice(sessionLabel('Mimo serviu a ração. Manejo concluído!','米莫已投喂饲料。饲养任务完成！'));
+  return true;
+ }
+ if(atFeeder)return null;
+ if(hauler.calicoHaulStep!==undefined)
+  return report('Mimo está em serviço. Deixe o caminho livre e abra o portão rochoso.','米莫正在执行任务。请让出通道并打开岩地围场门。');
+ if(lizard.sleepPose!=='calicoSedated'||!Number.isFinite(lizard.calicoWakeAt)||lizard.calicoWakeAt<=Date.now())
+  return report('Adormeça o lagarto com o emissor antes de chamar o Mimo.','请先用发射器让蜥蜴入睡，再呼叫米莫。');
+ beginEdit();
+ hauler.calicoHaulStep=-1;
+ finishEdit();saveBank(true);
+ worldNotice(sessionLabel('Mimo foi buscar o lagarto. Abra o portão do recinto rochoso.','米莫去接蜥蜴了。请打开岩地围场门。'));
+ return true;
+}
+
+function updateCalicoTransport(now,elapsed){
+ if(state.activeSceneId!==CALICO_SANCTUARY||guestPage||playerHostView)return;
+ const hauler=calicoResident(CALICO_HAULER);
+ if(hauler?.calicoHaulStep===undefined){
+  const lizard=calicoResident(CALICO_LIZARD);
+  if(lizard?.calicoCargo){delete lizard.calicoCargo;saveBank(true);}
+  return;
+ }
+ const lizard=calicoResident(CALICO_LIZARD),floor=getScene().floors[0];
+ const step=hauler.calicoHaulStep,gate=calicoRockGate(floor);
+ if(!gate||hauler.hp<=0||!lizard||lizard.hp<=0||lizard.sleepPose!=='calicoSedated'){
+  delete hauler.calicoHaulStep;
+  if(lizard)delete lizard.calicoCargo;
+  saveBank(true);
+  worldNotice(sessionLabel('Mimo interrompeu o transporte. Confira o lagarto e o portão.','米莫停止了运输。请检查蜥蜴和围场门。'));
+  return;
+ }
+ const target=step===-1?lizard:sanctuaryHaulRoute[step];
+ const dx=target.x-hauler.x,dy=target.y-hauler.y,distance=Math.hypot(dx,dy);
+ if(step===-1){
+  if(distance>22||crossesWall(floor,hauler.x,hauler.y,lizard.x,lizard.y)){
+   moveCreatureToward(hauler,dx,dy,distance,elapsed);
+   return;
+  }
+  hauler.calicoHaulStep=0;
+  lizard.calicoCargo=true;
+  Object.assign(lizard,{x:hauler.x,y:hauler.y});
+  saveBank(true);
+  worldNotice(sessionLabel('Mimo recolheu o lagarto no berço de transporte.','米莫已把蜥蜴安放在运输架上。'));
+  return;
+ }
+ const crossing=step===sanctuaryHaulRoute.length-1;
+ if(crossing&&!gate.open&&hauler.y>=gate.y)return;
+ if(distance>1){
+  if(moveCreatureToward(hauler,dx,dy,distance,elapsed))Object.assign(lizard,{x:hauler.x,y:hauler.y});
+  return;
+ }
+ if(!crossing){
+  hauler.calicoHaulStep++;
+  if(hauler.calicoHaulStep===sanctuaryHaulRoute.length-1){
+   saveBank(true);
+   if(!gate.open)worldNotice(sessionLabel('Mimo espera pelo portão rochoso. Abra-o com E e deixe a passagem livre.','米莫在岩地围场门外等待。按 E 开门，并让出通道。'));
+  }
+  return;
+ }
+ const {x,y}=sanctuaryFeeder;
+ if(crossesWall(floor,hauler.x,hauler.y,x,y)||!canWalkStep(lizard,x,y))return;
+ Object.assign(lizard,{x,y,calicoRecovered:true,calicoWakeAt:now+6500});
+ delete lizard.calicoCargo;
+ delete hauler.calicoHaulStep;
+ clearCreatureAggression(lizard);
+ saveBank(true);
+ worldNotice(sessionLabel('Lagarto devolvido. Feche o portão e use E no comedouro quando ele acordar.','蜥蜴已回到围场。关门后，等它醒来，在食槽旁按 E。'));
 }
 
 function updateCalicoSedation(now){
  if(state.activeSceneId!==CALICO_SANCTUARY||guestPage&&!cloudPractice)return;
- const lizard=state.entities.find(ent=>ent.id===CALICO_LIZARD&&ent.sceneId===CALICO_SANCTUARY);
- if(lizard?.sleepPose!=='calicoSedated'||!Number.isFinite(lizard.calicoWakeAt)||now<lizard.calicoWakeAt)return;
+ const lizard=calicoResident(CALICO_LIZARD);
+ if(lizard?.sleepPose!=='calicoSedated'||lizard.calicoCargo||!Number.isFinite(lizard.calicoWakeAt)||now<lizard.calicoWakeAt)return;
  delete lizard.sleepPose;
  delete lizard.calicoWakeAt;
  saveBank(true);
@@ -249,8 +366,25 @@ function drawCalicoSanctuary(scene){
   ctx.fillStyle='#3d5659';ctx.strokeStyle='#acc1b4';ctx.lineWidth=2;
   ctx.beginPath();ctx.roundRect(-15,-13,30,26,4);ctx.fill();ctx.stroke();
   ctx.translate(0,2);drawSanctuaryPulse(ctx);ctx.restore();
+  sign(sanctuaryFeeder,sessionLabel('Comedouro','食槽'));
+  ctx.save();ctx.translate(sanctuaryFeeder.x,sanctuaryFeeder.y);drawSanctuaryFeeder(ctx);ctx.restore();
  }
  ctx.restore();
+}
+
+function drawSanctuaryFeeder(g){
+ avatarShape(g,'#304b44',[[-17,-7],[17,-7],[14,6],[9,9],[-9,9],[-14,6]]);
+ avatarShape(g,'#829384',[[-17,-7],[-13,-11],[13,-11],[17,-7],[12,0],[-12,0]]);
+ g.fillStyle='#504634';
+ g.beginPath();g.ellipse(0,-5,10,3.8,0,0,Math.PI*2);g.fill();
+ g.fillStyle='#cfa965';g.fillRect(-6,-6,3,2);g.fillRect(1,-5,3,2);g.fillRect(5,-7,2,2);
+}
+
+function drawSanctuaryCradle(g){
+ g.fillStyle='#374d47';g.strokeStyle='#b9ccae';g.lineWidth=1.5;
+ g.beginPath();g.roundRect(-39,-15,78,27,6);g.fill();g.stroke();
+ g.fillStyle='#e7b463';
+ g.fillRect(-37,-6,4,9);g.fillRect(33,-6,4,9);
 }
 
 function drawSanctuaryHauler(g,rear,stride){
