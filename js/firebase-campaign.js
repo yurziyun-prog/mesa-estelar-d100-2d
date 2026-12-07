@@ -1489,29 +1489,32 @@ function tickCloudCampaignMovement(elapsed){
  applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
- if(actor.hp<=0||actorIncapacitated(actor)){
+ const blocked=actor.hp<=0||actorIncapacitated(actor);
+ if(blocked){
   const moving=playerControls.slice(0,8).some(key=>keys[key]);
   const notice=!moving?'':actor.hp<=0?
    sessionLabel('Personagem caído. O Mestre pode restaurar seus PV.','角色生命值已耗尽，请让主持人恢复。'):exertionMessage(actor);
   if(notice&&notice!==cloudBlockedMoveNotice)worldNotice(notice);
   cloudBlockedMoveNotice=notice;
-  return;
- }
- cloudBlockedMoveNotice='';
- if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
-   (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
-  if((actor.seatPose||actor.sleepPose)&&!mesaPreviewActor&&!cloudPractice){
-   if(performance.now()>=cloudCampaign.nextRestAction){
-    cloudCampaign.nextRestAction=performance.now()+1800;
-    submitCloudWorldAction('interact',{});
-   }
-  }else stepControlledActor(actor,elapsed,keys,!cloudPractice&&!cloudCampaign.stairs);
+ }else{
+  cloudBlockedMoveNotice='';
+  if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
+    (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
+   if((actor.seatPose||actor.sleepPose)&&!mesaPreviewActor&&!cloudPractice){
+    if(performance.now()>=cloudCampaign.nextRestAction){
+     cloudCampaign.nextRestAction=performance.now()+1800;
+     submitCloudWorldAction('interact',{});
+    }
+   }else stepControlledActor(actor,elapsed,keys,!cloudPractice&&!cloudCampaign.stairs);
+  }
  }
  if(mesaPreviewActor||cloudPractice)return;
  const now=performance.now();
- if(!actor.seatPose&&!actor.sleepPose&&!cloudCampaign.pending&&!actionPositionSending&&now>=cloudCampaign.nextWrite)
+ // A completed stair transfer still needs to be saved if the player is now incapacitated.
+ const canSavePosition=cloudCampaign.transition||!blocked&&!actor.seatPose&&!actor.sleepPose;
+ if(canSavePosition&&!cloudCampaign.pending&&!actionPositionSending&&now>=cloudCampaign.nextWrite)
   persistCloudCampaignPosition(actor,now);
- tickCloudPlayerPresence(actor);
+ if(!blocked)tickCloudPlayerPresence(actor);
 }
 function persistCloudCampaignPosition(actor,now){
  const next={...cloudCampaignPosition(actor),floor:actor.floor};
