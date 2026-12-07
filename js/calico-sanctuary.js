@@ -15,6 +15,9 @@ const sanctuaryPoints=[
  {id:'marsh',x:864,y:322,pt:'Recinto alagado',zh:'湿地围场'},
  {id:'service',x:564,y:485,pt:'Estação de manejo',zh:'饲养站'}
 ];
+const calicoSurveyStops=sanctuaryPoints.filter(point=>point.id!=='reception');
+const calicoObjectiveElement=document.getElementById('calicoObjective');
+let calicoNextObjectiveCheck=0;
 
 function sanctuaryWall(floor,x1,y1,x2,y2,material,color){
  floor.walls.push({x1,y1,x2,y2,width:12,material,color});
@@ -175,7 +178,7 @@ function interactCalicoSanctuary(actor){
 }
 
 function sedateCalicoLizard(actor,floor){
- if(actor.equipment?.hand!==sanctuaryPulse&&actor.equipment?.leftHand!==sanctuaryPulse)return null;
+ if(!calicoEmitterEquipped(actor))return null;
  const lizard=state.entities.find(ent=>ent.id===CALICO_LIZARD&&ent.sceneId===actor.sceneId&&ent.floor===actor.floor);
  if(!lizard)return null;
  const distance=Math.hypot(actor.x-lizard.x,actor.y-lizard.y);
@@ -203,6 +206,74 @@ function calicoResident(id){
 
 function calicoRockGate(floor){
  return floor.doors.find(door=>door.x===sanctuaryRockGate.x&&door.y===sanctuaryRockGate.y&&door.orient==='h');
+}
+
+function calicoEmitterEquipped(actor){
+ return actor.equipment?.hand===sanctuaryPulse||actor.equipment?.leftHand===sanctuaryPulse;
+}
+
+function calicoObjectiveText(actor,floor){
+ const hauler=calicoResident(CALICO_HAULER),lizard=calicoResident(CALICO_LIZARD),gate=calicoRockGate(floor);
+ const remaining=calicoSurveyStops.filter(point=>!actor.calicoSurvey?.includes(point.id));
+ const survey=sessionLabel('Ronda','巡查')+' '+(calicoSurveyStops.length-remaining.length)+'/'+calicoSurveyStops.length;
+ const guide=(pt,zh)=>survey+' · '+sessionLabel(pt,zh);
+
+ if(lizard?.calicoFed&&!remaining.length)
+  return guide('Missão concluída. Lagarto devolvido e alimentado.','任务完成。蜥蜴已回到围场并吃了饲料。');
+ if(lizard&&!lizard.calicoFed&&lizard.hp>0&&hauler&&hauler.hp>0&&gate){
+  if(lizard.calicoRecovered){
+   if(gate.open)return guide('Feche o portão do recinto rochoso.','关闭岩地围场门。');
+   if(lizard.sleepPose)return guide('Espere o lagarto acordar.','等蜥蜴醒来。');
+   return guide('Use E no comedouro para o Mimo servir a ração.','在食槽旁按 E，让米莫喂食。');
+  }
+  if(hauler.calicoHaulStep!==undefined){
+   if(!gate.open)return guide('Abra o portão rochoso e deixe a passagem livre para o Mimo.','打开岩地围场门，为米莫让出通道。');
+   return guide('Deixe o caminho livre para o Mimo levar o lagarto ao recinto.','让出通道，让米莫把蜥蜴送回围场。');
+  }
+  if(lizard.sleepPose==='calicoSedated')
+   return guide('Use E perto do Mimo para ele buscar o lagarto adormecido.','在米莫旁按 E，让它去接睡着的蜥蜴。');
+ }
+ if(remaining.length){
+  const next=remaining[0];
+  return guide('Use E junto à placa: '+next.pt+'.','在标牌旁按 E：'+next.zh+'。');
+ }
+ if(!lizard||lizard.hp<=0||!hauler||hauler.hp<=0||!gate)
+  return guide('Peça ao Mestre para conferir o lagarto, o Mimo e o portão rochoso.','请主持人检查蜥蜴、米莫和岩地围场门。');
+ if(calicoEmitterEquipped(actor))
+  return guide('Aproxime-se do Lagarto de Basalto e use E com o caminho livre.','靠近玄武岩蜥蜴，确保没有障碍后按 E。');
+ if(actor.inventory.includes(sanctuaryPulse))
+  return guide('Equipe o Emissor de repouso em uma das mãos.','将休眠发射器装备到任意一只手上。');
+ const supplyDoor=floor.doors.find(door=>door.keyId===sanctuaryKey);
+ if(supplyDoor&&!supplyDoor.open){
+  if(actor.inventory.includes(sanctuaryKey))
+   return guide('Use o cartão no portão do depósito.','用门卡打开设备仓库门。');
+  if(floor.props.some(prop=>prop.type==='key'&&prop.keyId===sanctuaryKey))
+   return guide('Procure o cartão do depósito junto ao caminho.','沿小路寻找设备仓库的门卡。');
+  return guide('Peça a quem recolheu o cartão para abrir o depósito.','请拿到门卡的角色打开设备仓库门。');
+ }
+ return guide('Recolha o Emissor de repouso dentro do depósito.','在设备仓库里拾取休眠发射器。');
+}
+
+function updateCalicoObjective(now){
+ if(state.activeSceneId!==CALICO_SANCTUARY||state.currentFloor!==0||state.mode==='architect'){
+  calicoNextObjectiveCheck=0;
+  if(!calicoObjectiveElement.hidden){
+   calicoObjectiveElement.hidden=true;
+   calicoObjectiveElement.textContent='';
+   resizeCanvas();
+  }
+  return;
+ }
+ // Mission phases change infrequently. Avoid content and layout work while drawing each frame.
+ if(now<calicoNextObjectiveCheck)return;
+ calicoNextObjectiveCheck=now+240;
+ const actor=activeActor();
+ const text=actor?.type==='pc'&&actor.sceneId===CALICO_SANCTUARY&&actor.floor===0&&
+  !guestPage&&!playerHostView&&!cloudKnownPositions.has(actor.id)?calicoObjectiveText(actor,getScene().floors[0]):'';
+ if(calicoObjectiveElement.textContent===text)return;
+ calicoObjectiveElement.textContent=text;
+ calicoObjectiveElement.hidden=!text;
+ resizeCanvas();
 }
 
 function interactCalicoCare(actor,near,floor){
