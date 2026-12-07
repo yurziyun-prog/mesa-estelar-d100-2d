@@ -917,7 +917,13 @@ function adjustStat(field, delta) {
 
 function changeAttitude(val) {
   const ent = getSelectedEntity();
-  if (ent) { ent.attitude = val; updateUI(); }
+  if(state.mode!=='gm'||!ent||ent.attitude===val)return;
+  beginEdit();
+  ent.attitude=val;
+  clearCreatureAggression(ent);
+  finishEdit();
+  saveBank(true);
+  updateUI();
 }
 
 function changeTimeOfDay(val) {

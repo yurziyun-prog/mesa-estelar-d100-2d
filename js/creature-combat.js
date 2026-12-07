@@ -166,7 +166,10 @@ function armCreatureAttack(){
 function setCreatureAutonomy(enabled){
  const ent=gmCombatCreature();
  if(!ent)return;
- beginEdit();ent.autoCreatureAttack=enabled;finishEdit();saveBank();
+ beginEdit();
+ ent.autoCreatureAttack=enabled;
+ clearCreatureAggression(ent);
+ finishEdit();saveBank();
  refreshCreatureCombatControls();
 }
 
@@ -275,6 +278,11 @@ const creatureBehaviour=new WeakMap();
 const creatureLastSeen=new WeakMap();
 const creatureHungerClock=new WeakMap();
 const creatureSearchTimeout=2500;
+
+function clearCreatureAggression(creature){
+ creatureBehaviour.delete(creature);
+ creatureLastSeen.delete(creature);
+}
 
 function noteCreatureAttacked(creature,attacker,damage=0){
  if(!combatCreature(creature)||creature===attacker)return;
