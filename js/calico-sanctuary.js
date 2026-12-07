@@ -1,0 +1,237 @@
+const CALICO_SANCTUARY='calico_sanctuary';
+const sanctuaryKey='Cartão do depósito de Calico';
+const sanctuaryPoints=[
+ {id:'reception',x:200,y:316,pt:'Recepção',zh:'接待处'},
+ {id:'rocks',x:498,y:322,pt:'Recinto rochoso',zh:'岩地围场'},
+ {id:'marsh',x:864,y:322,pt:'Recinto alagado',zh:'湿地围场'},
+ {id:'service',x:564,y:485,pt:'Estação de manejo',zh:'饲养站'}
+];
+
+function sanctuaryWall(floor,x1,y1,x2,y2,material,color){
+ floor.walls.push({x1,y1,x2,y2,width:12,material,color});
+}
+
+function sanctuaryEnclosure(floor,x,y,w,h,opening,material,color,locked=false){
+ const bottom=y+h;
+ sanctuaryWall(floor,x,y,x+w,y,material,color);
+ sanctuaryWall(floor,x,y,x,bottom,material,color);
+ sanctuaryWall(floor,x+w,y,x+w,bottom,material,color);
+ sanctuaryWall(floor,x,bottom,opening-44,bottom,material,color);
+ sanctuaryWall(floor,opening+44,bottom,x+w,bottom,material,color);
+ floor.doors.push({x:opening,y:bottom,width:88,orient:'h',mechanism:'sliding',material:'metal',
+  style:'futurist',color,open:false,...(locked?{keyId:sanctuaryKey}:{})});
+}
+
+function buildCalicoSanctuary(){
+ const floor=createEmptyFloor('mesaGrass');
+ floor.level=0;
+ floor.terrainBounds={x:56,y:48,w:976,h:660};
+ floor.bounds={...floor.terrainBounds};
+ for(const [x,y,w,h,mat] of [
+  [78,347,902,58,'mossJointPaving'],[531,389,68,226,'mossJointPaving'],[294,388,64,76,'mossJointPaving'],
+  [312,117,230,142,'patchyBedrock'],[646,102,253,159,'deepGreenGrass'],
+  [716,128,134,91,'water'],[212,468,242,142,'scifiMetal'],[631,486,289,145,'mesaDrySoil']
+ ])floor.areas.push({x,y,w,h,mat,...(mat==='water'?{water:{color:'#317e77',depth:'shallow',waves:.45}}:{})});
+ sanctuaryEnclosure(floor,270,92,308,194,423,'wallCastle','#7c8b7b');
+ sanctuaryEnclosure(floor,624,92,318,194,783,'wallCastle','#698988');
+ // The supply room opens north onto the public path.
+ sanctuaryWall(floor,207,462,282,462,'wallMetal','#809391');
+ sanctuaryWall(floor,370,462,461,462,'wallMetal','#809391');
+ sanctuaryWall(floor,207,462,207,615,'wallMetal','#809391');
+ sanctuaryWall(floor,461,462,461,615,'wallMetal','#809391');
+ sanctuaryWall(floor,207,615,461,615,'wallMetal','#809391');
+ floor.doors.push({x:326,y:462,width:88,orient:'h',mechanism:'sliding',style:'futurist',
+  open:false,keyId:sanctuaryKey,color:'#728d90'});
+ floor.chests.push({x:278,y:559,style:'futurist',opened:false,loot:['Binóculos','Analisador Portátil']});
+ for(const [x,y,type,scale] of [
+  [135,170,'tree',1.22],[116,274,'bush',.9],[503,158,'rock',1.32],[368,182,'rock',.85],
+  [885,146,'tree',.95],[665,181,'bush',.8],[820,187,'fishSchool',.75],
+  [968,253,'fruitTree',.98],[982,563,'tree',1.27],[116,531,'fruitTree',1.08],
+  [708,590,'rock',1.23],[850,543,'bush',1.16],[902,609,'fruitTree',.95],
+  [416,565,'cargoContainer',1],[241,507,'futureLightPanel',1]
+ ])floor.props.push({x,y,type,scale});
+ floor.props.push({x:442,y:412,type:'key',keyId:sanctuaryKey,label:sanctuaryKey});
+ return {name:'Santuário de Calico',style:'normal',floors:[floor],
+  sanctuaryPassage:{x:104,y:376,destination:'scene_1'}};
+}
+
+function installCalicoSanctuary(){
+ if(state.calicoSanctuaryInstalled||state.scenes[CALICO_SANCTUARY])return;
+ const house=state.scenes.scene_1,floor=house?.floors[0];
+ const bounds=floor?.terrainBounds||floor?.bounds;
+ if(!bounds||!house.floors[1]||!floor.doors.some(door=>door.keyId==='chave_dourada'))return;
+ const y=bounds.y+bounds.h-44;
+ const candidates=[.39,.51,.28,.66].map(fraction=>bounds.x+bounds.w*fraction);
+ const x=candidates.find(point=>canMoveTo(0,point,y,false,null,null,null,house));
+ if(x===undefined)return;
+ state.calicoSanctuaryInstalled=true;
+ house.sanctuaryPassage={x,y,destination:CALICO_SANCTUARY};
+ state.scenes[CALICO_SANCTUARY]=buildCalicoSanctuary();
+ const residents=[
+  {id:'calico_zoo_keeper',name:'Íris Vale',role:'Veterinária',species:'Humano',sex:'Feminino',x:218,y:247,
+   appearance:{body:'broad',hairStyle:'short',hair:'#392d36',skin:'#9d6546',clothing:'#749783'},hp:24,
+   sanctuaryArt:'keeper',attitude:'Aliado'},
+  {id:'calico_zoo_hauler',name:'Mimo · Robô tratador',role:'Tratador',species:'Robô imperial',x:600,y:516,
+   sanctuaryArt:'hauler',hp:30,attitude:'Aliado'},
+  {id:'calico_zoo_lizard',name:'Lagarto de Basalto',role:'Fera',species:'Réptil de Calico',x:742,y:523,
+   creature:{form:'reptile',color:'#586b57',scale:1.55},sanctuaryArt:'lizard',hp:20,attitude:'Neutro',autoCreatureAttack:true},
+  {id:'calico_zoo_moth',name:'Mariposa Cinza de Calico',role:'Animal',species:'Artrópode',x:697,y:230,
+   creature:{form:'winged',color:'#857e9d',scale:1.1,flying:true},hp:14,attitude:'Neutro'}
+ ];
+ for(const resident of residents)state.entities.push({
+  type:'npc',sceneId:CALICO_SANCTUARY,floor:0,maxHp:resident.hp,hunger:100,
+  autoCreatureAttack:false,inventory:[],attrs:{FOR:12,DES:12,CON:12,TAM:12,INT:10,POD:10,CAR:10},...resident
+ });
+}
+
+function interactCalicoSanctuary(actor){
+ if(actor.type!=='pc'||actor.floor!==0||actor.sceneId!==state.activeSceneId)return null;
+ const scene=getScene(),floor=scene.floors[0];
+ const near=(point,range)=>Math.hypot(actor.x-point.x,actor.y-point.y)<=range&&
+  !crossesWall(floor,actor.x,actor.y,point.x,point.y);
+ const passage=scene.sanctuaryPassage;
+ if(passage&&near(passage,39)){
+  if(guestPage||playerHostView||cloudKnownPositions.has(actor.id)){
+   worldNotice(sessionLabel('Use um personagem local do Mestre para atravessar.','请使用主持人的本地角色通过此处。'));
+   return false;
+  }
+  const destination=state.scenes[passage.destination],exit=destination?.sanctuaryPassage;
+  if(!exit||exit.destination!==actor.sceneId){
+   worldNotice(sessionLabel('A passagem está desativada neste mapa.','这张地图上的通道已关闭。'));
+   return false;
+  }
+  const offsets=passage.destination===CALICO_SANCTUARY?[[48,0],[44,34],[44,-34]]:[[0,-50],[-50,-24],[50,-24]];
+  const arrival=offsets.map(([dx,dy])=>({x:exit.x+dx,y:exit.y+dy})).find(({x,y})=>
+   canMoveTo(0,x,y,false,null,null,actor,destination)&&!state.entities.some(other=>
+    other!==actor&&other.sceneId===passage.destination&&other.floor===0&&!tokenIsProne(other)&&
+    !creatureIsFlying(other)&&Math.hypot(other.x-x,other.y-y)<26));
+  if(!arrival){
+   worldNotice(sessionLabel('A chegada está bloqueada.','通道出口被挡住了。'));
+   return false;
+  }
+  beginEdit();
+  Object.assign(actor,arrival,{sceneId:passage.destination,floor:0});
+  state.activeSceneId=actor.sceneId;
+  state.currentFloor=0;
+  if(state.mode==='gm')state.modeScenes.gm=actor.sceneId;
+  finishEdit();
+  refreshSceneSelect();updateFloorLabel();updateUI();refreshGmFocus();
+  if(state.mode==='gm')centerMap(true);else recenterView(true);
+  saveBank(true);
+  worldNotice(destination.name);
+  return true;
+ }
+ if(actor.sceneId!==CALICO_SANCTUARY)return null;
+ const point=sanctuaryPoints.find(entry=>near(entry,29));
+ if(!point)return null;
+ const done=actor.calicoSurvey||[];
+ if(point.id==='reception'){
+  const text=done.length===3?
+   sessionLabel('Ronda concluída. O cartão abre o depósito de equipamentos.','巡查完毕。门卡可以打开设备仓库。'):
+   sessionLabel('Ronda de Calico: confira os dois recintos e a estação de manejo. Procure o cartão do depósito junto ao caminho.',
+    '卡利科巡查：检查两个围场和饲养站，并沿小路寻找设备仓库的门卡。');
+  worldNotice(text);
+  return false;
+ }
+ const inspected=done.includes(point.id);
+ if(!inspected){
+  beginEdit();
+  actor.calicoSurvey=[...done,point.id];
+  finishEdit();saveBank(true);
+ }
+ const count=actor.calicoSurvey.length;
+ const detail=point.id==='service'?
+  sessionLabel('Mimo está na estação. Um lagarto foi avistado fora do recinto.','米莫就在饲养站。一只蜥蜴逃出了围场。'):
+  sessionLabel('Recinto inspecionado.','围场已检查。');
+ worldNotice(sessionLabel('Ronda','巡查')+' '+count+'/3 · '+detail);
+ return !inspected;
+}
+
+function drawSanctuaryCard(g){
+ g.save();g.rotate(-.16);
+ g.fillStyle='#15373b';g.beginPath();g.roundRect(-13,-8,26,17,3);g.fill();
+ g.fillStyle='#f0bd69';g.beginPath();g.roundRect(-12,-7,24,14,2);g.fill();
+ g.fillStyle='#396a66';g.fillRect(-10,-5,7,10);
+ g.fillStyle='#f8eed3';g.fillRect(0,-4,9,2);g.fillRect(0,0,7,1.5);
+ g.fillStyle='#715d42';g.fillRect(7,3,2,2);
+ g.restore();
+}
+
+function drawCalicoSanctuary(scene){
+ if(state.currentFloor!==0||!scene.sanctuaryPassage&&state.activeSceneId!==CALICO_SANCTUARY)return;
+ const passage=scene.sanctuaryPassage,onSite=state.activeSceneId===CALICO_SANCTUARY;
+ const actor=activeActor();
+ ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
+ const sign=(point,label,gate=false)=>{
+  const {x,y}=point;
+  ctx.fillStyle='#13282750';ctx.beginPath();ctx.ellipse(x,y+5,gate?26:15,7,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#314b48';ctx.lineWidth=gate?6:3;ctx.lineCap='round';
+  ctx.beginPath();
+  if(gate){ctx.moveTo(x-23,y+4);ctx.lineTo(x-23,y-21);ctx.quadraticCurveTo(x,y-39,x+23,y-21);ctx.lineTo(x+23,y+4);}
+  else{ctx.moveTo(x-8,y+5);ctx.lineTo(x-8,y-7);ctx.moveTo(x+8,y+5);ctx.lineTo(x+8,y-7);}
+  ctx.stroke();
+  const checked=actor?.calicoSurvey?.includes(point.id);
+  ctx.fillStyle=checked?'#a5e5bb':'#ecc668';
+  ctx.fillRect(x-7,y-(gate?26:11),14,4);
+  const close=actor&&Math.hypot(actor.x-x,actor.y-y)<49;
+  ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  const textWidth=ctx.measureText(label).width+14;
+  ctx.fillStyle='#162a2cde';ctx.beginPath();ctx.roundRect(x-textWidth/2,y+12,textWidth,19,4);ctx.fill();
+  ctx.fillStyle=close?'#ffe4a0':'#eef0d7';ctx.fillText(label,x,y+21.5);
+ };
+ if(passage)sign(passage,onSite?sessionLabel('Voltar à casa','返回双层住宅'):
+  sessionLabel('Santuário de Calico','卡利科动物保护区'),true);
+ if(onSite)for(const point of sanctuaryPoints)sign(point,sessionLabel(point.pt,point.zh));
+ ctx.restore();
+}
+
+function drawSanctuaryHauler(g,rear,stride){
+ g.save();
+ for(const x of [-15,15]){
+  g.fillStyle='#223135';g.beginPath();g.roundRect(x-5,-13,10,31,3);g.fill();
+  g.fillStyle='#68887e';
+  for(let y=-10;y<16;y+=6)g.fillRect(x-3,y+Math.round(stride)%3,6,2);
+ }
+ const shell=g.createLinearGradient(-14,-18,14,18);
+ shell.addColorStop(0,'#e1ddc2');shell.addColorStop(.58,'#bdbda2');shell.addColorStop(1,'#697c73');
+ avatarShape(g,shell,[[-13,-15],[-7,-20],[7,-20],[13,-14],[12,14],[7,19],[-7,19],[-12,14]]);
+ avatarShape(g,'#416762',[[-10,-2],[10,-2],[9,13],[5,16],[-5,16],[-9,13]]);
+ g.fillStyle='#638a7d';g.fillRect(-7,1,14,10);
+ g.strokeStyle='#324f4a';g.lineWidth=1;
+ for(let x=-5;x<=5;x+=5){g.beginPath();g.moveTo(x,2);g.lineTo(x,10);g.stroke();}
+ g.fillStyle=rear?'#e4b45c':'#254a4c';g.fillRect(-8,-14,16,6);
+ g.fillStyle=rear?'#f2d394':'#a3ebd7';g.fillRect(-6,-12,12,2);
+ g.fillStyle='#edbf66';g.fillRect(-20,5,4,4);g.fillRect(16,5,4,4);
+ g.strokeStyle='#b19052';g.lineWidth=2;g.beginPath();
+ g.moveTo(-7,17);g.lineTo(-7,23);g.lineTo(-3,23);g.moveTo(7,17);g.lineTo(7,23);g.lineTo(3,23);
+ g.stroke();
+ g.restore();
+}
+
+function drawBasaltLizard(g,ent,stride,mirrored){
+ g.save();
+ const scale=creatureRenderScale(ent);
+ g.scale(mirrored?-scale:scale,scale);
+ const shade=g.createLinearGradient(0,-13,0,13);
+ shade.addColorStop(0,'#869384');shade.addColorStop(.56,'#626f64');shade.addColorStop(1,'#3b4b42');
+ for(const [x,y,step] of [[-13,5,stride],[7,5,-stride],[-11,10,-stride],[11,10,stride]]){
+  g.strokeStyle=y===5?'#46564e':'#58685b';g.lineWidth=4.4;g.lineCap='round';
+  g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-4,y+4,x+step,y+6);g.stroke();
+  g.strokeStyle='#a5a08a';g.lineWidth=1;
+  g.beginPath();g.moveTo(x+step,y+6);g.lineTo(x+step+3,y+6);g.stroke();
+ }
+ g.fillStyle=shade;g.strokeStyle='#263730';g.lineWidth=1.5;g.beginPath();
+ g.moveTo(-42,10);g.bezierCurveTo(-31,11,-29,-3,-19,-6);g.bezierCurveTo(-10,-11,6,-10,13,-5);
+ g.quadraticCurveTo(19,-5,22,-9);g.quadraticCurveTo(30,-12,37,-3);
+ g.quadraticCurveTo(39,1,33,3);g.quadraticCurveTo(23,5,15,4);
+ g.bezierCurveTo(5,12,-10,11,-23,8);g.quadraticCurveTo(-34,16,-42,10);
+ g.closePath();g.fill();g.stroke();
+ g.fillStyle='#a3a68e';
+ for(const [x,y] of [[-23,-3],[-16,-6],[-8,-7],[0,-7],[8,-6],[-18,1],[-9,-1],[0,-1],[8,0]]){
+  g.beginPath();g.ellipse(x,y,3.3,1.25,0,0,Math.PI*2);g.fill();
+ }
+ g.strokeStyle='#34463a';g.lineWidth=1;g.beginPath();g.moveTo(27,1);g.quadraticCurveTo(33,2,36,0);g.stroke();
+ g.fillStyle='#e7b864';g.beginPath();g.ellipse(29,-5,2.4,1.55,0,0,Math.PI*2);g.fill();
+ g.fillStyle='#27342e';g.fillRect(29,-6,1,2);
+ g.restore();
+}

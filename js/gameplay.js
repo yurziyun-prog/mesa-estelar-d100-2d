@@ -701,6 +701,8 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
   if(riddenDragon(entity)){worldNotice(sessionLabel('Desmonte antes de interagir.','请先下坐骑再互动。'));return;}
   if(entity.seatPose){standFromSeat(entity);return;}
+  const sanctuary=interactCalicoSanctuary(entity);
+  if(sanctuary!==null)return sanctuary;
   if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
   const report=remote?worldNotice:message=>say(entity,message);

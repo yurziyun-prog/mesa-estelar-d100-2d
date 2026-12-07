@@ -606,6 +606,7 @@ function render() {
     exteriorSightByFloor=null;
   }
   drawVaelkorFacility(sc);
+  drawCalicoSanctuary(sc);
   drawSceneWeather(sc,interior);
   drawMapOverlays(sc,interior);
   hoveredFurnitureClock();

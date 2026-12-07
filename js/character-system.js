@@ -8,6 +8,7 @@ const legacyCharacterItems={
  'Fruta colhida':{use:'food',nutrition:16,data:{nome_zh:'采摘的水果'}},
  'Peixe pescado':{use:'food',nutrition:22,data:{nome_zh:'钓到的鱼'}},
  'Ovo de galinha':{use:'food',nutrition:12,data:{nome_zh:'鸡蛋'}},
+ [sanctuaryKey]:{data:{nome_zh:'卡利科设备仓库门卡'}},
  'Ração':{use:'food'},'Poção':{use:'heal'}
 };
 const characterSlots={head:'Cabeça',body:'Tronco',feet:'Pés',hand:'Mão direita',leftHand:'Mão esquerda',wrist:'Pulso',waist:'Cintura',pack:'Mochila equipada'};
@@ -382,6 +383,8 @@ function drawNesCreature(g,ent,stride,facingX){
 }
 
 function drawCharacterAppearance(g,ent,stride=0,rear=false,facingX=0){
+ if(ent.sanctuaryArt==='hauler'){drawSanctuaryHauler(g,rear,stride);return;}
+ if(ent.sanctuaryArt==='lizard'){drawBasaltLizard(g,ent,stride,facingX<0||!facingX&&rear);return;}
  if(ent.facilityPatrol&&!rear){drawFacilityRobot(g,ent,stride);return;}
  if(ent.creature){
    if(drawNesCreature(g,ent,stride,facingX))return;
@@ -486,6 +489,10 @@ function drawCharacterAppearance(g,ent,stride=0,rear=false,facingX=0){
     avatarShape(g,'#a77850',[[side*4,1],[side*8,1],[side*8,5],[side*4,5]]);
    }
  }else drawProfessionDetails(g,outfit,half,hips);
+ if(ent.sanctuaryArt==='keeper'){
+   g.fillStyle='#c9a85d';g.fillRect(4,-4.5,4,2.7);
+   g.fillStyle='#525835';g.fillRect(5,-3.6,2,.8);
+ }
  if(equipped.body){
    g.strokeStyle='#e0d1b65e';g.lineWidth=.65;
    for(const side of [-1,1]){
@@ -1322,6 +1329,11 @@ function equipmentProductIcon(name,id,customColor){
 }
 
 function inventoryProductIcon(name,productId,customColor){
+ if(name===sanctuaryKey){
+  const {icon}=productIconBrush(),g=icon.getContext('2d');
+  g.translate(24,18);g.scale(1.5,1.5);drawSanctuaryCard(g);
+  return icon;
+ }
  const item=characterItems[name];
  const id=productId||item?.data?.id||name.normalize('NFD')
   .replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');

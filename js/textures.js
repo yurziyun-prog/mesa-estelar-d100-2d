@@ -1293,6 +1293,9 @@ function drawProp(p) {
   if(isSleepingFurniture(p)&&!TENT_TYPES.has(p.type)){drawSleepingFurniture(p);return;}
   if(drawDecorationItem(p)||drawWorldFixture(p)||drawSceneryProp(p)||drawMesaFurniture(p)||drawMaterialFurniture(p)||drawGeologyProp(p)||drawCatalogProp(p)||drawExpandedProp(p))return;
   if(p.type==='key'){
+    if(p.keyId===sanctuaryKey){
+      ctx.save();ctx.translate(p.x,p.y);drawSanctuaryCard(ctx);ctx.restore();return;
+    }
     ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle='#e7be4c';ctx.lineWidth=4;
     ctx.beginPath();ctx.arc(-5,-2,5,0,Math.PI*2);ctx.moveTo(0,0);ctx.lineTo(15,11);ctx.moveTo(9,6);ctx.lineTo(7,11);ctx.moveTo(13,9);ctx.lineTo(11,14);ctx.stroke();
     ctx.restore();return;
