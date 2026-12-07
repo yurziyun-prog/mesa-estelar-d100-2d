@@ -727,19 +727,26 @@ body:not(.personal-workshop) .workshop-share,
   #touchMovement [data-direction="arrowright"] {grid-area:right}
 }
 @media (max-width: 960px) {
-  .guest-player {height:100dvh}
-  .guest-player > header {
+  body {height:100dvh}
+  body > header {
     height:auto;
     flex-wrap:wrap;
     justify-content:flex-start;
     gap:6px 12px;
     padding:6px 10px;
   }
-  .guest-player .center-bar,.guest-player .top-controls {flex-wrap:wrap;gap:4px}
-  .guest-player #compactPlayerPanels {display:flex;flex-wrap:wrap;gap:4px}
-  .guest-player #compactPlayerPanels [aria-expanded="true"] {border-color:var(--gold);color:var(--gold)}
-  .guest-player .workspace {position:relative}
-  .guest-player .workspace > aside {
+  .center-bar,.top-controls {flex-wrap:wrap;gap:4px}
+  #compactPlayerPanels {display:flex;flex-wrap:wrap;gap:4px}
+  #compactPlayerPanels [aria-expanded="true"] {border-color:var(--gold);color:var(--gold)}
+  .guest-player #compactTopToggle,
+  .guest-player .local-panel-label,
+  body:not(.guest-player) .guest-panel-label,
+  .library-panel-label,
+  [data-map-mode="architect"] .sheet-panel-label,
+  body:not(.guest-player) #mapTopControls:not(.compact-controls-open) {display:none}
+  [data-map-mode="architect"] .library-panel-label {display:inline}
+  .workspace {position:relative}
+  .workspace > aside {
     display:none;
     position:absolute;
     inset-block:0;
@@ -747,11 +754,11 @@ body:not(.personal-workshop) .workshop-share,
     z-index:2;
     overscroll-behavior:contain;
   }
-  .guest-player #leftSidebar {inset-inline-start:0}
-  .guest-player #rightSidebar {inset-inline-end:0}
-  .guest-player [data-open-player-panel="leftSidebar"] > #leftSidebar,
-  .guest-player [data-open-player-panel="rightSidebar"] > #rightSidebar {display:flex}
-  .guest-player [data-open-player-panel]:not([data-open-player-panel=""]) > #compactPanelBackdrop {
+  #leftSidebar {inset-inline-start:0}
+  #rightSidebar {inset-inline-end:0}
+  [data-open-player-panel="leftSidebar"] > #leftSidebar,
+  [data-open-player-panel="rightSidebar"] > #rightSidebar {display:flex}
+  [data-open-player-panel]:not([data-open-player-panel=""]) > #compactPanelBackdrop {
     display:block;
     position:absolute;
     inset:0;
@@ -759,7 +766,8 @@ body:not(.personal-workshop) .workshop-share,
     border:0;
     background:rgba(8,12,17,.5);
   }
-  .guest-player #hudStatus {height:auto;padding:5px 10px}
+  .workspace.compact-roster-drag > :is(aside,#compactPanelBackdrop) {opacity:0;pointer-events:none}
+  #hudStatus {height:auto;padding:5px 10px}
   .guest-player #compactPlayerFeedback {display:block;max-height:22%;overflow:auto}
   .guest-player #compactPlayerFeedback p {padding:4px 10px;background:var(--bg-panel)}
   .guest-player #compactPlayerFeedback p:empty,

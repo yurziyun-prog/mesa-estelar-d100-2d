@@ -57,6 +57,7 @@ function setMode(mode) {
     if(priorMode==='architect'||priorMode==='gm')state.modeScenes[priorMode]=state.activeSceneId;
   }
   state.mode=mode;
+  document.body.dataset.mapMode=mode;
   document.getElementById('masterPlayerMarketTab').hidden=guestPage||mode==='architect';
   setMapPanTool(false);
   document.getElementById('mapPanButton').classList.toggle('hidden',mode==='player');

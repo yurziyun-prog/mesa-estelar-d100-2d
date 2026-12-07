@@ -324,25 +324,33 @@ function publishPlayerState(now){
   playerDirty=!saveBank(true);
  }
 }
-function initCompactPlayerPanels(){
+function initCompactMapPanels(){
  const narrow=window.matchMedia('(max-width: 960px)');
- const buttons=[...document.querySelectorAll('#compactPlayerPanels button')];
+ const buttons=[...document.querySelectorAll('#compactPlayerPanels [aria-controls$="Sidebar"]')];
  const workspace=document.querySelector('.workspace');
+ const topToggle=document.getElementById('compactTopToggle');
+ const topControls=document.getElementById('mapTopControls');
  const feedback=document.getElementById('compactPlayerFeedback');
- const notices=['playerSessionStatus','worldActionStatus','cloudActionStatus'].map(id=>{
+ const notices=(guestPage?['playerSessionStatus','worldActionStatus','cloudActionStatus']:[]).map(id=>{
   const node=document.getElementById(id);
   return {node,parent:node.parentElement};
  });
+ function showTopControls(open){
+  topToggle.setAttribute('aria-expanded',String(open));
+  topControls.classList.toggle('compact-controls-open',open);
+ }
  function showPanel(id){
   workspace.dataset.openPlayerPanel=id;
   for(const button of buttons)button.setAttribute('aria-expanded',String(button.getAttribute('aria-controls')===id));
   if(id){
+   showTopControls(false);
    releaseMapKeys();
    document.getElementById(id).focus({preventScroll:true});
   }
  }
  function syncLayout(){
   showPanel('');
+  showTopControls(false);
   for(const {node,parent} of notices)(narrow.matches?feedback:parent).append(node);
  }
  for(const button of buttons)button.addEventListener('click',()=>{
@@ -353,15 +361,32 @@ function initCompactPlayerPanels(){
   showPanel('');
   canvas.focus({preventScroll:true});
  };
+ topToggle.addEventListener('click',()=>{
+  const open=topToggle.getAttribute('aria-expanded')!=='true';
+  if(open)showPanel('');
+  showTopControls(open);
+ });
+ document.querySelector('.mode-switch').addEventListener('click',event=>{
+  if(!event.target.closest('button[data-mode]'))return;
+  showPanel('');
+  showTopControls(false);
+ });
  document.getElementById('compactPanelBackdrop').addEventListener('click',returnToMap);
- document.getElementById('leftSidebar').addEventListener('click',event=>{
-  if(narrow.matches&&event.target.closest('button[data-world-action]'))returnToMap();
+ workspace.addEventListener('click',event=>{
+  if(!workspace.dataset.openPlayerPanel)return;
+  const button=event.target.closest('button');
+  if(button?.matches('[data-world-action]')||
+     button?.id==='gmRosterPlace'&&gmRosterPlacementIds?.length||
+     button?.matches('#gmRestoreTool[aria-pressed="true"],#gmCreatureAttack[aria-pressed="true"]'))returnToMap();
  });
  document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||!workspace.dataset.openPlayerPanel||document.querySelector('dialog[open]'))return;
-  const button=buttons.find(button=>button.getAttribute('aria-expanded')==='true');
+  if(event.key!=='Escape'||document.querySelector('dialog[open]'))return;
+  const button=buttons.find(button=>button.getAttribute('aria-expanded')==='true')||
+   (topToggle.getAttribute('aria-expanded')==='true'?topToggle:null);
+  if(!button)return;
   showPanel('');
-  button?.focus();
+  showTopControls(false);
+  button.focus();
   event.stopPropagation();
  });
  narrow.addEventListener('change',syncLayout);
@@ -372,11 +397,11 @@ function initPlayerSession(){
  initCloudCampaign();
  if(guestPage){
   document.body.classList.add('guest-player');
-  initCompactPlayerPanels();
   const login=document.getElementById('playerSessionLogin');
   login.addEventListener('cancel',event=>event.preventDefault());
   login.showModal();
  }
+ initCompactMapPanels();
  if(guestPage||personalWorkshop&&!workshopPreview){
   document.getElementById('playerModeTabs').hidden=false;
   if(guestPage){

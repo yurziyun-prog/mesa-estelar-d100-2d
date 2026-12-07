@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=calico-objective" />
+  <link rel="stylesheet" href="css/style.css?v=compact-map" />
 </head>
 <body class="mesa-auth-pending">
 
@@ -33,7 +33,12 @@
     </div>
   </div>
 
-  <div class="top-controls">
+  <div id="compactPlayerPanels">
+    <button class="btn" type="button" aria-controls="leftSidebar" aria-expanded="false"><span class="guest-panel-label">Ações no cenário</span><span class="local-panel-label">Ferramentas</span></button>
+    <button class="btn" type="button" aria-controls="rightSidebar" aria-expanded="false"><span class="sheet-panel-label">Ficha d100</span><span class="library-panel-label">Biblioteca de construção</span></button>
+    <button id="compactTopToggle" class="btn" type="button" aria-controls="mapTopControls" aria-expanded="false">Comandos</button>
+  </div>
+  <div id="mapTopControls" class="top-controls">
     <button class="btn" type="button" onclick="openControlSettings()">⚙ Configurações</button>
     <button class="btn" onclick="openMesaCloud()">☁️ Nuvem</button>
     <button class="btn" type="button" onclick="centerMap(state.mode==='player')">Centralizar mapa</button>
@@ -45,10 +50,6 @@
     <button class="btn workshop-share" onclick="exportJSON()">Baixar oficina para enviar</button>
     <button class="btn" onclick="document.getElementById('importFile').click()">⬆️ Importar</button>
     <input type="file" id="importFile" accept=".json" class="hidden" onchange="importJSON(event)" />
-  </div>
-  <div id="compactPlayerPanels">
-    <button class="btn" type="button" aria-controls="leftSidebar" aria-expanded="false">Ações no cenário</button>
-    <button class="btn" type="button" aria-controls="rightSidebar" aria-expanded="false">Ficha d100</button>
   </div>
 </header>
 
@@ -682,7 +683,7 @@
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=efficient-fatigue-hud" defer></script>
 <script src="js/world-clock.js?v=cached-clock-date" defer></script>
-<script src="js/gameplay.js?v=calico-sanctuary" defer></script>
+<script src="js/gameplay.js?v=compact-map" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -693,7 +694,7 @@
 <script src="js/i18n.js?v=touch-interaction" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=sync-mutating-interactions" defer></script>
+<script src="js/player-session.js?v=compact-map" defer></script>
 <script src="js/cloud-bank.js?v=guest-login-recovery" defer></script>
 <script src="firebase/campaign-config.js?v=mesa-account-login" defer></script>
 <script src="js/firebase-campaign.js?v=save-completed-stair-landing" defer></script>
@@ -724,7 +725,7 @@
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=hen-ground-detail" defer></script>
 <script src="js/game-music.js?v=epic-fall-sidearm" defer></script>
-<script src="js/main.js?v=calico-objective" defer></script>
+<script src="js/main.js?v=compact-map" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

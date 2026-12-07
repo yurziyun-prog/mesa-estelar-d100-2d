@@ -183,6 +183,7 @@ function setupTouchMovement() {
 
 function setupInputs() {
   const rosterDragType='application/x-mesa-roster';
+  const workspace=document.querySelector('.workspace');
   if(guestPage)setupTouchMovement();
   function finishPointerGesture() {
     isDragging=false;
@@ -214,7 +215,9 @@ function setupInputs() {
     if(state.mode!=='gm'||!id){event.preventDefault();return;}
     event.dataTransfer.setData(rosterDragType,id);
     event.dataTransfer.effectAllowed='copyMove';
+    if(workspace.dataset.openPlayerPanel)workspace.classList.add('compact-roster-drag');
   });
+  document.getElementById('gmRosterPortrait').addEventListener('dragend',()=>workspace.classList.remove('compact-roster-drag'));
   canvas.addEventListener('dragover',event=>{
     if(state.mode==='gm'&&event.dataTransfer.types.includes(rosterDragType)){
       event.preventDefault();
@@ -229,6 +232,7 @@ function setupInputs() {
     const id=event.dataTransfer.getData(rosterDragType);
     if(!id)return;
     event.preventDefault();
+    workspace.classList.remove('compact-roster-drag');
     if(!armGmRosterPlacement(id))return;
     const rect=canvas.getBoundingClientRect();
     const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
