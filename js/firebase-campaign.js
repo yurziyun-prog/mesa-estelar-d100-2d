@@ -15,6 +15,7 @@ const cloudPlayerPresenceInterval=15000;
 const cloudPlayerActivityWindow=45000;
 let cloudPlayerPresenceNext=0;
 let cloudPlayerPresencePending=false;
+let cloudBlockedMoveNotice='';
 function campaignTimestamp(value){
  if(typeof value?.toMillis==='function')return value.toMillis();
  return Number.isFinite(value)?value:0;
@@ -939,6 +940,7 @@ function stopCloudCampaign(){
  recentCloudPlayerActivity.clear();
  cloudLiveStrikes.clear();
  cloudPlayerPresenceNext=0;
+ cloudBlockedMoveNotice='';
  document.body.classList.remove('guest-appearance');
  cloudCampaign.unsubscribe?.();
  cloudCampaign.unsubscribe=null;
@@ -1476,10 +1478,14 @@ function tickCloudCampaignMovement(elapsed){
  const actor=activeActor();
  if(!actor)return;
  if(actor.hp<=0||actorIncapacitated(actor)){
-  if(playerControls.slice(0,8).some(key=>keys[key]))worldNotice(actor.hp<=0?
-   sessionLabel('Personagem caído. O Mestre pode restaurar seus PV.','角色生命值已耗尽，请让主持人恢复。'):exertionMessage(actor));
+  const moving=playerControls.slice(0,8).some(key=>keys[key]);
+  const notice=!moving?'':actor.hp<=0?
+   sessionLabel('Personagem caído. O Mestre pode restaurar seus PV.','角色生命值已耗尽，请让主持人恢复。'):exertionMessage(actor);
+  if(notice&&notice!==cloudBlockedMoveNotice)worldNotice(notice);
+  cloudBlockedMoveNotice=notice;
   return;
  }
+ cloudBlockedMoveNotice='';
  if(!cloudCampaign.transition&&!(actor.jumpUntil>performance.now())&&
    (actor.stairClimb||!document.querySelector('dialog[open]')&&playerControls.slice(0,8).some(key=>keys[key]))){
   if((actor.seatPose||actor.sleepPose)&&!mesaPreviewActor&&!cloudPractice){
