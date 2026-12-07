@@ -11,14 +11,21 @@ const clockText={
 };
 function clockLabel(label){return siteLanguage.startsWith('zh')?clockText[label]||label:translateSiteText(label);}
 function worldDay(){return Number.isSafeInteger(state.worldDay)?state.worldDay:0;}
-function worldDate(){return new Date((state.worldCalendarEpoch??DEFAULT_WORLD_DATE)+worldDay()*WORLD_DAY_MS);}
-function worldDateInput(){return worldDate().toISOString().slice(0,10);}
+function worldDateTimestamp(){return (state.worldCalendarEpoch??DEFAULT_WORLD_DATE)+worldDay()*WORLD_DAY_MS;}
+function worldDateInput(){return new Date(worldDateTimestamp()).toISOString().slice(0,10);}
 function worldClockStamp(){return worldDay()*DAY_MINUTES+daylightMinute();}
 function worldTimeLabel(minute=daylightMinute()){
  return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 }
+let worldClockDateLabel=null;
 function worldClockLabel(){
- return new Intl.DateTimeFormat(siteLanguage,{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(worldDate())+' · '+worldTimeLabel();
+ const date=worldDateTimestamp();
+ // Hover labels are drawn every frame, but the localized date only changes once per day.
+ if(worldClockDateLabel?.date!==date||worldClockDateLabel.language!==siteLanguage){
+  const text=new Intl.DateTimeFormat(siteLanguage,{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(date);
+  worldClockDateLabel={date,language:siteLanguage,text};
+ }
+ return worldClockDateLabel.text+' · '+worldTimeLabel();
 }
 function setWorldDate(value){
  if(state.mode!=='gm'||!value)return;
