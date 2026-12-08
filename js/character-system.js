@@ -671,7 +671,8 @@ function drawCharacterPortrait(id,ent){
  light.addColorStop(0,'#3b5167');light.addColorStop(1,'#121b28');
  g.fillStyle=light;g.fillRect(0,0,picture.width,picture.height);
  const {form}=characterAnatomy(ent,characterAppearance(ent));
- const zoom=ent.creature?Math.min(2.2,picture.width/(creatureMapWidth(ent)+10),picture.height/(creatureMapWidth(ent)+10)):form==='dragon'?Math.min(2.2,picture.width/60,picture.height/65):2.2;
+ const creatureWidth=ent.creature&&(ent.sanctuaryArt==='lizard'?90*creatureRenderScale(ent):creatureMapWidth(ent));
+ const zoom=ent.creature?Math.min(2.2,picture.width/(creatureWidth+10),picture.height/(creatureWidth+10)):form==='dragon'?Math.min(2.2,picture.width/60,picture.height/65):2.2;
  g.save();g.translate(picture.width/2,picture.height/2+(form==='dragon'?10:4));g.scale(zoom,zoom);
  drawCharacterAppearance(g,ent);g.restore();
 }

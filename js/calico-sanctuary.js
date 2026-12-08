@@ -511,10 +511,21 @@ function drawSanctuaryFeeder(g){
 }
 
 function drawSanctuaryCradle(g){
- g.fillStyle='#374d47';g.strokeStyle='#b9ccae';g.lineWidth=1.5;
- g.beginPath();g.roundRect(-39,-15,78,27,6);g.fill();g.stroke();
- g.fillStyle='#e7b463';
- g.fillRect(-37,-6,4,9);g.fillRect(33,-6,4,9);
+ g.fillStyle='#122726';g.strokeStyle='#7fa89a';g.lineWidth=2;
+ g.beginPath();g.roundRect(-39,-12,78,24,7);g.fill();g.stroke();
+ g.fillStyle='#475b53';
+ g.beginPath();g.roundRect(-32,-9,64,16,5);g.fill();
+ g.fillStyle='#efb967';
+ for(const x of [-35,29])g.fillRect(x,-9,6,16);
+ g.fillStyle='#b3ddd0';g.fillRect(-14,8,28,2);
+}
+
+function drawCalicoSleepBadge(g,x,y,cargo){
+ g.save();g.translate(x,y);
+ g.fillStyle='#172927';g.lineWidth=1.4;g.strokeStyle=cargo?'#efb967':'#a0c9bd';
+ g.beginPath();g.arc(0,0,9,0,2*Math.PI);g.fill();g.stroke();
+ g.fillStyle=g.strokeStyle;g.fill(basaltMoon);
+ g.restore();
 }
 
 function drawSanctuaryHauler(g,rear,stride){
@@ -540,34 +551,65 @@ function drawSanctuaryHauler(g,rear,stride){
  g.restore();
 }
 
+const basaltMoon=new Path2D('M 2 -5 Q -4 -6 -5 0 Q -5 5 1 5 Q 4 5 5 2 Q -2 4 -1 -2 Q 0 -4 2 -5 Z');
+const basaltAwake=new Path2D(
+ 'M -43 10 C -33 17 -30 4 -22 -3 L -15 -10 L -10 -10 L -6 -13 L 4 -12 L 8 -14 L 17 -10 '+
+ 'Q 20 -10 23 -15 L 29 -15 L 34 -12 L 36 -7 L 40 -6 L 39 -1 L 34 2 L 26 1 '+
+ 'Q 22 2 17 7 C 8 13 -9 12 -23 10 Q -36 18 -43 10 Z');
+const basaltAsleep=new Path2D(
+ 'M 19 9 C 21 15 13 20 -2 19 C -25 19 -35 14 -35 4 Q -34 -4 -24 -2 C -23 -12 -10 -16 3 -13 '+
+ 'Q 12 -15 20 -8 Q 25 -10 28 -4 L 34 -2 L 36 4 L 31 8 L 19 9 Z');
+const basaltAwakeScales=new Path2D(
+ 'M -26 3 L -17 -7 L -9 -6 L -11 0 L -17 3 Z M -10 -6 L -5 -11 L 4 -9 L 1 -3 L -7 0 Z '+
+ 'M 3 -3 L 7 -10 L 15 -8 L 17 -4 L 12 0 Z M -16 4 L -9 1 L -2 3 L -5 7 L -12 7 Z '+
+ 'M 0 3 L 7 0 L 13 2 L 10 6 L 2 8 Z M 18 -6 L 25 -12 L 30 -11 L 28 -6 L 21 -3 Z');
+const basaltAsleepScales=new Path2D(
+ 'M -25 1 L -20 -6 L -13 -10 L -9 -6 L -13 -2 L -20 3 Z M -12 -2 L -6 -10 L 1 -11 L 4 -7 L 0 -1 Z '+
+ 'M 5 -7 L 11 -10 L 18 -6 L 17 -1 L 9 2 Z M -20 4 L -13 1 L -6 3 L -7 7 L -15 8 Z '+
+ 'M -3 3 L 5 1 L 11 4 L 8 8 L 0 9 Z M 19 1 L 22 -6 L 27 -6 L 29 -2 L 25 1 Z');
+const basaltAwakeRidges=new Path2D('M -31 9 L -22 3 M -20 -3 L -14 -7 M -8 -6 L -3 -9 L 1 -8 M 7 -7 L 12 -8 M 22 -8 L 26 -11 M 22 1 L 15 6 L 9 8');
+const basaltAsleepRidges=new Path2D('M -28 6 Q -25 15 -4 15 Q 6 15 13 12 M -19 -5 L -14 -8 M -7 -7 L -2 -9 M 8 -6 L 12 -8 M 20 -2 L 24 -5');
+
+function drawBasaltLizardLeg(g,x,y,stride,near){
+ g.strokeStyle=near?'#4a544b':'#35413c';
+ g.lineWidth=near?5.8:4.7;
+ g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-3,y+6,x+stride,y+8);g.stroke();
+ g.strokeStyle=near?'#d4c398':'#9d916e';g.lineWidth=1.1;
+ g.beginPath();
+ g.moveTo(x+stride,y+8);g.lineTo(x+stride+4,y+9);
+ g.moveTo(x+stride-1,y+9);g.lineTo(x+stride+2,y+11);g.stroke();
+}
+
 function drawBasaltLizard(g,ent,stride,mirrored){
  g.save();
  const scale=creatureRenderScale(ent);
  g.scale(mirrored?-scale:scale,scale);
- const shade=g.createLinearGradient(0,-13,0,13);
- shade.addColorStop(0,'#869384');shade.addColorStop(.56,'#626f64');shade.addColorStop(1,'#3b4b42');
- for(const [x,y,step] of [[-13,5,stride],[7,5,-stride],[-11,10,-stride],[11,10,stride]]){
-  g.strokeStyle=y===5?'#46564e':'#58685b';g.lineWidth=4.4;g.lineCap='round';
-  g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-4,y+4,x+step,y+6);g.stroke();
-  g.strokeStyle='#a5a08a';g.lineWidth=1;
-  g.beginPath();g.moveTo(x+step,y+6);g.lineTo(x+step+3,y+6);g.stroke();
+ const asleep=ent.sleepPose==='calicoSedated';
+ const body=asleep?basaltAsleep:basaltAwake;
+ g.lineCap='round';g.lineJoin='round';
+ if(!asleep){
+  drawBasaltLizardLeg(g,-20,4,stride,false);
+  drawBasaltLizardLeg(g,17,3,-stride,false);
  }
- g.fillStyle=shade;g.strokeStyle='#263730';g.lineWidth=1.5;g.beginPath();
- g.moveTo(-42,10);g.bezierCurveTo(-31,11,-29,-3,-19,-6);g.bezierCurveTo(-10,-11,6,-10,13,-5);
- g.quadraticCurveTo(19,-5,22,-9);g.quadraticCurveTo(30,-12,37,-3);
- g.quadraticCurveTo(39,1,33,3);g.quadraticCurveTo(23,5,15,4);
- g.bezierCurveTo(5,12,-10,11,-23,8);g.quadraticCurveTo(-34,16,-42,10);
- g.closePath();g.fill();g.stroke();
- g.fillStyle='#a3a68e';
- for(const [x,y] of [[-23,-3],[-16,-6],[-8,-7],[0,-7],[8,-6],[-18,1],[-9,-1],[0,-1],[8,0]]){
-  g.beginPath();g.ellipse(x,y,3.3,1.25,0,0,Math.PI*2);g.fill();
+ const stone=g.createLinearGradient(0,-15,0,20);
+ stone.addColorStop(0,'#88938a');stone.addColorStop(.45,'#4e6059');stone.addColorStop(1,'#252e2f');
+ g.strokeStyle='#202a27';g.lineWidth=2;g.fillStyle=stone;g.fill(body);g.stroke(body);
+ g.fillStyle='#344540';g.fill(asleep?basaltAsleepScales:basaltAwakeScales);
+ g.strokeStyle='#b7ad88';g.lineWidth=1.05;g.stroke(asleep?basaltAsleepRidges:basaltAwakeRidges);
+ if(!asleep){
+  drawBasaltLizardLeg(g,-12,7,-stride,true);
+  drawBasaltLizardLeg(g,10,6,stride,true);
  }
- g.strokeStyle='#34463a';g.lineWidth=1;g.beginPath();g.moveTo(27,1);g.quadraticCurveTo(33,2,36,0);g.stroke();
- if(ent.sleepPose==='calicoSedated'){
-  g.beginPath();g.moveTo(27,-5);g.lineTo(31,-5);g.stroke();
+ g.strokeStyle='#27332d';g.lineWidth=1.25;g.beginPath();
+ if(asleep){
+  g.moveTo(26,0);g.quadraticCurveTo(28,2,31,0);g.moveTo(30,5);g.lineTo(34,5);
  }else{
-  g.fillStyle='#e7b864';g.beginPath();g.ellipse(29,-5,2.4,1.55,0,0,Math.PI*2);g.fill();
-  g.fillStyle='#27342e';g.fillRect(29,-6,1,2);
+  g.moveTo(29,-2);g.lineTo(38,-3);
+ }
+ g.stroke();
+ if(!asleep){
+  g.fillStyle='#ffd38a';g.beginPath();g.ellipse(32,-8,2.9,1.8,-.25,0,2*Math.PI);g.fill();
+  g.fillStyle='#242d27';g.fillRect(32,-9.6,1,3.1);
  }
  g.restore();
 }

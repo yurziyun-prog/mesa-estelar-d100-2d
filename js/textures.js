@@ -852,7 +852,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     state.mode!=='architect'&&floorIdx===state.currentFloor&&creatureIsFlying(e)&&
       floorLevel(sc,e.floor)===level+1));
   const actors=tokens.filter(ent=>!riddenDragon(ent)).flatMap(ent=>[
-    {ent,y:ent.y+(ent.creature?creatureMapWidth(ent)*.16:14),pet:false},
+    {ent,y:ent.y+(ent.calicoCargo?18:ent.creature?creatureMapWidth(ent)*.16:14),pet:false},
     ...(ent.hen&&!ent.hen.packed&&ent.hen.floor===floorIdx&&ent.hen.sceneId===ent.sceneId?
       [{ent,y:ent.hen.y+3,pet:true}]:[])
   ]);
@@ -934,7 +934,6 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
         drawSanctuaryCradle(ctx);
         ctx.scale(.68,.72);
       }
-      ctx.scale(1,.78);
       drawCharacterAppearance(ctx,ent,0,false,ent.facingX);
     }else if(bed.type!=='capsuleBed'){
       ctx.rotate((bed.rot||0)*Math.PI/2);
@@ -944,7 +943,8 @@ function drawCharacterToken(ent, isBelow, grass=null, water=null) {
       ctx.fillStyle='#5c443d';ctx.fillRect(-8,-29,16,4);
     }
     ctx.restore();
-    if((ent.sleepPose==='sleeping'||sedated)&&!isBelow){
+    if(sedated&&!isBelow)drawCalicoSleepBadge(ctx,cx+22,cy-(ent.calicoCargo?42:25),ent.calicoCargo);
+    if(ent.sleepPose==='sleeping'&&!isBelow){
       const n=2+Math.floor((now/1400)%3);
       ctx.save();ctx.textAlign='center';ctx.font='bold '+(15+Math.round((Math.sin(now/450)+1)*3))+'px system-ui';ctx.fillStyle='#e1eefb';
       ctx.fillText('Z'.repeat(n),cx+28,cy-39-Math.sin(now/600)*8);ctx.restore();
