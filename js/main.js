@@ -355,11 +355,14 @@ function setupInputs() {
     if (e.button === 2) {
       if(openHenMenu(sx,sy,e.clientX,e.clientY))return;
       if(guestPage){isPanning=true;return;}
-      if(state.mode==='gm'&&openGmLockAt(sx,sy))return;
-      if(openSceneLightMenu(sx,sy,e.clientX,e.clientY))return;
-      if(state.mode!=='architect'&&openRestMapMenu(sx,sy,e.clientX,e.clientY))return;
-      if(state.mode==='architect'&&openArchitectContextMenu(sx,sy,e.clientX,e.clientY)){
-        isPanning=false;return;
+      const {wx,wy}=screenToWorld(sx,sy);
+      if(!riverClueAt(wx,wy)){
+        if(state.mode==='gm'&&openGmLockAt(sx,sy))return;
+        if(openSceneLightMenu(sx,sy,e.clientX,e.clientY))return;
+        if(state.mode!=='architect'&&openRestMapMenu(sx,sy,e.clientX,e.clientY))return;
+        if(state.mode==='architect'&&openArchitectContextMenu(sx,sy,e.clientX,e.clientY)){
+          isPanning=false;return;
+        }
       }
       const actor=activeActor();
       swimRightClick=actor?{actor,sx,sy,moved:false}:null;
@@ -478,7 +481,8 @@ function setupInputs() {
     if(e.button===2&&swimRightClick){
       const pending=swimRightClick;
       swimRightClick=null;
-      if(!pending.moved&&pending.actor===activeActor())trySwimmingTest(pending.actor,{x:wx,y:wy});
+      if(!pending.moved&&pending.actor===activeActor()&&!investigateRiverClue(wx,wy))
+        trySwimmingTest(pending.actor,{x:wx,y:wy});
     }
     if (isDragging && state.mode === 'architect') {
       architectShiftHeld=e.shiftKey;

@@ -105,18 +105,20 @@ function interactCalicoSanctuary(actor){
  const scene=getScene(),floor=scene.floors[0];
  const near=(point,range)=>Math.hypot(actor.x-point.x,actor.y-point.y)<=range&&
   !crossesWall(floor,actor.x,actor.y,point.x,point.y);
- const passage=scene.sanctuaryPassage;
- if(passage&&near(passage,39)){
+ const passage=[scene.sanctuaryPassage,scene.investigationPassage].find(entry=>entry&&near(entry,39));
+ if(passage){
   if(guestPage||playerHostView||cloudKnownPositions.has(actor.id)){
    worldNotice(sessionLabel('Use um personagem local do Mestre para atravessar.','请使用主持人的本地角色通过此处。'));
    return false;
   }
-  const destination=state.scenes[passage.destination],exit=destination?.sanctuaryPassage;
-  if(!exit||exit.destination!==actor.sceneId){
+  const destination=state.scenes[passage.destination];
+  const exit=[destination?.sanctuaryPassage,destination?.investigationPassage].find(entry=>entry?.destination===actor.sceneId);
+  if(!exit){
    worldNotice(sessionLabel('A passagem está desativada neste mapa.','这张地图上的通道已关闭。'));
    return false;
   }
-  const offsets=passage.destination===CALICO_SANCTUARY?[[48,0],[44,34],[44,-34]]:[[0,-50],[-50,-24],[50,-24]];
+  const eastbound=passage.destination===CALICO_SANCTUARY||passage.destination===RIVER_RUINS;
+  const offsets=eastbound?[[48,0],[44,34],[44,-34]]:[[0,-50],[-50,-24],[50,-24]];
   const arrival=offsets.map(([dx,dy])=>({x:exit.x+dx,y:exit.y+dy})).find(({x,y})=>
    canMoveTo(0,x,y,false,null,null,actor,destination)&&!state.entities.some(other=>
     other!==actor&&other.sceneId===passage.destination&&other.floor===0&&!tokenIsProne(other)&&
@@ -134,7 +136,9 @@ function interactCalicoSanctuary(actor){
   refreshSceneSelect();updateFloorLabel();updateUI();refreshGmFocus();
   if(state.mode==='gm')centerMap(true);else recenterView(true);
   saveBank(true);
-  worldNotice(destination.name);
+  worldNotice(passage.destination===RIVER_RUINS?
+   sessionLabel('Ruínas do Rio · Clique com o botão direito sobre vestígios próximos.','河畔遗迹 · 右键检查附近的线索。'):
+   destination.name);
   return true;
  }
  if(actor.sceneId!==CALICO_SANCTUARY)return null;
@@ -505,7 +509,7 @@ function drawSanctuaryCard(g){
 }
 
 function drawCalicoSanctuary(scene){
- if(state.currentFloor!==0||!scene.sanctuaryPassage&&state.activeSceneId!==CALICO_SANCTUARY)return;
+ if(state.currentFloor!==0||!scene.sanctuaryPassage&&!scene.investigationPassage&&state.activeSceneId!==CALICO_SANCTUARY)return;
  const passage=scene.sanctuaryPassage,onSite=state.activeSceneId===CALICO_SANCTUARY;
  const actor=activeActor();
  ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
@@ -528,6 +532,11 @@ function drawCalicoSanctuary(scene){
  };
  if(passage)sign(passage,onSite?sessionLabel('Voltar à casa','返回双层住宅'):
   sessionLabel('Santuário de Calico','卡利科动物保护区'),true);
+ if(scene.investigationPassage){
+  const atRuins=state.activeSceneId===RIVER_RUINS;
+  sign(scene.investigationPassage,atRuins?sessionLabel('Voltar à casa','返回双层住宅'):sessionLabel('Ruínas do Rio','河畔遗迹'),true);
+  if(atRuins)drawRiverRuinsClues(ctx);
+ }
  if(onSite){
   for(const point of sanctuaryPoints)sign(point,sessionLabel(point.pt,point.zh));
   const keeper=calicoResident(CALICO_KEEPER);

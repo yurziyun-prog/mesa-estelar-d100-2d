@@ -202,7 +202,7 @@ function init() {
   if(!personalWorkshop)installVaelkorFacility();
   migrateFixedTerrain();
   repairHouseChest();
-  if(!personalWorkshop)installCalicoSanctuary();
+  if(!personalWorkshop){installCalicoSanctuary();installRiverRuins();}
   migrateBuildStyles();
   for(const scene of Object.values(state.scenes||{})){refreshStairDestinationLinks(scene);repairExistingStairLandings(scene);}
   migrateModeScenes();
@@ -488,7 +488,7 @@ function restoreState(serialized){
   if(!personalWorkshop)installVaelkorFacility();
   migrateFixedTerrain();
   repairHouseChest();
-  if(!personalWorkshop)installCalicoSanctuary();
+  if(!personalWorkshop){installCalicoSanctuary();installRiverRuins();}
   migrateBuildStyles();
   for(const scene of Object.values(state.scenes||{})){refreshStairDestinationLinks(scene);repairExistingStairLandings(scene);}
   migrateModeScenes();
