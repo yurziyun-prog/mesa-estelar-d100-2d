@@ -4,6 +4,7 @@ const sanctuaryPulse='Emissor de repouso';
 const sanctuaryCabinet={x:390,y:522};
 const CALICO_LIZARD='calico_zoo_lizard';
 const CALICO_HAULER='calico_zoo_hauler';
+const CALICO_KEEPER='calico_zoo_keeper';
 const sanctuaryRockGate={x:423,y:286};
 const sanctuaryRockPen={x:270,y:92,w:308,h:194};
 const sanctuaryFeeder={x:460,y:236};
@@ -83,7 +84,7 @@ function installCalicoSanctuary(){
  house.sanctuaryPassage={x,y,destination:CALICO_SANCTUARY};
  state.scenes[CALICO_SANCTUARY]=buildCalicoSanctuary();
  const residents=[
-  {id:'calico_zoo_keeper',name:'Íris Vale',role:'Veterinária',species:'Humano',sex:'Feminino',x:218,y:247,
+  {id:CALICO_KEEPER,name:'Íris Vale',role:'Veterinária',species:'Humano',sex:'Feminino',x:218,y:247,
    appearance:{body:'broad',hairStyle:'short',hair:'#392d36',skin:'#9d6546',clothing:'#749783'},hp:24,
    sanctuaryArt:'keeper',attitude:'Aliado'},
   {id:CALICO_HAULER,name:'Mimo · Robô tratador',role:'Tratador',species:'Robô imperial',x:600,y:516,
@@ -137,6 +138,16 @@ function interactCalicoSanctuary(actor){
   return true;
  }
  if(actor.sceneId!==CALICO_SANCTUARY)return null;
+ const keeper=calicoResident(CALICO_KEEPER);
+ if(keeper?.hp>0&&!tokenIsProne(keeper)&&near(keeper,36)){
+  const finished=calicoSurveyStops.every(stop=>actor.calicoSurvey?.includes(stop.id))&&calicoResident(CALICO_LIZARD)?.calicoFed;
+  const message=finished?
+   sessionLabel('Ronda e resgate registrados.','巡查和救援都已记录。'):
+   calicoObjectiveText(actor,floor);
+  say(keeper,message);
+  worldNotice(keeper.name+' · '+message);
+  return true;
+ }
  if(near(sanctuaryCabinet,35)){
   if(actor.inventory.includes(sanctuaryPulse)){
    worldNotice(sessionLabel('Equipe o emissor na mão e use E perto do lagarto.','请将发射器装备到手上，然后在蜥蜴附近按 E。'));
@@ -173,9 +184,11 @@ function interactCalicoSanctuary(actor){
   finishEdit();saveBank(true);
  }
  const count=actor.calicoSurvey.length;
- const detail=point.id==='service'?
-  sessionLabel('Mimo está na estação. Um lagarto foi avistado fora do recinto.','米莫就在饲养站。一只蜥蜴逃出了围场。'):
-  sessionLabel('Recinto inspecionado.','围场已检查。');
+ const detail=point.id==='rocks'?
+  sessionLabel('O portão rochoso dá acesso ao comedouro do lagarto.','穿过岩地围场门就能到蜥蜴的食槽。'):
+  point.id==='marsh'?
+   sessionLabel('O recinto alagado é o habitat da mariposa cinza.','湿地围场是灰蛾的栖息地。'):
+   sessionLabel('O Mimo é o tratador do santuário. Ele recolhe o lagarto enquanto ele dorme.','米莫是保护区的饲养员，会趁蜥蜴睡着时把它接回来。');
  worldNotice(sessionLabel('Ronda','巡查')+' '+count+'/3 · '+detail);
  return !inspected;
 }
@@ -517,6 +530,8 @@ function drawCalicoSanctuary(scene){
   sessionLabel('Santuário de Calico','卡利科动物保护区'),true);
  if(onSite){
   for(const point of sanctuaryPoints)sign(point,sessionLabel(point.pt,point.zh));
+  const keeper=calicoResident(CALICO_KEEPER);
+  if(keeper?.hp>0&&!tokenIsProne(keeper))sign({x:keeper.x,y:keeper.y+18},keeper.name);
   sign(sanctuaryCabinet,sessionLabel('Emissor de repouso','休眠发射器'));
   const {x,y}=sanctuaryCabinet;
   ctx.save();ctx.translate(x,y);
