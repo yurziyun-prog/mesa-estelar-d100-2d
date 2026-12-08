@@ -563,6 +563,9 @@ function slabSightLimit(slabs,x,y,dx,dy){
  return limit;
 }
 
+const indoorSightByFloor=new WeakMap();
+let indoorMaskPath=null;
+
 function indoorSightPolygon(floor,actor){
  const rooms=floor.buildings||[];
  const {x,y}=actor;
@@ -585,8 +588,15 @@ function indoorSightPolygon(floor,actor){
    ...(floor.doors||[]).map(door=>({opening:door,width:door.width||68,pass:door.open})),
    ...(floor.windows||[]).map(window=>({opening:window,width:window.width||40,pass:!window.curtain?.closed}))
  ].map(item=>({...item,edge:sightOpeningEdge(item.opening,item.width)}));
- const nearbyOpenings=nearbySightOpenings(openings,x,y);
  const solid=sightWallsWithOpenings(lightOccluders(floor,false),openings);
+ // Compare the effective geometry so an in-place door, curtain or wall edit
+ // invalidates sight immediately, even while the player stands still.
+ const signature=JSON.stringify([x,y,slabs.map(({x,y,w,h})=>[x,y,w,h]),solid,
+   openings.map(({opening,width,pass})=>[opening.x,opening.y,opening.orient,width,Boolean(pass)])]);
+ const cached=indoorSightByFloor.get(floor);
+ if(cached?.signature===signature)return cached.points;
+
+ const nearbyOpenings=nearbySightOpenings(openings,x,y);
  const walls=[...solid,...openings.map(item=>item.edge)];
  const rim=12;
  const wallRim=slabs.map(a=>({x:a.x-rim,y:a.y-rim,w:a.w+2*rim,h:a.h+2*rim}));
@@ -599,7 +609,7 @@ function indoorSightPolygon(floor,actor){
      for(const off of [-.0002,.0002])angles.push((a+off+Math.PI*2)%(Math.PI*2));
    }
  }
- return angles.sort((a,b)=>a-b).map(a=>{
+ const points=angles.sort((a,b)=>a-b).map(a=>{
    const dx=Math.cos(a),dy=Math.sin(a);
    const limit=slabSightLimit(slabs,x,y,dx,dy);
    const first=closest(x,y,dx,dy,walls,range);
@@ -618,6 +628,8 @@ function indoorSightPolygon(floor,actor){
    }
    return {x:x+dx*distance,y:y+dy*distance};
  });
+ indoorSightByFloor.set(floor,{signature,points});
+ return points;
 }
 
 function drawIndoorSightMask(floor,interior){
@@ -627,12 +639,18 @@ function drawIndoorSightMask(floor,interior){
  const points=indoorSightPolygon(floor,actor);
  if(!points)return;
  const {x,y,zoom}=state.camera;
+ const {width,height}=canvas;
+ if(indoorMaskPath?.points!==points||indoorMaskPath.x!==x||indoorMaskPath.y!==y||
+    indoorMaskPath.zoom!==zoom||indoorMaskPath.width!==width||indoorMaskPath.height!==height){
+  const path=new Path2D();
+  path.rect(0,0,width,height);
+  path.moveTo(x+points[0].x*zoom,y+points[0].y*zoom);
+  for(let i=1;i<points.length;i++)path.lineTo(x+points[i].x*zoom,y+points[i].y*zoom);
+  path.closePath();
+  indoorMaskPath={points,x,y,zoom,width,height,path};
+ }
  ctx.save();
- ctx.beginPath();ctx.rect(0,0,canvas.width,canvas.height);
- ctx.moveTo(x+points[0].x*zoom,y+points[0].y*zoom);
- for(const point of points.slice(1))ctx.lineTo(x+point.x*zoom,y+point.y*zoom);
- ctx.closePath();
- ctx.fillStyle='#0b111b';ctx.fill('evenodd');
+ ctx.fillStyle='#0b111b';ctx.fill(indoorMaskPath.path,'evenodd');
  ctx.restore();
 }
 
