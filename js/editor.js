@@ -156,6 +156,7 @@ function showMapFloor(next){
  refreshCreatureFlightControls();
 }
 function updateFloorLabel(){
+ refreshLocalTouchControls();
  const label=document.getElementById('floorLabel');
  if(label){
   const scene=getScene(),floor=scene.floors[state.currentFloor];

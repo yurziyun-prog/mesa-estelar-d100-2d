@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=compact-map" />
+  <link rel="stylesheet" href="css/style.css?v=local-touch" />
 </head>
 <body class="mesa-auth-pending">
 
@@ -359,6 +359,7 @@
   <div class="canvas-column">
     <div class="canvas-wrap">
       <canvas id="mapCanvas"></canvas>
+      <button id="touchGmActor" type="button" hidden></button>
       <div id="touchMovement" role="group" aria-label="Mover personagem">
         <button type="button" tabindex="-1" data-direction="arrowup" aria-label="Mover para cima">▲</button>
         <button type="button" tabindex="-1" data-direction="arrowleft" aria-label="Mover para a esquerda">◀</button>
@@ -677,13 +678,13 @@
 <script src="js/state.js?v=calico-sanctuary" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=persist-stair-landings" defer></script>
-<script src="js/editor.js?v=dragon-riding" defer></script>
+<script src="js/editor.js?v=local-touch" defer></script>
 <script src="js/kenney-extra-data.js?v=scene-weather" defer></script>
 <script src="js/kenney-extra.js?v=scifi-packs" defer></script>
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=efficient-fatigue-hud" defer></script>
 <script src="js/world-clock.js?v=cached-clock-date" defer></script>
-<script src="js/gameplay.js?v=compact-map" defer></script>
+<script src="js/gameplay.js?v=local-touch" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -725,7 +726,7 @@
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=hen-ground-detail" defer></script>
 <script src="js/game-music.js?v=epic-fall-sidearm" defer></script>
-<script src="js/main.js?v=compact-map" defer></script>
+<script src="js/main.js?v=local-touch" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

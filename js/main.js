@@ -160,12 +160,35 @@ function releaseMapControl(source) {
   if(binding)keys[binding]=[...pressedControls.values()].includes(binding);
 }
 
+const touchPointer=window.matchMedia('(any-pointer: coarse)');
+
+function refreshLocalTouchControls(){
+  if(guestPage||!touchPointer.matches)return;
+  const actor=activeActor();
+  document.body.classList.toggle('local-touch-actor',
+    Boolean(actor&&actor.sceneId===state.activeSceneId&&actor.floor===state.currentFloor));
+  const button=document.getElementById('touchGmActor');
+  button.hidden=state.mode!=='gm';
+  if(button.hidden)return;
+  const preview=getGmPreviewEntity();
+  const label=preview&&preview!==actor?sessionLabel('Controlar','接管'):
+    actor?sessionLabel('Liberar','释放'):sessionLabel('Selecionar personagem','选择角色');
+  if(button.textContent!==label)button.textContent=label;
+}
+
+function interactActiveActor(){
+  const actor=activeActor();
+  if(actor?.sceneId===state.activeSceneId&&!guestCommand('interact'))interactNearby(actor);
+}
+
 function setupTouchMovement() {
   const pad=document.getElementById('touchMovement');
+  const mapCanUseTouch=()=>!document.querySelector('dialog[open]')&&
+    (guestPage?Boolean(guestToken&&activeActor()):document.body.classList.contains('local-touch-actor'));
   pad.addEventListener('contextmenu',event=>event.preventDefault());
   pad.addEventListener('pointerdown',event=>{
     const button=event.target.closest('button[data-direction]');
-    if(!button||event.button!==0||!guestToken||!activeActor()||document.querySelector('dialog[open]'))return;
+    if(!button||event.button!==0||!mapCanUseTouch())return;
     const direction=button.dataset.direction;
     pad.setPointerCapture(event.pointerId);
     pressedControls.set(event.pointerId,direction);
@@ -176,15 +199,23 @@ function setupTouchMovement() {
     pad.addEventListener(type,event=>releaseMapControl(event.pointerId));
   }
   document.getElementById('touchInteract').addEventListener('click',()=>{
-    const actor=activeActor();
-    if(guestToken&&actor?.sceneId===state.activeSceneId&&!document.querySelector('dialog[open]'))guestCommand('interact');
+    if(mapCanUseTouch())interactActiveActor();
   });
+  document.getElementById('touchGmActor').addEventListener('click',()=>{
+    if(state.mode!=='gm'||document.querySelector('dialog[open]'))return;
+    releaseMapKeys();
+    const actor=getGmControlledEntity(),preview=getGmPreviewEntity();
+    if(preview&&preview!==actor)gmConfirm();
+    else if(actor)gmRelease();
+    else gmCycle();
+  });
+  touchPointer.addEventListener('change',refreshLocalTouchControls);
 }
 
 function setupInputs() {
   const rosterDragType='application/x-mesa-roster';
   const workspace=document.querySelector('.workspace');
-  if(guestPage)setupTouchMovement();
+  setupTouchMovement();
   function finishPointerGesture() {
     isDragging=false;
     isPanning=false;
@@ -290,10 +321,7 @@ function setupInputs() {
       }
       // O modo Jogador nunca exclui personagens.
     }
-    if (binding==='e' && !e.repeat && activeActor()) {
-      const ent = activeActor();
-      if (ent && ent.sceneId === state.activeSceneId&&!guestCommand('interact'))interactNearby(ent);
-    }
+    if(binding==='e'&&!e.repeat)interactActiveActor();
   });
 
   window.addEventListener('keyup', e=>{

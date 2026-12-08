@@ -1,6 +1,9 @@
 let gmControlledId=null,gmPreviewId=null;
 function getGmControlledEntity(){return gmControlledId?state.entities.find(e=>e.id===gmControlledId&&e.sceneId===state.activeSceneId&&e.floor===state.currentFloor):null;}
 function activeActor(){return state.mode==='gm'?getGmControlledEntity():state.mode==='player'?getSelectedEntity():null;}
+function getGmPreviewEntity(){
+ return gmPreviewId?state.entities.find(ent=>ent.id===gmPreviewId&&ent.sceneId===state.activeSceneId&&ent.floor===state.currentFloor):null;
+}
 function gmRemoveEntityFromScene(){
  if(state.mode!=='gm')return false;
  const ent=state.entities.find(e=>e.id===(gmPreviewId||gmControlledId||state.selectedEntityId)
@@ -25,7 +28,8 @@ function gmCycle(){
  refreshGmFocus();
 }
 function gmConfirm(){
- if(!gmPreviewId)return;gmControlledId=gmPreviewId;
+ if(!getGmPreviewEntity())return;
+ gmControlledId=gmPreviewId;
  cameraFollowsActor=true;
  state.selectedEntityId=gmControlledId;refreshGmFocus();updateUI();
  logEvent('👑 Controlando '+(getGmControlledEntity()?.name||'personagem'));
@@ -37,7 +41,8 @@ function gmRelease(){
 }
 function refreshGmFocus(){
  refreshCreatureCombatControls();
- const controlled=getGmControlledEntity(),preview=state.entities.find(e=>e.id===gmPreviewId);
+ const controlled=getGmControlledEntity(),preview=getGmPreviewEntity();
+ refreshLocalTouchControls();
  const hint=document.getElementById('gmControlHint');
  if(hint)hint.textContent=controlled?'Controlando '+controlled.name+' · Esc libera':preview?'Enter para controlar '+preview.name+' · Tab muda':'Tab escolhe · Enter controla · Esc libera';
  const sheet=document.getElementById('characterSheetPanel');if(sheet)sheet.classList.toggle('hidden',state.mode==='architect'||(state.mode==='gm'&&!controlled));
@@ -821,6 +826,7 @@ function getSelectedEntity() {
 }
 
 function updateUI() {
+  refreshLocalTouchControls();
   refreshCreatureFlightControls();
   refreshDragonRidingControls();
   const ent = getSelectedEntity();
