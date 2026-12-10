@@ -603,10 +603,13 @@ function stepControlledActor(ent,elapsed,input,sameFloorOnly=false,mountInput=fa
         const vx = ent.facingX * distance / steps;
         const vy = ent.facingY * distance / steps;
         const beforeX=ent.x,beforeY=ent.y;
+        const checkRiverTrap=!flying&&ent.sceneId===RIVER_RUINS;
         for(let step=0;step<steps;step++){
+          const x=ent.x,y=ent.y;
           if(!flying&&!sameFloorOnly&&tryWalkingStair(ent,ent.facingX,ent.facingY))break;
           if(vx&&canWalkStep(ent,ent.x+vx,ent.y))ent.x+=vx;
           if(vy&&canWalkStep(ent,ent.x,ent.y+vy))ent.y+=vy;
+          if(checkRiverTrap&&(x!==ent.x||y!==ent.y)&&triggerRiverTrap(ent,floor))break;
         }
         const moved=ent.x!==beforeX||ent.y!==beforeY||recoverBlockedWalkingStart(ent);
         if(moved){ent.stepRunning=Boolean(sprinting);markEntityWalking(ent,130);}

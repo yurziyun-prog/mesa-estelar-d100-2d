@@ -4,6 +4,12 @@ const RIVER_TREASURE='Selo de bronze das Ruínas';
 const riverTreasureSite={id:'cache',x:799,y:312,pt:'Pedras soltas',zh:'松动的碎石',
  hint:'Sob as pedras, a marca da sola rachada termina numa camada de terra revolvida. Aproxime-se e pressione E para escavar.',
  hintZh:'碎石下，裂纹鞋印停在一层翻动过的泥土旁。靠近后按 E 挖掘。'};
+const riverRuinsTraps=[
+ {id:'slab',x:652,y:395,radius:14,damage:6,pt:'Laje instável',zh:'松动的石板',
+  hint:'A laje cede ao peso. Passe pela lateral do caminho.',hintZh:'这块石板受力会下陷。请从小路一侧绕过。'},
+ {id:'field',x:868,y:310,radius:16,damage:8,pt:'Emissor avariado',zh:'损坏的发射器',
+  hint:'O emissor descarrega energia quando alguém pisa na placa. Contorne o círculo.',hintZh:'踩上圆盘会触发能量释放。请绕过圆盘。'}
+];
 const riverRuinsClues=[
  {id:'tracks',x:427,y:309,pt:'Pegadas na lama',zh:'泥地脚印',
   hint:'Duas pessoas seguiram pela margem até a ponte. Uma bota tinha a sola rachada.',
@@ -14,7 +20,7 @@ const riverRuinsClues=[
  {id:'relay',x:759,y:263,pt:'Relé soterrado',zh:'半埋的中继器',
   hint:'O relé pertence a uma instalação mais recente. Um cabo segue em direção à muralha.',
   hintZh:'这台中继器来自较新的设施。有一根电缆通向石墙。'},
- riverTreasureSite
+ riverTreasureSite,...riverRuinsTraps
 ];
 
 function installRiverRuins(){
@@ -158,6 +164,11 @@ function riverClueAt(x,y){
  return riverRuinsClues.find(point=>Math.hypot(x-point.x,y-point.y)<=19);
 }
 
+function riverRuinsSkill(actor,name,formula){
+ return actor.skillsD100?.find(skill=>skill.name===name&&Number.isFinite(skill.total))||
+  {name,total:Math.max(1,Math.min(95,mesaSkillBase(formula,actor.attrs||{})||0))};
+}
+
 function investigateRiverClue(x,y){
  const clue=riverClueAt(x,y);
  if(!clue)return false;
@@ -169,6 +180,10 @@ function investigateRiverClue(x,y){
   return true;
  }
  const evidence=actor.investigationEvidence||[];
+ if(clue.radius&&getScene().riverSprungTraps?.includes(clue.id)){
+  worldNotice(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'));
+  return true;
+ }
  const label=sessionLabel(clue.pt,clue.zh);
  if(clue===riverTreasureSite){
   if(getScene().riverTreasureRecovered){
@@ -184,9 +199,7 @@ function investigateRiverClue(x,y){
   worldNotice(label+' · '+sessionLabel(clue.hint,clue.hintZh));
   return true;
  }
- const configured=actor.skillsD100?.find(skill=>skill.name==='Investigação'&&Number.isFinite(skill.total));
- const skill=configured||{name:'Investigação',total:Math.max(1,Math.min(95,mesaSkillBase('INT*2',actor.attrs)))};
- if(!rollD100Skill(actor,skill)){
+ if(!rollD100Skill(actor,riverRuinsSkill(actor,'Investigação','INT*2'))){
   worldNotice(label+' · '+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
   return true;
  }
@@ -194,6 +207,33 @@ function investigateRiverClue(x,y){
  actor.investigationEvidence=[...evidence,clue.id];
  finishEdit();saveBank(true);
  worldNotice(label+' · '+sessionLabel(clue.hint,clue.hintZh));
+ return true;
+}
+
+function triggerRiverTrap(actor,floor){
+ if(actor.type!=='pc'||actor.floor!==0||actor.hp<=0||guestPage||playerHostView||cloudKnownPositions.has(actor.id))return false;
+ const scene=getScene();
+ const sprung=scene.riverSprungTraps||[];
+ const trap=riverRuinsTraps.find(point=>!sprung.includes(point.id)&&
+  Math.hypot(actor.x-point.x,actor.y-point.y)<=point.radius);
+ if(!trap||crossesWall(floor,actor.x,actor.y,trap.x,trap.y))return false;
+ const evaded=rollD100Skill(actor,riverRuinsSkill(actor,'Esquiva','DES*2'));
+ const resisted=!evaded&&rollD100Skill(actor,riverRuinsSkill(actor,'Resistência','CON*2'));
+ const damage=evaded?0:resisted?Math.floor(trap.damage/2):trap.damage;
+ beginEdit();
+ scene.riverSprungTraps=[...sprung,trap.id];
+ actor.hp=Math.max(0,actor.hp-damage);
+ finishEdit();saveBank(true);
+ if(damage){
+  markBattleMotion(actor,'hit',actor.x-trap.x,actor.y-trap.y);
+  updateUI();
+ }
+ const outcome=evaded?sessionLabel('Você escapou com Esquiva.','你通过闪避躲开了机关。'):
+  (resisted?sessionLabel('A resistência reduziu o dano. ','体质检定减轻了伤害。'):'')+
+  sessionLabel('Dano: ','伤害：')+damage+' PV';
+ const message=sessionLabel(trap.pt,trap.zh)+' · '+outcome;
+ say(actor,message);
+ worldNotice(message);
  return true;
 }
 
@@ -232,7 +272,7 @@ function interactRiverExcavation(actor,floor){
   digRiverTreasure(actor,floor,x,y);
 }
 
-function drawRiverRuinsClues(g){
+function drawRiverRuinsClues(g,scene,actor){
  for(const clue of riverRuinsClues){
   g.save();g.translate(clue.x,clue.y);
   if(clue.id==='tracks'){
@@ -248,13 +288,25 @@ function drawRiverRuinsClues(g){
    avatarShape(g,'#576d6b',[[-14,6],[-10,-8],[9,-9],[14,2],[9,8],[-11,10]]);
    g.fillStyle='#91ddd0';g.fillRect(-6,-4,12,3);
    g.strokeStyle='#aa8662';g.lineWidth=2;g.beginPath();g.moveTo(11,4);g.quadraticCurveTo(22,5,21,-4);g.stroke();
-  }else{
-   const recovered=getScene().riverTreasureRecovered;
+  }else if(clue===riverTreasureSite){
+   const recovered=scene.riverTreasureRecovered;
    g.fillStyle=recovered?'#42332c':'#79664f';
    g.beginPath();g.ellipse(0,2,16,8,-.25,0,Math.PI*2);g.fill();
    avatarShape(g,'#7c8470',[[-16,4],[-14,-2],[-8,-5],[-4,0],[-7,6]]);
    avatarShape(g,'#a09a80',[[5,6],[9,0],[16,1],[19,5],[13,9]]);
    avatarShape(g,'#898672',[[1,-7],[6,-10],[12,-8],[13,-4],[4,-2]]);
+  }else{
+   const sprung=scene.riverSprungTraps?.includes(clue.id);
+   const spotted=actor?.investigationEvidence?.includes(clue.id);
+   const slab=clue.id==='slab';
+   avatarShape(g,sprung?'#51493d':slab?'#797964':'#59655c',[[-12,0],[-7,-8],[5,-9],[11,-4],[12,5],[2,9],[-8,6]]);
+   g.strokeStyle=sprung?'#262821':slab?'#57594b':'#849288';g.lineWidth=1.5;
+   g.beginPath();g.moveTo(-7,-3);g.lineTo(-1,-1);g.lineTo(-3,4);g.lineTo(6,5);g.stroke();
+   if(!slab){g.fillStyle=sprung?'#484c40':'#7ba79a';g.fillRect(4,-4,4,2);}
+   if(spotted&&!sprung){
+    g.strokeStyle='#edc56c';g.setLineDash([3,3]);
+    g.beginPath();g.arc(0,0,clue.radius,0,Math.PI*2);g.stroke();
+   }
   }
   g.restore();
  }

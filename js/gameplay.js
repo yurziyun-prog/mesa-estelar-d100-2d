@@ -1136,6 +1136,7 @@ function attemptJump(ent, dx, dy) {
     ent.jumpStart=performance.now();
     ent.jumpUntil=ent.jumpStart+380;
     ent.x=x;ent.y=y;
+    if(ent.sceneId===RIVER_RUINS&&!creatureIsFlying(ent))triggerRiverTrap(ent,floor);
     return true;
   }
   logEvent('Não há terreno seguro ao alcance do salto.');

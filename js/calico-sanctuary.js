@@ -535,7 +535,7 @@ function drawCalicoSanctuary(scene){
  if(scene.investigationPassage){
   const atRuins=state.activeSceneId===RIVER_RUINS;
   sign(scene.investigationPassage,atRuins?sessionLabel('Voltar à casa','返回双层住宅'):sessionLabel('Ruínas do Rio','河畔遗迹'),true);
-  if(atRuins)drawRiverRuinsClues(ctx);
+  if(atRuins)drawRiverRuinsClues(ctx,scene,actor);
  }
  if(onSite){
   for(const point of sanctuaryPoints)sign(point,sessionLabel(point.pt,point.zh));
