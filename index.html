@@ -675,7 +675,7 @@
 </div>
 
 <script src="js/d100.js?v=kenney-audio" defer></script>
-<script src="js/state.js?v=river-ruins" defer></script>
+<script src="js/state.js?v=river-chart" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=persist-stair-landings" defer></script>
 <script src="js/editor.js?v=local-touch" defer></script>
@@ -684,7 +684,7 @@
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=efficient-fatigue-hud" defer></script>
 <script src="js/world-clock.js?v=cached-clock-date" defer></script>
-<script src="js/gameplay.js?v=local-touch" defer></script>
+<script src="js/gameplay.js?v=river-chart" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -718,8 +718,8 @@
 <script src="js/mesa-character-import.js?v=calico-primate" defer></script>
 <script src="js/equipment-devices.js?v=gear-effects" defer></script>
 <script src="js/calico-sanctuary.js?v=river-ruins" defer></script>
-<script src="js/river-ruins.js?v=river-ruins" defer></script>
-<script src="js/character-system.js?v=basalt-lizard-art" defer></script>
+<script src="js/river-ruins.js?v=river-chart" defer></script>
+<script src="js/character-system.js?v=river-chart" defer></script>
 <script src="js/creature-combat.js?v=reset-creature-aggression" defer></script>
 <script src="js/game-audio.js?v=flight-and-cila" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>
@@ -899,6 +899,16 @@
     <label><span data-clock-label="Mensagem"></span> <input class="ctrl" name="message" maxlength="140"></label>
     <button class="btn" type="submit" data-clock-label="Adicionar lembrete"></button>
     <button class="btn" type="button" onclick="this.closest('dialog').close()" data-clock-label="Fechar"></button>
+  </form>
+</dialog>
+<dialog id="riverChartDialog" class="lock-dialog" aria-labelledby="riverChartTitle">
+  <h3 id="riverChartTitle" data-user-text></h3>
+  <canvas id="riverChartArt" role="img" width="320" height="178" style="display:block;width:100%;height:auto;margin:8px 0 10px"></canvas>
+  <p id="riverChartNote" data-user-text></p>
+  <p id="riverChartResult" aria-live="polite" data-user-text></p>
+  <div id="riverChartDirections" style="margin-bottom:10px"></div>
+  <form method="dialog">
+    <button class="btn" type="submit" id="riverChartClose"></button>
   </form>
 </dialog>
 <dialog id="lockDialog" class="lock-dialog">

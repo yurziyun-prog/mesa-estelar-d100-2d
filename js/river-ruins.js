@@ -1,4 +1,5 @@
 const RIVER_RUINS='river_ruins';
+const RIVER_CHART='Croqui das Ruínas do Rio';
 const riverRuinsClues=[
  {id:'tracks',x:427,y:309,pt:'Pegadas na lama',zh:'泥地脚印',
   hint:'Duas pessoas seguiram pela margem até a ponte. Uma bota tinha a sola rachada.',
@@ -12,7 +13,8 @@ const riverRuinsClues=[
 ];
 
 function installRiverRuins(){
- if(state.riverRuinsInstalled||state.scenes[RIVER_RUINS])return;
+ if(state.scenes[RIVER_RUINS]){stockRiverRuinsChart();return;}
+ if(state.riverRuinsInstalled)return;
  const home=state.scenes.scene_1,floor=home?.floors[0],bounds=floor?.terrainBounds||floor?.bounds;
  if(!home?.sanctuaryPassage||!bounds)return;
  const x=bounds.x+bounds.w-40;
@@ -46,6 +48,94 @@ function installRiverRuins(){
   attrs:{FOR:13,DES:12,CON:12,TAM:13,INT:8,POD:10,CAR:7},attitude:'Neutro',
   autoCreatureAttack:true,creature:{form:'reptile',color:'#777c9a',scale:1.35}});
  state.riverRuinsInstalled=true;
+ stockRiverRuinsChart();
+}
+
+function stockRiverRuinsChart(){
+ if(state.riverRuinsChartInstalled)return;
+ const chests=state.scenes.scene_1?.floors[1]?.chests||[];
+ const chest=chests.find(entry=>entry.x===585&&entry.y===310)||
+  (chests.length===1?chests[0]:null);
+ if(!chest)return;
+ const loot=chest.loot??=[];
+ if(!loot.includes(RIVER_CHART)&&!state.entities.some(actor=>actor.inventory?.includes(RIVER_CHART)))loot.push(RIVER_CHART);
+ state.riverRuinsChartInstalled=true;
+}
+
+function drawRiverChartIcon(g){
+ avatarShape(g,'#d7b982',[[-10,-9],[0,-7],[10,-9],[10,8],[0,10],[-10,7]]);
+ g.strokeStyle='#4c776e';g.lineWidth=2;
+ g.beginPath();g.moveTo(-2,-6);g.quadraticCurveTo(3,-1,-1,8);g.stroke();
+ g.strokeStyle='#79563a';g.lineWidth=1.5;
+ g.beginPath();g.moveTo(-7,1);g.lineTo(5,1);g.stroke();
+}
+
+function drawRiverChart(g){
+ g.fillStyle='#ddc38e';g.fillRect(0,0,320,178);
+ const paper=(fill,points)=>{
+  g.beginPath();g.moveTo(...points[0]);points.slice(1).forEach(point=>g.lineTo(...point));
+  g.closePath();g.fillStyle=fill;g.fill();
+ };
+ paper('#f0d7a2',[[7,11],[115,7],[208,11],[311,6],[308,73],[313,165],[182,171],[83,166],[10,170],[13,77]]);
+ g.strokeStyle='#688778';g.lineWidth=24;g.beginPath();g.moveTo(20,88);
+ g.bezierCurveTo(105,60,155,100,219,83);g.quadraticCurveTo(257,73,302,90);g.stroke();
+ g.strokeStyle='#99aa8a';g.lineWidth=2;g.beginPath();g.moveTo(22,85);
+ g.bezierCurveTo(105,57,155,97,219,80);g.quadraticCurveTo(257,70,299,87);g.stroke();
+ paper('#8b6950',[[148,58],[160,57],[164,115],[152,116]]);
+ g.strokeStyle='#d5b27a';g.lineWidth=1.5;
+ for(let y=64;y<113;y+=6){g.beginPath();g.moveTo(151,y);g.lineTo(160,y);g.stroke();}
+ g.fillStyle='#7e654b';
+ for(const [x,y] of [[115,48],[126,52],[134,52],[141,58]]){g.beginPath();g.ellipse(x,y,3,5,-.7,0,Math.PI*2);g.fill();}
+ g.strokeStyle='#785642';g.lineWidth=3;g.beginPath();g.moveTo(153,127);g.lineTo(164,127);g.stroke();
+ paper('#785642',[[168,127],[161,120],[161,134]]);
+ g.strokeStyle='#8c6548';g.lineWidth=4;g.beginPath();g.moveTo(232,122);g.lineTo(280,122);
+ g.lineTo(280,149);g.lineTo(249,149);g.moveTo(231,135);g.lineTo(231,145);g.stroke();
+}
+
+function openRiverRuinsChart(actor){
+ if(!actor.inventory?.includes(RIVER_CHART))return;
+ const dialog=document.getElementById('riverChartDialog'),art=document.getElementById('riverChartArt');
+ const evidence=actor.investigationEvidence||[];
+ const canOrient=evidence.includes('tracks')&&evidence.includes('marker');
+ const title=characterItemName(RIVER_CHART);
+ document.getElementById('riverChartTitle').textContent=title;
+ art.setAttribute('aria-label',sessionLabel(
+  'Rio na horizontal, ponte ao meio, pegadas acima e ruínas abaixo, à direita. A face gravada do marco aponta para a direita do papel.',
+  '河流横贯纸面，中间有桥。脚印在桥上方，遗迹在右下方。石标刻字的一面朝纸面右侧。'));
+ drawRiverChart(art.getContext('2d'));
+ document.getElementById('riverChartNote').textContent=sessionLabel('Nota à mão · O norte fica contra a corrente.','手写注记：北方在逆流方向。');
+ document.getElementById('riverChartClose').textContent=sessionLabel('Fechar','关闭');
+ const directions=document.getElementById('riverChartDirections');
+ const result=document.getElementById('riverChartResult');
+ const refresh=()=>{
+  directions.hidden=!canOrient||Boolean(actor.riverChartOriented);
+  if(actor.riverChartOriented){
+   result.textContent=sessionLabel('O norte fica à direita no croqui. ','草图右侧是北方。')+
+    (evidence.includes('relay')?
+     sessionLabel('O cabo leva à muralha. Procure na faixa de pedras soltas entre o relé e a muralha.','沿电缆可到石墙。搜索中继器和墙之间的碎石带。'):
+     sessionLabel('Examine o relé perto das ruínas para restringir a busca.','查看遗迹旁的中继器，缩小搜索范围。'));
+  }else{
+   result.textContent=canOrient?
+    sessionLabel('Compare as pegadas e o marco gravado com o desenho. Para que lado fica o norte?','对照图上的脚印和石标。哪一侧是北方？'):
+    sessionLabel('Examine as pegadas e o marco de pedra para orientar o croqui.','先查看脚印和石标，再确定草图的方位。');
+  }
+ };
+ directions.replaceChildren(...[
+  ['↑','Acima','上方'],['→','À direita','右侧'],['↓','Abaixo','下方'],['←','À esquerda','左侧']
+ ].map(([arrow,pt,zh])=>characterActionButton(arrow+' '+sessionLabel(pt,zh),()=>{
+  if(!actor.inventory.includes(RIVER_CHART)||!canOrient||actor.riverChartOriented)return;
+  if(arrow!=='→'){
+   result.textContent=sessionLabel('Essa direção não acompanha a face gravada do marco.','这个方向与石标刻字的一面不一致。');
+   return;
+  }
+  beginEdit();
+  actor.riverChartOriented=true;
+  finishEdit();saveBank(true);
+  refresh();
+  document.getElementById('riverChartClose').focus();
+ })));
+ refresh();
+ if(!dialog.open)dialog.showModal();
 }
 
 function riverClueAt(x,y){

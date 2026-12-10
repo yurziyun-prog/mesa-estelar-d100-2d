@@ -447,6 +447,7 @@ function importJSON(e) {
       if(!personalWorkshop)installVaelkorFacility();
       migrateFixedTerrain();
       repairHouseChest();
+      if(!personalWorkshop&&state.scenes[RIVER_RUINS])stockRiverRuinsChart();
       migrateBuildStyles();
   for(const scene of Object.values(state.scenes||{})){refreshStairDestinationLinks(scene);repairExistingStairLandings(scene);}
       migrateModeScenes();

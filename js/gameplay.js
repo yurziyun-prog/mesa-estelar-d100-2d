@@ -772,23 +772,24 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
 
   const chest=floor.chests.find(item=>canReachLoot(item,58));
   if (chest) {
-    if (chest.opened||!chest.loot?.length) {
+    const chartIndex=chest.opened?(chest.loot?.indexOf(RIVER_CHART)??-1):-1;
+    if (chest.opened?chartIndex<0:!chest.loot?.length) {
       report(sessionLabel('Baú vazio.','箱子是空的。'));
       return false;
     }
-    if(chest.lockCode){
+    if(!chest.opened&&chest.lockCode){
       if(remote){report(sessionLabel('Peça ao Mestre para abrir o baú com código.','请主持人打开密码箱。'));return false;}
       const code=prompt('Digite o código do baú:');
       if(code===null)return;
       if(code!==chest.lockCode){say(entity,'Código incorreto.');return;}
     }
-    if (chest.keyId && !entity.inventory.includes(chest.keyId)) {
+    if (!chest.opened && chest.keyId && !entity.inventory.includes(chest.keyId)) {
       const key=chest.keyLabel||interactionLootName(chest.keyId);
       report(sessionLabel('Baú trancado. Chave necessária: ','箱子已锁。需要钥匙：')+key);
       return false;
     }
     chest.opened = true;
-    const loot=chest.loot.splice(0);
+    const loot=chartIndex>=0?chest.loot.splice(chartIndex,1):chest.loot.splice(0);
     entity.inventory.push(...loot);
     report(sessionLabel('Itens recolhidos: ','已拾取：')+loot.map(interactionLootName).join(', ')+'.');
     logEvent(`🧰 ${entity.name} pegou: ${loot.join(', ')}.`);

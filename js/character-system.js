@@ -9,6 +9,9 @@ const legacyCharacterItems={
  'Peixe pescado':{use:'food',nutrition:22,data:{nome_zh:'钓到的鱼'}},
  'Ovo de galinha':{use:'food',nutrition:12,data:{nome_zh:'鸡蛋'}},
  [sanctuaryKey]:{data:{nome_zh:'卡利科设备仓库门卡'}},
+ [RIVER_CHART]:{data:{nome_zh:'河畔遗迹草图',
+   descricao:'Um desenho antigo da ponte e das ruínas, sem indicação clara do norte.',
+   descricao_zh:'一张画有桥梁和遗迹的旧草图，北方未明确标出。'}},
  [sanctuaryPulse]:{slot:'hand',data:{nome_zh:'休眠发射器',
    descricao:'Equipamento veterinário de Calico. Equipe na mão e use E perto do Lagarto de Basalto.',
    descricao_zh:'卡利科兽医设备。装备到手上，在玄武岩蜥蜴附近按 E。'}},
@@ -1335,10 +1338,12 @@ function equipmentProductIcon(name,id,customColor){
 }
 
 function inventoryProductIcon(name,productId,customColor){
- if(name===sanctuaryKey||name===sanctuaryPulse){
+ if(name===sanctuaryKey||name===sanctuaryPulse||name===RIVER_CHART){
   const {icon}=productIconBrush(),g=icon.getContext('2d');
   g.translate(24,18);g.scale(1.5,1.5);
-  if(name===sanctuaryPulse)drawSanctuaryPulse(g);else drawSanctuaryCard(g);
+  if(name===RIVER_CHART)drawRiverChartIcon(g);
+  else if(name===sanctuaryPulse)drawSanctuaryPulse(g);
+  else drawSanctuaryCard(g);
   return icon;
  }
  const item=characterItems[name];
@@ -1389,6 +1394,8 @@ function renderCharacterEquipment(ent){
    const title=document.createElement('strong');title.textContent=characterItemName(name);
    const stats=document.createElement('small');stats.textContent=characterItemDetails(name);
    details.append(title,stats);
+   if(name===RIVER_CHART)details.append(characterActionButton(
+     sessionLabel('Examinar croqui','查看草图'),()=>openRiverRuinsChart(ent)));
    const action=(label,key,targetSlot=slot)=>characterActionButton(label,()=>{
      selectedInventoryItem=null;
      characterItemAction(ent,name,key,targetSlot,key==='equip'?slot:null);
