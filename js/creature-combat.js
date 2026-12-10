@@ -183,6 +183,9 @@ function creatureMeleeObstacle(attacker,target,floor){
 }
 function creatureMeleeAttack(attacker,target,floor,now,move=null,hunt=false){
  if(attacker.hp<=0||target.hp<=0||creatureMeleeObstacle(attacker,target,floor))return false;
+ return resolveCreatureMeleeAttack(attacker,target,floor,now,move,hunt);
+}
+function resolveCreatureMeleeAttack(attacker,target,floor,now,move,hunt){
  if((creatureAttackReady.get(attacker)||0)>now||!canStartStressedAttack(attacker))return false;
  creatureAttackReady.set(attacker,now+1800);
  const chance=Math.max(5,Math.min(95,attacker.skillsD100?.find(s=>(move?.skill?s.name===move.skill:/combate desarmado/i.test(s.name))&&Number.isFinite(s.total))?.total||
@@ -242,9 +245,13 @@ function handleCreatureAttackClick(x,y){
 }
 function advanceCreatureAttack(attacker,target,floor,now,elapsed,move=null,hunt=false){
  if(!creatureAttackLevelAllowed(attacker,target)||creatureAttackLineBlocked(attacker,target,floor))return 'blocked';
+ return advanceVisibleCreatureAttack(attacker,target,floor,now,elapsed,move,hunt);
+}
+function advanceVisibleCreatureAttack(attacker,target,floor,now,elapsed,move=null,hunt=false){
+ if(attacker.hp<=0||target.hp<=0)return 'blocked';
  const dx=target.x-attacker.x,dy=target.y-attacker.y,distance=Math.hypot(dx,dy);
  if(distance<=creatureAttackReach(attacker)){
-   return creatureMeleeAttack(attacker,target,floor,now,move,hunt)?'done':'waiting';
+   return resolveCreatureMeleeAttack(attacker,target,floor,now,move,hunt)?'done':'waiting';
  }
  return attacker.floor===target.floor&&!creatureIsRooted(attacker)&&moveCreatureToward(attacker,dx,dy,distance,elapsed)?'moving':'blocked';
 }
@@ -496,7 +503,8 @@ function updateCreatureAutonomy(elapsed){
        if(!fleeCreature(attacker,behaviour.target,elapsed))
          creatureMeleeAttack(attacker,behaviour.target,floor,now);
      }
-     else advanceCreatureAttack(attacker,behaviour.target,floor,now,elapsed,null,behaviour.hunt);
+     // Target selection has already checked floor and cover for this update.
+     else advanceVisibleCreatureAttack(attacker,target,floor,now,elapsed,null,behaviour.hunt);
    }
  }
 }
