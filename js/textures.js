@@ -239,6 +239,12 @@ function drawBrushStroke(stroke,view){
 }
 // Escadas arquitetônicas em perspectiva top-down: patamar, profundidade e sombra.
 // Escada vazada tem degraus parcialmente oclusivos e fundo transparente.
+function texturedAreaIntersectsView(area,view){
+ const farX=area.x+area.w,farY=area.y+area.h;
+ return Math.min(area.x,farX)<=view.right&&Math.max(area.x,farX)>=view.left&&
+   Math.min(area.y,farY)<=view.bottom&&Math.max(area.y,farY)>=view.top;
+}
+
 function drawUpperStairOpening(stair){
  // On an upper floor the reciprocal "down" stair is a cut-out, not a duplicate
  // of the opaque, elevated staircase below.
@@ -259,14 +265,19 @@ function drawUpperStairOpening(stair){
  const destination=stairLinkedIndex(sc,current,stair);
  const lower=destination>=0?sc.floors[destination]:null;
  if(lower){
+   // Bound the rotated opening conservatively before visiting lower-floor textures.
+   const radius=Math.hypot(w/2,h/2)+2;
+   const openingView={left:stair.x-radius,right:stair.x+radius,top:stair.y-radius,bottom:stair.y+radius};
    // We are already translated and rotated into the stair's local coordinates.
    // Temporarily return to world coordinates to draw the lower level through the opening.
    ctx.save();ctx.rotate(-(stair.rot||0)*Math.PI/2);ctx.translate(-stair.x,-stair.y);
-   if(lower.terrainBounds&&lower.baseTerrain){
+   if(lower.terrainBounds&&lower.baseTerrain&&
+      (isRoofMaterial(lower.baseTerrain)||texturedAreaIntersectsView(lower.terrainBounds,openingView))){
      const b=lower.terrainBounds;
      drawTexturedArea(b.x,b.y,b.w,b.h,lower.baseTerrain);
    }
    for(const area of lower.areas||[]){
+     if(!isRoofMaterial(area.mat)&&!texturedAreaIntersectsView(area,openingView))continue;
      drawTexturedArea(area.x,area.y,area.w,area.h,area.mat,area.color,area.tile,area.roofPitch,area.roofHeight);
    }
    for(const cave of lower.caves||[]){
@@ -573,7 +584,8 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   };
   drawRiverbed(undefined);
   // Área inicial compacta e expansível
-  if (floor.terrainBounds && floor.baseTerrain) {
+  if (floor.terrainBounds && floor.baseTerrain&&
+      (isRoofMaterial(floor.baseTerrain)||texturedAreaIntersectsView(floor.terrainBounds,brushView))) {
     const b = floor.terrainBounds;
     drawTexturedArea(b.x,b.y,b.w,b.h,floor.baseTerrain,null,null,null,null,floor.flowAngle,floor.water);
   }
@@ -591,17 +603,20 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
   const actor=typeof activeActor==='function'?activeActor():null;
   const drawArea=a=>{
     if(isBelow&&a.mat==='carpet')return;
+    // Roofs may extend beyond the painted rectangle and register visibility masks.
+    const roofMaterial=isRoofMaterial(a.mat);
+    if(!a.roof&&!roofMaterial&&a.mat!=='bridgeCovered'&&!texturedAreaIntersectsView(a,brushView))return;
     const inside=actor&&actor.floor===floorIdx&&actor.sceneId===state.activeSceneId
       &&a.roof&&a.roofAttic&&pointInArchitectArea(a,actor.x,actor.y);
     if(inside&&state.mode!=='architect')return; // 阁楼内部不被屋顶贴图覆盖
-    if(interior||(!isBelow&&state.mode!=='architect'&&(a.roof||isRoofMaterial(a.mat))&&caveMountainMasksRoof(floor,a)))return;
+    if(interior||(!isBelow&&state.mode!=='architect'&&(a.roof||roofMaterial)&&caveMountainMasksRoof(floor,a)))return;
     ctx.save();
-    if(a.roof||isRoofMaterial(a.mat))clipOutsideCaves(floor.caves,a);
+    if(a.roof||roofMaterial)clipOutsideCaves(floor.caves,a);
     if(a.fromBuildingId){traceBuilding(a);ctx.clip();}
-    const shape=isRoofMaterial(a.mat)?effectiveRoofBounds(sc,floor,a):a;
+    const shape=roofMaterial?effectiveRoofBounds(sc,floor,a):a;
     drawTexturedArea(shape.x,shape.y,shape.w,shape.h,a.mat,a.color,a.tile,a.roofPitch,a.roofHeight,a.flowAngle,a.water);
     const onBridge=actor?.sceneId===state.activeSceneId&&actor.floor===floorIdx&&pointInArchitectArea(a,actor.x,actor.y);
-    if(!isBelow&&isRoofMaterial(a.mat))markVisibleRoofCover(shape,a);
+    if(!isBelow&&roofMaterial)markVisibleRoofCover(shape,a);
     if(a.mat==='bridgeCovered'&&!onBridge)drawRoofSurface(a.x,a.y,a.w,a.h,'roof_tile','gable');
     ctx.restore();
   };
@@ -640,7 +655,9 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
 
   drawLowerStoreyWallContinuations(sc,floorIdx);
   if(typeof drawRoofOpenings==='function')drawRoofOpenings(floor);
-  floor.stairs.forEach(stair=>drawArchitecturalStair(stair));
+  // Includes rails, shadow and stroke for every stair style and rotation.
+  const visibleStairs=floor.stairs.filter(stair=>brushPointInView(stair,72,brushView));
+  visibleStairs.forEach(stair=>drawArchitecturalStair(stair));
 
   // Paredes contínuas por material e espessura. Colisões usam a mesma largura.
   const walls=floor.walls;
@@ -874,7 +891,7 @@ function drawFloorLayer(sc, floorIdx, isBelow, interior=null) {
     }
   }
   // 镂空楼梯对下方人物显示台阶遮挡；攀爬时人物绘制在台阶上方。
-  floor.stairs.filter(s=>s.dir!=='down'&&stairVisualShape(s.shape)==='open' &&
+  visibleStairs.filter(s=>s.dir!=='down'&&stairVisualShape(s.shape)==='open' &&
     !state.entities.some(e=>e.sceneId===state.activeSceneId&&e.floor===floorIdx&&e.stairClimb &&
       ((e.stairClimb.linkId&&e.stairClimb.linkId===s.linkId)||
        (!e.stairClimb.linkId&&Math.hypot(e.stairClimb.x-s.x,e.stairClimb.y-s.y)<5))))
