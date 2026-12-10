@@ -1384,6 +1384,16 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
   document.body.classList.toggle('guest-appearance',!mesaPreviewActor&&!practice);
   guestActorId=actorId;guestToken='firebase';
   installPlayerSnapshot({snapshot});
+  if(expectedPractice===false){
+   for(let i=localRolls.length-1;i>=0;i--)if(localRolls[i].practice)localRolls.splice(i,1);
+   showRollResults();
+  }
+  if(practice&&position.sceneId==='scene_1'){
+   // Practice gets fresh expedition maps, attached only to routes present in the published map.
+   const bank={scenes:state.scenes,entities:state.entities};
+   if(snapshot.scene.sanctuaryPassage?.destination===CALICO_SANCTUARY)installCalicoSanctuary(bank);
+   if(snapshot.scene.investigationPassage?.destination===RIVER_RUINS)installRiverRuins(bank);
+  }
   if(mesaPreviewActor||practice)correctLocalUnsupportedFloor(actor);
   if(recoverBlockedWalkingStart(actor)&&!mesaPreviewActor)cloudCampaign.nextWrite=0;
   recenterView(true);

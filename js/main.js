@@ -340,7 +340,7 @@ function setupInputs() {
   canvas.addEventListener('mouseleave',()=>{buildingPointer=null;tokenPointer=null;});
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown',event=>{
-    if(event.pointerType!=='touch'||!event.isPrimary||guestPage||state.activeSceneId!==RIVER_RUINS)return;
+    if(event.pointerType!=='touch'||!event.isPrimary||state.activeSceneId!==RIVER_RUINS)return;
     const rect=canvas.getBoundingClientRect();
     const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
     if(!riverClueAt(wx,wy))return;
@@ -380,9 +380,10 @@ function setupInputs() {
     }
     if (e.button === 2) {
       if(openHenMenu(sx,sy,e.clientX,e.clientY))return;
-      if(guestPage){isPanning=true;return;}
       const {wx,wy}=screenToWorld(sx,sy);
-      if(!riverClueAt(wx,wy)){
+      const clue=riverClueAt(wx,wy);
+      if(guestPage&&!clue){isPanning=true;return;}
+      if(!clue){
         if(state.mode==='gm'&&openGmLockAt(sx,sy))return;
         if(openSceneLightMenu(sx,sy,e.clientX,e.clientY))return;
         if(state.mode!=='architect'&&openRestMapMenu(sx,sy,e.clientX,e.clientY))return;

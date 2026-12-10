@@ -71,18 +71,21 @@ function buildCalicoSanctuary(){
   sanctuaryPassage:{x:104,y:376,destination:'scene_1'}};
 }
 
-function installCalicoSanctuary(){
- if(state.calicoSanctuaryInstalled||state.scenes[CALICO_SANCTUARY])return;
- const house=state.scenes.scene_1,floor=house?.floors[0];
+function installCalicoSanctuary(bank=state){
+ if(bank.calicoSanctuaryInstalled||bank.scenes[CALICO_SANCTUARY])return;
+ const house=bank.scenes.scene_1,floor=house?.floors[0];
  const bounds=floor?.terrainBounds||floor?.bounds;
- if(!bounds||!house.floors[1]||!floor.doors.some(door=>door.keyId==='chave_dourada'))return;
- const y=bounds.y+bounds.h-44;
- const candidates=[.39,.51,.28,.66].map(fraction=>bounds.x+bounds.w*fraction);
- const x=candidates.find(point=>canMoveTo(0,point,y,false,null,null,null,house));
- if(x===undefined)return;
- state.calicoSanctuaryInstalled=true;
- house.sanctuaryPassage={x,y,destination:CALICO_SANCTUARY};
- state.scenes[CALICO_SANCTUARY]=buildCalicoSanctuary();
+ if(!bounds||!house.floors[1])return;
+ if(house.sanctuaryPassage?.destination!==CALICO_SANCTUARY){
+  if(!floor.doors.some(door=>door.keyId==='chave_dourada'))return;
+  const y=bounds.y+bounds.h-44;
+  const candidates=[.39,.51,.28,.66].map(fraction=>bounds.x+bounds.w*fraction);
+  const x=candidates.find(point=>canMoveTo(0,point,y,false,null,null,null,house));
+  if(x===undefined)return;
+  house.sanctuaryPassage={x,y,destination:CALICO_SANCTUARY};
+ }
+ bank.calicoSanctuaryInstalled=true;
+ bank.scenes[CALICO_SANCTUARY]=buildCalicoSanctuary();
  const residents=[
   {id:CALICO_KEEPER,name:'Íris Vale',role:'Veterinária',species:'Humano',sex:'Feminino',x:218,y:247,
    appearance:{body:'broad',hairStyle:'short',hair:'#392d36',skin:'#9d6546',clothing:'#749783'},hp:24,
@@ -94,10 +97,14 @@ function installCalicoSanctuary(){
   {id:'calico_zoo_moth',name:'Mariposa Cinza de Calico',role:'Animal',species:'Artrópode',x:697,y:230,
    creature:{form:'winged',color:'#857e9d',scale:1.1,flying:true},hp:14,attitude:'Neutro'}
  ];
- for(const resident of residents)state.entities.push({
+ for(const resident of residents)bank.entities.push({
   type:'npc',sceneId:CALICO_SANCTUARY,floor:0,maxHp:resident.hp,hunger:100,
   autoCreatureAttack:false,inventory:[],attrs:{FOR:12,DES:12,CON:12,TAM:12,INT:10,POD:10,CAR:10},...resident
  });
+}
+
+function localExpeditionActor(actor){
+ return !playerHostView&&(guestPage?cloudPractice&&!cloudPracticeSwitching:!cloudKnownPositions.has(actor.id));
 }
 
 function interactCalicoSanctuary(actor){
@@ -107,7 +114,7 @@ function interactCalicoSanctuary(actor){
   !crossesWall(floor,actor.x,actor.y,point.x,point.y);
  const passage=[scene.sanctuaryPassage,scene.investigationPassage].find(entry=>entry&&near(entry,39));
  if(passage){
-  if(guestPage||playerHostView||cloudKnownPositions.has(actor.id)){
+  if(!localExpeditionActor(actor)){
    worldNotice(sessionLabel('Use um personagem local do Mestre para atravessar.','请使用主持人的本地角色通过此处。'));
    return false;
   }
@@ -301,7 +308,7 @@ function updateCalicoObjective(now){
  calicoNextObjectiveCheck=now+240;
  const actor=activeActor();
  const text=actor?.type==='pc'&&actor.sceneId===CALICO_SANCTUARY&&actor.floor===0&&
-  !guestPage&&!playerHostView&&!cloudKnownPositions.has(actor.id)?calicoObjectiveText(actor,getScene().floors[0]):'';
+  localExpeditionActor(actor)?calicoObjectiveText(actor,getScene().floors[0]):'';
  if(calicoObjectiveElement.textContent===text)return;
  calicoObjectiveElement.textContent=text;
  calicoObjectiveElement.hidden=!text;
@@ -312,7 +319,7 @@ function interactCalicoCare(actor,near,floor){
  const hauler=calicoResident(CALICO_HAULER);
  const atFeeder=near(sanctuaryFeeder,30);
  if(!atFeeder&&(!hauler||!near(hauler,43)))return null;
- if(guestPage||playerHostView||cloudKnownPositions.has(actor.id)){
+ if(!localExpeditionActor(actor)){
   worldNotice(sessionLabel('Use um personagem local do Mestre para dar ordens ao Mimo.','请使用主持人的本地角色向米莫下达指令。'));
   return false;
  }
@@ -407,7 +414,7 @@ function moveCalicoHauler(hauler,target,now,elapsed){
 }
 
 function updateCalicoTransport(now,elapsed){
- if(state.activeSceneId!==CALICO_SANCTUARY||guestPage||playerHostView)return;
+ if(state.activeSceneId!==CALICO_SANCTUARY||playerHostView||guestPage&&(!cloudPractice||cloudPracticeSwitching))return;
  const hauler=calicoResident(CALICO_HAULER);
  if(hauler?.calicoHaulStep===undefined){
   const lizard=calicoResident(CALICO_LIZARD);
@@ -483,7 +490,7 @@ function updateCalicoTransport(now,elapsed){
 }
 
 function updateCalicoSedation(now){
- if(state.activeSceneId!==CALICO_SANCTUARY||guestPage&&!cloudPractice)return;
+ if(state.activeSceneId!==CALICO_SANCTUARY||guestPage&&(!cloudPractice||cloudPracticeSwitching))return;
  const lizard=calicoResident(CALICO_LIZARD);
  if(lizard?.sleepPose!=='calicoSedated'||lizard.calicoCargo||!Number.isFinite(lizard.calicoWakeAt)||now<lizard.calicoWakeAt)return;
  delete lizard.sleepPose;

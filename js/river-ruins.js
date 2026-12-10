@@ -23,16 +23,20 @@ const riverRuinsClues=[
  riverTreasureSite,...riverRuinsTraps
 ];
 
-function installRiverRuins(){
- if(state.scenes[RIVER_RUINS]){stockRiverRuinsChart();return;}
- if(state.riverRuinsInstalled)return;
- const home=state.scenes.scene_1,floor=home?.floors[0],bounds=floor?.terrainBounds||floor?.bounds;
- if(!home?.sanctuaryPassage||!bounds)return;
- const x=bounds.x+bounds.w-40;
- const y=[.62,.76,.44,.86].map(fraction=>bounds.y+bounds.h*fraction).find(candidate=>
-  Math.hypot(home.sanctuaryPassage.x-x,home.sanctuaryPassage.y-candidate)>120&&
-  !waterDepthAt(floor,x,candidate)&&canMoveTo(0,x,candidate,false,null,null,null,home));
- if(y===undefined)return;
+function installRiverRuins(bank=state){
+ if(bank.scenes[RIVER_RUINS]){stockRiverRuinsChart(bank);return;}
+ if(bank.riverRuinsInstalled)return;
+ const home=bank.scenes.scene_1,floor=home?.floors[0],bounds=floor?.terrainBounds||floor?.bounds;
+ if(!bounds)return;
+ if(home.investigationPassage?.destination!==RIVER_RUINS){
+  if(!home.sanctuaryPassage)return;
+  const x=bounds.x+bounds.w-40;
+  const y=[.62,.76,.44,.86].map(fraction=>bounds.y+bounds.h*fraction).find(candidate=>
+   Math.hypot(home.sanctuaryPassage.x-x,home.sanctuaryPassage.y-candidate)>120&&
+   !waterDepthAt(floor,x,candidate)&&canMoveTo(0,x,candidate,false,null,null,null,home));
+  if(y===undefined)return;
+  home.investigationPassage={x,y,destination:RIVER_RUINS};
+ }
 
  const wild=createEmptyFloor('mesaGrass');
  wild.level=0;
@@ -51,26 +55,25 @@ function installRiverRuins(){
   [607,543,'bush',1.2],[674,532,'tree',1.15],[838,474,'rock',1.22],[935,553,'tree',1.2],
   [963,192,'bush',1.1],[786,203,'cargoContainer',1]])
   wild.props.push({x,y,type,scale});
- home.investigationPassage={x,y,destination:RIVER_RUINS};
- state.scenes[RIVER_RUINS]={name:'Ruínas do Rio',style:'normal',floors:[wild],
+ bank.scenes[RIVER_RUINS]={name:'Ruínas do Rio',style:'normal',floors:[wild],
   investigationPassage:{x:105,y:376,destination:'scene_1'}};
- state.entities.push({id:'river_ruins_guardian',name:'Vigia das Ruínas',role:'Fera',type:'npc',species:'Réptil',
+ bank.entities.push({id:'river_ruins_guardian',name:'Vigia das Ruínas',role:'Fera',type:'npc',species:'Réptil',
   sceneId:RIVER_RUINS,floor:0,x:842,y:160,hp:24,maxHp:24,hunger:100,inventory:[],
   attrs:{FOR:13,DES:12,CON:12,TAM:13,INT:8,POD:10,CAR:7},attitude:'Neutro',
   autoCreatureAttack:true,creature:{form:'reptile',color:'#777c9a',scale:1.35}});
- state.riverRuinsInstalled=true;
- stockRiverRuinsChart();
+ bank.riverRuinsInstalled=true;
+ stockRiverRuinsChart(bank);
 }
 
-function stockRiverRuinsChart(){
- if(state.riverRuinsChartInstalled)return;
- const chests=state.scenes.scene_1?.floors[1]?.chests||[];
+function stockRiverRuinsChart(bank=state){
+ if(bank.riverRuinsChartInstalled)return;
+ const chests=bank.scenes.scene_1?.floors[1]?.chests||[];
  const chest=chests.find(entry=>entry.x===585&&entry.y===310)||
   (chests.length===1?chests[0]:null);
  if(!chest)return;
  const loot=chest.loot??=[];
- if(!loot.includes(RIVER_CHART)&&!state.entities.some(actor=>actor.inventory?.includes(RIVER_CHART)))loot.push(RIVER_CHART);
- state.riverRuinsChartInstalled=true;
+ if(!loot.includes(RIVER_CHART)&&!bank.entities.some(actor=>actor.inventory?.includes(RIVER_CHART)))loot.push(RIVER_CHART);
+ bank.riverRuinsChartInstalled=true;
 }
 
 function drawRiverChartIcon(g){
@@ -160,7 +163,7 @@ function openRiverRuinsChart(actor){
 function riverClueAt(x,y){
  if(state.activeSceneId!==RIVER_RUINS||state.currentFloor!==0)return null;
  const actor=activeActor();
- if(actor?.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0)return null;
+ if(actor?.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||!localExpeditionActor(actor))return null;
  return riverRuinsClues.find(point=>Math.hypot(x-point.x,y-point.y)<=19);
 }
 
@@ -219,7 +222,7 @@ function investigateRiverClue(x,y,tap=false){
 }
 
 function triggerRiverTrap(actor,floor){
- if(actor.type!=='pc'||actor.floor!==0||actor.hp<=0||guestPage||playerHostView||cloudKnownPositions.has(actor.id))return false;
+ if(actor.type!=='pc'||actor.floor!==0||actor.hp<=0||!localExpeditionActor(actor))return false;
  const scene=getScene();
  const sprung=scene.riverSprungTraps||[];
  const trap=riverRuinsTraps.find(point=>!sprung.includes(point.id)&&
@@ -247,7 +250,7 @@ function triggerRiverTrap(actor,floor){
 
 function digRiverTreasure(actor,floor,x,y){
  const site=riverTreasureSite;
- if(actor.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||Math.hypot(x-site.x,y-site.y)>19)return false;
+ if(actor.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||!localExpeditionActor(actor)||Math.hypot(x-site.x,y-site.y)>19)return false;
  const scene=getScene();
  if(Math.hypot(actor.x-site.x,actor.y-site.y)>62||crossesWall(floor,actor.x,actor.y,site.x,site.y)){
   worldNotice(sessionLabel('Aproxime-se do esconderijo por um caminho livre.','请从没有障碍的方向接近藏匿点。'));

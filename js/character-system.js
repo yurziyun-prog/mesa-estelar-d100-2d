@@ -1910,6 +1910,7 @@ async function refreshRollSharing(){
 async function publishSkillRoll(ent,skill,roll,target){
  const record={id:crypto.randomUUID(),actor:ent.id,name:ent.name,skill:skill.name,roll,target,
    success:roll<=target,session:rollSessionCode(),time:Date.now()};
+ if(cloudPractice){receiveSkillRoll({...record,practice:true});return;}
  receiveSkillRoll(record);localRollBus?.postMessage(record);
  const cloud=mesaCloud,user=cloud?.auth.currentUser;
  if(!record.session||!user)return;
