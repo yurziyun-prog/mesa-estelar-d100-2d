@@ -136,9 +136,13 @@ function interactCalicoSanctuary(actor){
   refreshSceneSelect();updateFloorLabel();updateUI();refreshGmFocus();
   if(state.mode==='gm')centerMap(true);else recenterView(true);
   saveBank(true);
-  worldNotice(passage.destination===RIVER_RUINS?
-   sessionLabel('Ruínas do Rio · Clique com o botão direito sobre vestígios próximos.','河畔遗迹 · 右键检查附近的线索。'):
-   destination.name);
+  if(passage.destination===RIVER_RUINS){
+   const hint=touchPointer.matches?
+    sessionLabel('Ruínas do Rio · Toque sobre vestígios próximos.','河畔遗迹 · 点按附近的线索。'):
+    sessionLabel('Ruínas do Rio · Clique com o botão direito sobre vestígios próximos.','河畔遗迹 · 右键检查附近的线索。');
+   worldNotice(hint);
+   if(touchPointer.matches)say(actor,hint);
+  }else worldNotice(destination.name);
   return true;
  }
  if(actor.sceneId!==CALICO_SANCTUARY)return null;

@@ -215,6 +215,7 @@ function setupTouchMovement() {
 function setupInputs() {
   const rosterDragType='application/x-mesa-roster';
   const workspace=document.querySelector('.workspace');
+  let riverTouch=null;
   setupTouchMovement();
   function finishPointerGesture() {
     isDragging=false;
@@ -225,6 +226,7 @@ function setupInputs() {
   function interruptMapInput() {
     releaseMapKeys();
     swimRightClick=null;
+    riverTouch=null;
     buildingPointer=null;
     tokenPointer=null;
     if(isDragging){
@@ -337,6 +339,30 @@ function setupInputs() {
   });
   canvas.addEventListener('mouseleave',()=>{buildingPointer=null;tokenPointer=null;});
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown',event=>{
+    if(event.pointerType!=='touch'||!event.isPrimary||guestPage||state.activeSceneId!==RIVER_RUINS)return;
+    const rect=canvas.getBoundingClientRect();
+    const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
+    if(!riverClueAt(wx,wy))return;
+    event.preventDefault();
+    riverTouch={id:event.pointerId,x:event.clientX,y:event.clientY,wx,wy,actor:activeActor()};
+  });
+  const cancelRiverTouch=event=>{
+    if(riverTouch?.id===event.pointerId)riverTouch=null;
+  };
+  canvas.addEventListener('pointermove',event=>{
+    if(riverTouch?.id===event.pointerId&&Math.hypot(event.clientX-riverTouch.x,event.clientY-riverTouch.y)>10)
+      riverTouch=null;
+  });
+  canvas.addEventListener('pointercancel',cancelRiverTouch);
+  canvas.addEventListener('lostpointercapture',cancelRiverTouch);
+  canvas.addEventListener('pointerup',event=>{
+    if(riverTouch?.id!==event.pointerId)return;
+    const {wx,wy,actor,x,y}=riverTouch;
+    riverTouch=null;
+    if(actor===activeActor()&&Math.hypot(event.clientX-x,event.clientY-y)<=10)
+      investigateRiverClue(wx,wy,true);
+  });
   document.addEventListener('pointerdown',e=>{
     if(!e.target.closest?.('#architectContextMenu'))closeArchitectContextMenu();
   });

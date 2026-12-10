@@ -2,8 +2,8 @@ const RIVER_RUINS='river_ruins';
 const RIVER_CHART='Croqui das Ruínas do Rio';
 const RIVER_TREASURE='Selo de bronze das Ruínas';
 const riverTreasureSite={id:'cache',x:799,y:312,pt:'Pedras soltas',zh:'松动的碎石',
- hint:'Sob as pedras, a marca da sola rachada termina numa camada de terra revolvida. Aproxime-se e pressione E para escavar.',
- hintZh:'碎石下，裂纹鞋印停在一层翻动过的泥土旁。靠近后按 E 挖掘。'};
+ hint:'Sob as pedras, a marca da sola rachada termina numa camada de terra revolvida.',
+ hintZh:'碎石下，裂纹鞋印停在一层翻动过的泥土旁。'};
 const riverRuinsTraps=[
  {id:'slab',x:652,y:395,radius:14,damage:6,pt:'Laje instável',zh:'松动的石板',
   hint:'A laje cede ao peso. Passe pela lateral do caminho.',hintZh:'这块石板受力会下陷。请从小路一侧绕过。'},
@@ -169,44 +169,52 @@ function riverRuinsSkill(actor,name,formula){
   {name,total:Math.max(1,Math.min(95,mesaSkillBase(formula,actor.attrs||{})||0))};
 }
 
-function investigateRiverClue(x,y){
+function investigateRiverClue(x,y,tap=false){
  const clue=riverClueAt(x,y);
  if(!clue)return false;
  const actor=activeActor();
  const floor=getScene().floors[0];
  if(actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose)return true;
+ const report=message=>{
+  worldNotice(message);
+  if(tap)say(actor,message);
+ };
+ let hint=sessionLabel(clue.hint,clue.hintZh);
+ if(clue===riverTreasureSite)hint+=' '+(tap?
+  sessionLabel('Aproxime-se e toque em Interagir para escavar.','靠近后点按“互动”进行挖掘。'):
+  sessionLabel('Aproxime-se e pressione E para escavar.','靠近后按 E 挖掘。'));
  if(Math.hypot(actor.x-clue.x,actor.y-clue.y)>65||crossesWall(floor,actor.x,actor.y,clue.x,clue.y)){
-  worldNotice(sessionLabel('Aproxime-se do vestígio por um caminho livre.','请从没有障碍的方向接近线索。'));
+  report(sessionLabel('Aproxime-se do vestígio por um caminho livre.','请从没有障碍的方向接近线索。'));
   return true;
  }
  const evidence=actor.investigationEvidence||[];
  if(clue.radius&&getScene().riverSprungTraps?.includes(clue.id)){
-  worldNotice(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'));
+  report(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'));
   return true;
  }
  const label=sessionLabel(clue.pt,clue.zh);
  if(clue===riverTreasureSite){
   if(getScene().riverTreasureRecovered){
-   worldNotice(sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。'));
+   report(sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。'));
    return true;
   }
   if(!actor.riverChartOriented||!evidence.includes('relay')){
-   worldNotice(sessionLabel('Cruze o croqui orientado com a pista do relé para examinar as pedras.','先确定草图的方位，再结合中继器的线索查看碎石。'));
+   report(sessionLabel('Cruze o croqui orientado com a pista do relé para examinar as pedras.','先确定草图的方位，再结合中继器的线索查看碎石。'));
    return true;
   }
  }
  if(evidence.includes(clue.id)){
-  worldNotice(label+' · '+sessionLabel(clue.hint,clue.hintZh));
+  report(label+' · '+hint);
   return true;
  }
  if(!rollD100Skill(actor,riverRuinsSkill(actor,'Investigação','INT*2'))){
-  worldNotice(label+' · '+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
+  report(label+' · '+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
   return true;
  }
  beginEdit();
  actor.investigationEvidence=[...evidence,clue.id];
  finishEdit();saveBank(true);
- worldNotice(label+' · '+sessionLabel(clue.hint,clue.hintZh));
+ report(label+' · '+hint);
  return true;
 }
 
@@ -250,7 +258,7 @@ function digRiverTreasure(actor,floor,x,y){
   return true;
  }
  if(!actor.investigationEvidence?.includes(site.id)){
-  worldNotice(sessionLabel('Examine as pedras com o botão direito antes de escavar.','挖掘前请右键查看碎石。'));
+  worldNotice(sessionLabel('Examine as pedras antes de escavar.','挖掘前请查看碎石。'));
   return true;
  }
  if(!diggableAt(floor,site.x,site.y)||damageTargetAt(floor,site.x,site.y)){
@@ -261,7 +269,9 @@ function digRiverTreasure(actor,floor,x,y){
  scene.riverTreasureRecovered=true;
  actor.inventory.push(RIVER_TREASURE);
  finishEdit();saveBank(true);updateUI();
- worldNotice(sessionLabel('Você desenterrou o selo de bronze das Ruínas.','你挖出了遗迹的青铜印章。'));
+ const message=sessionLabel('Você desenterrou o selo de bronze das Ruínas.','你挖出了遗迹的青铜印章。');
+ worldNotice(message);
+ if(touchPointer.matches)say(actor,message);
  return true;
 }
 
