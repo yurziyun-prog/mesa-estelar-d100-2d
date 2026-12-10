@@ -12,6 +12,9 @@ const legacyCharacterItems={
  [RIVER_CHART]:{data:{nome_zh:'河畔遗迹草图',
    descricao:'Um desenho antigo da ponte e das ruínas, sem indicação clara do norte.',
    descricao_zh:'一张画有桥梁和遗迹的旧草图，北方未明确标出。'}},
+ [RIVER_TREASURE]:{data:{nome_zh:'遗迹青铜印章',
+   descricao:'Um selo de bronze com o mesmo traço gravado no marco de pedra.',
+   descricao_zh:'一枚青铜印章，刻有与石标相同的符号。'}},
  [sanctuaryPulse]:{slot:'hand',data:{nome_zh:'休眠发射器',
    descricao:'Equipamento veterinário de Calico. Equipe na mão e use E perto do Lagarto de Basalto.',
    descricao_zh:'卡利科兽医设备。装备到手上，在玄武岩蜥蜴附近按 E。'}},
@@ -1338,10 +1341,11 @@ function equipmentProductIcon(name,id,customColor){
 }
 
 function inventoryProductIcon(name,productId,customColor){
- if(name===sanctuaryKey||name===sanctuaryPulse||name===RIVER_CHART){
+ if(name===sanctuaryKey||name===sanctuaryPulse||name===RIVER_CHART||name===RIVER_TREASURE){
   const {icon}=productIconBrush(),g=icon.getContext('2d');
   g.translate(24,18);g.scale(1.5,1.5);
   if(name===RIVER_CHART)drawRiverChartIcon(g);
+  else if(name===RIVER_TREASURE)drawRiverTreasureIcon(g);
   else if(name===sanctuaryPulse)drawSanctuaryPulse(g);
   else drawSanctuaryCard(g);
   return icon;

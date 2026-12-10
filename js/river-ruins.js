@@ -1,5 +1,9 @@
 const RIVER_RUINS='river_ruins';
 const RIVER_CHART='Croqui das Ruínas do Rio';
+const RIVER_TREASURE='Selo de bronze das Ruínas';
+const riverTreasureSite={id:'cache',x:799,y:312,pt:'Pedras soltas',zh:'松动的碎石',
+ hint:'Sob as pedras, a marca da sola rachada termina numa camada de terra revolvida. Aproxime-se e pressione E para escavar.',
+ hintZh:'碎石下，裂纹鞋印停在一层翻动过的泥土旁。靠近后按 E 挖掘。'};
 const riverRuinsClues=[
  {id:'tracks',x:427,y:309,pt:'Pegadas na lama',zh:'泥地脚印',
   hint:'Duas pessoas seguiram pela margem até a ponte. Uma bota tinha a sola rachada.',
@@ -9,7 +13,8 @@ const riverRuinsClues=[
   hintZh:'刻有符号的一面朝向上游。遗迹里也有同样的符号。'},
  {id:'relay',x:759,y:263,pt:'Relé soterrado',zh:'半埋的中继器',
   hint:'O relé pertence a uma instalação mais recente. Um cabo segue em direção à muralha.',
-  hintZh:'这台中继器来自较新的设施。有一根电缆通向石墙。'}
+  hintZh:'这台中继器来自较新的设施。有一根电缆通向石墙。'},
+ riverTreasureSite
 ];
 
 function installRiverRuins(){
@@ -68,6 +73,14 @@ function drawRiverChartIcon(g){
  g.beginPath();g.moveTo(-2,-6);g.quadraticCurveTo(3,-1,-1,8);g.stroke();
  g.strokeStyle='#79563a';g.lineWidth=1.5;
  g.beginPath();g.moveTo(-7,1);g.lineTo(5,1);g.stroke();
+}
+
+function drawRiverTreasureIcon(g){
+ avatarShape(g,'#ac784b',[[-10,-5],[-5,-10],[5,-10],[10,-5],[10,5],[5,10],[-5,10],[-10,5]]);
+ g.strokeStyle='#e2b477';g.lineWidth=1.5;
+ g.beginPath();g.arc(0,0,6,0,Math.PI*2);g.stroke();
+ g.strokeStyle='#385c53';g.lineWidth=2;
+ g.beginPath();g.moveTo(0,-4);g.lineTo(0,4);g.moveTo(-4,-1);g.lineTo(4,-1);g.stroke();
 }
 
 function drawRiverChart(g){
@@ -157,6 +170,16 @@ function investigateRiverClue(x,y){
  }
  const evidence=actor.investigationEvidence||[];
  const label=sessionLabel(clue.pt,clue.zh);
+ if(clue===riverTreasureSite){
+  if(getScene().riverTreasureRecovered){
+   worldNotice(sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。'));
+   return true;
+  }
+  if(!actor.riverChartOriented||!evidence.includes('relay')){
+   worldNotice(sessionLabel('Cruze o croqui orientado com a pista do relé para examinar as pedras.','先确定草图的方位，再结合中继器的线索查看碎石。'));
+   return true;
+  }
+ }
  if(evidence.includes(clue.id)){
   worldNotice(label+' · '+sessionLabel(clue.hint,clue.hintZh));
   return true;
@@ -174,6 +197,41 @@ function investigateRiverClue(x,y){
  return true;
 }
 
+function digRiverTreasure(actor,floor,x,y){
+ const site=riverTreasureSite;
+ if(actor.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||Math.hypot(x-site.x,y-site.y)>19)return false;
+ const scene=getScene();
+ if(Math.hypot(actor.x-site.x,actor.y-site.y)>62||crossesWall(floor,actor.x,actor.y,site.x,site.y)){
+  worldNotice(sessionLabel('Aproxime-se do esconderijo por um caminho livre.','请从没有障碍的方向接近藏匿点。'));
+  return true;
+ }
+ if(scene.riverTreasureRecovered){
+  worldNotice(sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。'));
+  return true;
+ }
+ if(!actor.investigationEvidence?.includes(site.id)){
+  worldNotice(sessionLabel('Examine as pedras com o botão direito antes de escavar.','挖掘前请右键查看碎石。'));
+  return true;
+ }
+ if(!diggableAt(floor,site.x,site.y)||damageTargetAt(floor,site.x,site.y)){
+  worldNotice(sessionLabel('O esconderijo está coberto e não pode ser escavado.','藏匿点被覆盖，无法挖掘。'));
+  return true;
+ }
+ beginEdit();
+ scene.riverTreasureRecovered=true;
+ actor.inventory.push(RIVER_TREASURE);
+ finishEdit();saveBank(true);updateUI();
+ worldNotice(sessionLabel('Você desenterrou o selo de bronze das Ruínas.','你挖出了遗迹的青铜印章。'));
+ return true;
+}
+
+function interactRiverExcavation(actor,floor){
+ const {id,x,y}=riverTreasureSite;
+ return actor.sceneId===RIVER_RUINS&&actor.floor===0&&
+  actor.investigationEvidence?.includes(id)&&Math.hypot(actor.x-x,actor.y-y)<=38&&
+  digRiverTreasure(actor,floor,x,y);
+}
+
 function drawRiverRuinsClues(g){
  for(const clue of riverRuinsClues){
   g.save();g.translate(clue.x,clue.y);
@@ -186,10 +244,17 @@ function drawRiverRuinsClues(g){
   }else if(clue.id==='marker'){
    avatarShape(g,'#91a18c',[[-9,9],[-8,-10],[-3,-15],[6,-14],[9,-7],[8,9]]);
    g.fillStyle='#456257';g.fillRect(-2,-9,4,12);g.fillRect(-5,-5,10,3);
-  }else{
+  }else if(clue.id==='relay'){
    avatarShape(g,'#576d6b',[[-14,6],[-10,-8],[9,-9],[14,2],[9,8],[-11,10]]);
    g.fillStyle='#91ddd0';g.fillRect(-6,-4,12,3);
    g.strokeStyle='#aa8662';g.lineWidth=2;g.beginPath();g.moveTo(11,4);g.quadraticCurveTo(22,5,21,-4);g.stroke();
+  }else{
+   const recovered=getScene().riverTreasureRecovered;
+   g.fillStyle=recovered?'#42332c':'#79664f';
+   g.beginPath();g.ellipse(0,2,16,8,-.25,0,Math.PI*2);g.fill();
+   avatarShape(g,'#7c8470',[[-16,4],[-14,-2],[-8,-5],[-4,0],[-7,6]]);
+   avatarShape(g,'#a09a80',[[5,6],[9,0],[16,1],[19,5],[13,9]]);
+   avatarShape(g,'#898672',[[1,-7],[6,-10],[12,-8],[13,-4],[4,-2]]);
   }
   g.restore();
  }

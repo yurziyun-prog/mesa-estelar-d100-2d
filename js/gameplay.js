@@ -709,6 +709,7 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(entity.seatPose){standFromSeat(entity);return;}
   const sanctuary=interactCalicoSanctuary(entity);
   if(sanctuary!==null)return sanctuary;
+  if(interactRiverExcavation(entity,floor))return;
   if(interactVaelkorFacility(entity))return;
   if(clickedSeat&&seatBlocksPoint(clickedSeat,entity.x,entity.y,25)){sitOnSeat(entity,clickedSeat);return;}
   const report=remote?worldNotice:message=>say(entity,message);

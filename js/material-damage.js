@@ -434,6 +434,7 @@ function diggableAt(floor,x,y,trim=false){
 }
 
 function digGround(actor,floor,x,y,action=worldAction){
+ if(action==='dig'&&digRiverTreasure(actor,floor,x,y))return;
  if(Math.hypot(x-actor.x,y-actor.y)>62){worldNotice('Aproxime-se para cavar.');return;}
  if(!diggableAt(floor,x,y,action==='trim')||damageTargetAt(floor,x,y)){
    worldNotice('Este ponto não pode ser escavado.');return;
