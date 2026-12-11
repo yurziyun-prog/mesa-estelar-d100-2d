@@ -420,7 +420,8 @@ function updateCreatureAutonomy(elapsed){
  const liveHost=!guestPage&&Boolean(cloudCampaign.id);
  if(!liveHost&&(state.mode==='architect'||document.querySelector('dialog[open]')))return;
  const now=performance.now();
- const activeFloor=getScene().floors[state.currentFloor],activeActors=gmActors();
+ const activeFloor=getScene().floors[state.currentFloor];
+ const activeActors=!liveHost||gmCreatureOrder?gmActors():null;
  const localCombat=state.mode!=='architect'&&!document.querySelector('dialog[open]');
  const availablePlayer=ent=>ent.type==='pc'&&ent.hp>0&&(
    !liveHost||now-(recentCloudPlayerActivity.get(ent.id)??-Infinity)<cloudPlayerActivityWindow||
@@ -437,11 +438,15 @@ function updateCreatureAutonomy(elapsed){
    }
  }
  const controlled=state.mode==='gm'?getGmControlledEntity():activeActor();
+ const occupiedFloors=new Set();
+ if(localCombat)occupiedFloors.add(state.activeSceneId+'/'+state.currentFloor);
  const aerialPlayersByLevel=new Map();
  for(const player of liveHost?state.entities:activeActors){
-   if(!availablePlayer(player)||!combatantInFlight(player))continue;
+   if(!availablePlayer(player))continue;
    const scene=state.scenes[player.sceneId];
    if(!scene?.floors[player.floor])continue;
+   occupiedFloors.add(player.sceneId+'/'+player.floor);
+   if(!combatantInFlight(player))continue;
    const level=floorLevel(scene,player.floor);
    if(level<=0)continue;
    // Only rooted creatures can reach an airborne target on an adjacent level.
@@ -458,10 +463,9 @@ function updateCreatureAutonomy(elapsed){
  for(const actor of candidates){
    const floor=state.scenes[actor.sceneId]?.floors[actor.floor];
    if(!floor)continue;
-   if(!liveHost&&(actor.sceneId!==state.activeSceneId||
-     actor.floor!==state.currentFloor&&(!creatureIsRooted(actor)||
-       !aerialPlayersByLevel.has(actor.sceneId+'/'+floor.level))))continue;
    const key=actor.sceneId+'/'+actor.floor;
+   if(!occupiedFloors.has(key)&&!aerialPlayersByLevel.has(actor.sceneId+'/'+floor.level))continue;
+   if(!liveHost&&actor.floor!==state.currentFloor&&!creatureIsRooted(actor))continue;
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(actor);
  }
@@ -469,7 +473,7 @@ function updateCreatureAutonomy(elapsed){
    const players=actors.filter(availablePlayer);
    const {sceneId,floor:index}=actors[0];
    const scene=state.scenes[sceneId],floor=scene.floors[index];
-   const onActiveFloor=players.length>0||localCombat&&sceneId===state.activeSceneId&&index===state.currentFloor;
+   const onActiveFloor=occupiedFloors.has(sceneId+'/'+index);
    const aerialPlayers=aerialPlayersByLevel.size?aerialPlayersByLevel.get(sceneId+'/'+floorLevel(scene,index)):null;
    if(!onActiveFloor&&!aerialPlayers)continue;
    const rootedPlayers=aerialPlayers?players.concat(aerialPlayers):players;
