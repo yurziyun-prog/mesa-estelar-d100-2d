@@ -22,6 +22,12 @@ const calicoSurveyStops=sanctuaryPoints.filter(point=>point.id!=='reception');
 const calicoObjectiveElement=document.getElementById('calicoObjective');
 let calicoNextObjectiveCheck=0;
 
+function mergeCalicoSurvey(actor,visited){
+ if(!Array.isArray(visited))return;
+ actor.calicoSurvey=calicoSurveyStops.filter(point=>
+  actor.calicoSurvey?.includes(point.id)||visited.includes(point.id)).map(point=>point.id);
+}
+
 function sanctuaryWall(floor,x1,y1,x2,y2,material,color){
  floor.walls.push({x1,y1,x2,y2,width:12,material,color});
 }
@@ -255,12 +261,18 @@ function calicoEmitterEquipped(actor){
  return actor.equipment?.hand===sanctuaryPulse||actor.equipment?.leftHand===sanctuaryPulse;
 }
 
-function calicoObjectiveText(actor,floor){
- const hauler=calicoResident(CALICO_HAULER),lizard=calicoResident(CALICO_LIZARD),gate=calicoRockGate(floor);
+function calicoObjectiveText(actor,floor,surveyOnly=false){
  const remaining=calicoSurveyStops.filter(point=>!actor.calicoSurvey?.includes(point.id));
  const survey=sessionLabel('Ronda','巡查')+' '+(calicoSurveyStops.length-remaining.length)+'/'+calicoSurveyStops.length;
  const guide=(pt,zh)=>survey+' · '+sessionLabel(pt,zh);
+ const nextStop=()=>{
+  const next=remaining[0];
+  return guide('Use E junto à placa: '+next.pt+'.','在标牌旁按 E：'+next.zh+'。');
+ };
+ if(surveyOnly)return remaining.length?nextStop():
+  guide('Combine as próximas etapas do resgate com o Mestre.','请和主持人商量下一步救援行动。');
 
+ const hauler=calicoResident(CALICO_HAULER),lizard=calicoResident(CALICO_LIZARD),gate=calicoRockGate(floor);
  if(lizard?.calicoFed&&!remaining.length)
   return guide('Missão concluída. Lagarto devolvido e alimentado.','任务完成。蜥蜴已回到围场并吃了饲料。');
  if(lizard&&!lizard.calicoFed&&lizard.hp>0&&hauler&&hauler.hp>0&&gate){
@@ -278,10 +290,7 @@ function calicoObjectiveText(actor,floor){
   if(lizard.sleepPose==='calicoSedated')
    return guide('Use E perto do Mimo para ele buscar o lagarto adormecido.','在米莫旁按 E，让它去接睡着的蜥蜴。');
  }
- if(remaining.length){
-  const next=remaining[0];
-  return guide('Use E junto à placa: '+next.pt+'.','在标牌旁按 E：'+next.zh+'。');
- }
+ if(remaining.length)return nextStop();
  if(!lizard||lizard.hp<=0||!hauler||hauler.hp<=0||!gate)
   return guide('Peça ao Mestre para conferir o lagarto, o Mimo e o portão rochoso.','请主持人检查蜥蜴、米莫和岩地围场门。');
  if(calicoEmitterEquipped(actor))
@@ -313,8 +322,9 @@ function updateCalicoObjective(now){
  if(now<calicoNextObjectiveCheck)return;
  calicoNextObjectiveCheck=now+240;
  const actor=activeActor();
+ const liveSurvey=guestPage&&cloudCampaign.active&&!cloudPractice&&!mesaPreviewActor;
  const text=actor?.type==='pc'&&actor.sceneId===CALICO_SANCTUARY&&actor.floor===0&&
-  localExpeditionActor(actor)?calicoObjectiveText(actor,getScene().floors[0]):'';
+  (liveSurvey||localExpeditionActor(actor))?calicoObjectiveText(actor,getScene().floors[0],liveSurvey):'';
  if(calicoObjectiveElement.textContent===text)return;
  calicoObjectiveElement.textContent=text;
  calicoObjectiveElement.hidden=!text;

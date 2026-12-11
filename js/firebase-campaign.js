@@ -537,6 +537,10 @@ async function submitCloudWorldAction(action,data){
 }
 
 function applyCloudWorldActionResult(actor,result,resultAt){
+ if(Array.isArray(result.calicoSurvey)){
+  mergeCalicoSurvey(actor,result.calicoSurvey);
+  return;
+ }
  const appliedLoadout=result.loadoutChanged&&resultAt&&resultAt<=cloudCampaign.loadoutResultAt;
  if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
   const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
@@ -746,6 +750,7 @@ async function processCloudWorldAction(cloud,id,ref){
    peer.doorUpdate={id:cloudDoorId(actor.sceneId,actor.floor,door),open:Boolean(door.open)};
   }};
   const previousShot=mapShot,previousStrike=creatureStrike;
+  const previousSurvey=actor.calicoSurvey;
   const pose={x:actor.x,y:actor.y,floor:actor.floor};
   const shotTarget=action==='shoot'?state.entities.find(entity=>entity.id===data?.target):null;
   const previousHp=shotTarget?.hp;
@@ -759,10 +764,11 @@ async function processCloudWorldAction(cloud,id,ref){
   const after=marketInventoryCounts(actor.inventory||[]);
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
+  const calicoSurvey=actor.calicoSurvey!==previousSurvey?actor.calicoSurvey:null;
   // Keep the published recovery snapshot current when an attack changes HP.
-  const sceneUnchanged=inspection||peer.sceneUnchanged||(action==='shoot'&&shotTarget?.hp===previousHp);
-  result={nonce,notice:peer.notice||'',changes,inventory:actor.inventory.slice(),
-   inventoryCells:backpackLayout(actor),
+  const sceneUnchanged=inspection||peer.sceneUnchanged||Boolean(calicoSurvey)||(action==='shoot'&&shotTarget?.hp===previousHp);
+  result={nonce,notice:peer.notice||'',changes,
+   ...(calicoSurvey?{calicoSurvey}:{inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor)}),
    ...(stowed?{stowed}:{}),
    ...(sceneUnchanged?{sceneUnchanged:true}:{}),
    ...(peer.doorUpdate?{doorUpdate:peer.doorUpdate}:{}),
@@ -802,7 +808,11 @@ async function processCloudWorldAction(cloud,id,ref){
   if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
   if(!inspection&&!(action==='interact'&&result.sceneUnchanged))
    tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
-  tx.set(resultRef,{nonce,notice:result.notice,inventory:result.inventory,inventoryCells:result.inventoryCells,
+  // Survey progress belongs to this character and does not change the shared scene.
+  if(result.calicoSurvey)
+   tx.set(cloudCampaignRef(cloud,id,'actors',ref.id),{calicoSurvey:store.arrayUnion(...result.calicoSurvey)},{merge:true});
+  tx.set(resultRef,{nonce,notice:result.notice,
+   ...(result.calicoSurvey?{calicoSurvey:result.calicoSurvey}:{inventory:result.inventory,inventoryCells:result.inventoryCells}),
    ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
     equipmentLights:result.equipmentLights,wearableColors:result.wearableColors||{},hunger:result.hunger??null}:{}),at:store.serverTimestamp()});
@@ -1313,7 +1323,7 @@ async function cloudCampaignGuestLogin(form,resume=false){
   const sheets=await Promise.allSettled(access.actorIds.map(async actorId=>{
    const doc=await store.getDocFromServer(cloudCampaignRef(cloud,id,'actors',actorId));
    if(!doc.exists())throw Error('no-character');
-   const actor=JSON.parse(doc.data().sheet);
+   const actor=readCloudActorSheet(doc.data());
    if(actor?.id!==actorId)throw Error('no-character');
    return {actorId,actor};
   }));
@@ -1375,6 +1385,12 @@ function tickCloudGuestTravel(actor){
  return true;
 }
 
+function readCloudActorSheet({sheet,calicoSurvey}){
+ const actor=JSON.parse(sheet);
+ if(actor)mergeCalicoSurvey(actor,calicoSurvey);
+ return actor;
+}
+
 async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPractice=null,travel=null){
  const {store,db}=cloud;
  const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
@@ -1393,7 +1409,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
  ]);
  if(!actor){
   if(!sheet.exists())throw Error('no-character');
-  actor=JSON.parse(sheet.data().sheet);
+  actor=readCloudActorSheet(sheet.data());
  }
  if(!sceneData?.snapshot)throw Error('no-scene');
   const environment=environmentDoc?.data();
@@ -1781,7 +1797,7 @@ async function publishCloudCampaign(cloud,output){
     credits:Math.max(0,Math.trunc(Number(actor.credits)||0)),items:marketInventoryCounts(actor.inventory||[]),revision:0
    });
   }
-  batch.set(cloudCampaignRef(cloud,id,'actors',actor.id),{sheet:sheets.get(actor.id),sourceId});
+  batch.set(cloudCampaignRef(cloud,id,'actors',actor.id),{sheet:sheets.get(actor.id),sourceId},{merge:true});
   const previous=positions.get(actor.id);
   if(!previous||previous.sceneId!==actor.sceneId||previous.floor!==actor.floor){
    batch.set(cloudCampaignRef(cloud,id,'positions',actor.id),{type:'pc',sceneId:actor.sceneId,floor:actor.floor,
