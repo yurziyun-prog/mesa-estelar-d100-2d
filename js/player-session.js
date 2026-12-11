@@ -69,7 +69,7 @@ async function guestLogin(form){
 }
 function guestCommand(action,data={}){
  if(!guestPage)return false;
- if(cloudPracticeSwitching)return true;
+ if(cloudPracticeSwitching||cloudGuestMapPending())return true;
  if(cloudPractice){
   if(['buy','equip','light','armor-helmet','hen'].includes(action))return false;
   if(cloudWorldActions.has(action)||action==='jump'){

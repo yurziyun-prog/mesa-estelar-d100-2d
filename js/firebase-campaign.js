@@ -9,6 +9,7 @@ const cloudPositionFields=['x','y','facingX','facingY'];
 const cloudHostLeaseMs=95000;
 let cloudPractice=false;
 let cloudPracticeSwitching=false;
+let cloudGuestTravel=null;
 let cloudHostSeenAt=0;
 let cloudHostPresenceCheck=0;
 const cloudPlayerPresenceInterval=15000;
@@ -25,7 +26,7 @@ function cloudHostIsOnline(data,now=Date.now()){
  return Number.isFinite(stamp)&&now-stamp<cloudHostLeaseMs;
 }
 function tickCloudPracticePresence(){
- if(!cloudCampaign.active||mesaPreviewActor||mesaLiveActor||cloudPracticeSwitching)return;
+ if(!cloudCampaign.active||mesaPreviewActor||mesaLiveActor||cloudPracticeSwitching||cloudGuestMapPending())return;
  const now=Date.now();
  if(now<cloudHostPresenceCheck)return;
  cloudHostPresenceCheck=now+2000;
@@ -467,7 +468,8 @@ function clearCloudActionFeedback(){
 
 async function submitCloudWorldAction(action,data){
  const actor=activeActor();
- if(actionSending||cloudActionFeedback&&!cloudActionFeedback.delayed||cloudPractice||cloudPracticeSwitching||!cloudCampaign.id||!actor)return;
+ if(actionSending||cloudActionFeedback&&!cloudActionFeedback.delayed||cloudPractice||cloudPracticeSwitching||
+    !cloudCampaign.id||!actor||cloudGuestMapPending(actor))return;
  const syncPosition=cloudActionUsesPosition(action,data);
  if(syncPosition&&(actor.stairClimb||cloudCampaign.transition)){
   worldNotice(sessionLabel('Aguarde a troca de andar para agir.','请等换层完成后再行动。'));
@@ -495,7 +497,7 @@ async function submitCloudWorldAction(action,data){
    await cloudMovementWrite;
    if(mesaLiveActor)masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
   }
-  if(cloudCampaign.id!==id||activeActor()?.id!==actor.id){
+  if(cloudCampaign.id!==id||activeActor()!==actor||cloudGuestMapPending(actor)){
    if(cloudActionFeedback===feedback)clearCloudActionFeedback();
    return;
   }
@@ -520,7 +522,7 @@ async function submitCloudWorldAction(action,data){
     createdAt:cloud.store.serverTimestamp()});
    return Boolean(position);
   });
-  if(synced&&cloudCampaign.id===id&&cloudCampaign.actorId===actor.id&&
+  if(synced&&cloudCampaign.id===id&&activeActor()===actor&&!cloudGuestMapPending(actor)&&
      (mesaLiveActor||cloudKnownPositions.get(actor.id)?.masterRevision===masterRevision)){
    cloudCampaign.committed={...pose,floor};
   }
@@ -933,6 +935,7 @@ function watchCloudLiveScene(cloud,id,sceneId){
 }
 
 function stopCloudCampaign(){
+ cloudGuestTravel=null;
  clearCloudActionFeedback();
  guestAppearanceKey=null;
  stopCloudActions?.();stopCloudActions=null;
@@ -1020,7 +1023,7 @@ function watchCloudCampaignPositions(cloud,id){
   if(sync&&!mesaPreviewActor)sync.textContent=snapshot.metadata.fromCache?
    cloudCampaignText('Campanha · dados locais','战役 · 本地数据'):
    cloudCampaignText('Campanha conectada','战役已连接');
-  for(const change of snapshot.docChanges()){
+  for(const change of snapshot.docChanges({includeMetadataChanges:true})){
    const position=change.doc.data();
    if(change.type==='removed'){
     cloudKnownPositions.delete(change.doc.id);
@@ -1028,6 +1031,9 @@ function watchCloudCampaignPositions(cloud,id){
     continue;
    }
    const previous=cloudKnownPositions.get(change.doc.id);
+   if(guestPage&&change.doc.id===cloudCampaign.actorId&&
+      (snapshot.metadata.fromCache&&position.sceneId!==activeActor()?.sceneId||
+        previous&&position.revision<previous.revision))continue;
    cloudKnownPositions.set(change.doc.id,position);
    const actor=state.entities.find(ent=>ent.id===change.doc.id&&(!guestPage||ent.sceneId===position.sceneId));
    if(actor&&!guestPage&&actor.sceneId!==position.sceneId){
@@ -1287,7 +1293,35 @@ async function cloudCampaignGuestLogin(form,resume=false){
   sessionStatus(campaignLoginFailure(error,stage));
  }finally{cloudCampaign.pending=false;}
 }
-async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPractice=null){
+function cloudGuestMapPending(actor=activeActor()){
+ if(!guestPage||!cloudCampaign.active||cloudPractice||mesaPreviewActor||!actor||actor.id!==cloudCampaign.actorId)return false;
+ const position=cloudKnownPositions.get(actor.id);
+ return Boolean(position?.sceneId&&position.sceneId!==actor.sceneId);
+}
+
+function tickCloudGuestTravel(actor){
+ if(!cloudGuestMapPending(actor))return false;
+ const {sceneId}=cloudKnownPositions.get(actor.id),id=cloudCampaign.id;
+ if(cloudGuestTravel?.actor!==actor||cloudGuestTravel.sceneId!==sceneId){
+  cloudGuestTravel={actor,sceneId,loading:false,retryAt:0};
+  releaseMapKeys();
+ }
+ const travel=cloudGuestTravel;
+ if(travel.loading||performance.now()<travel.retryAt)return true;
+ travel.loading=true;
+ connectCloudCampaign().then(cloud=>
+  loadCloudGuestActor(cloud,cloud.auth.currentUser,id,actor.id,structuredClone(actor),null,travel)
+ ).catch(()=>{
+  if(cloudGuestTravel===travel)document.getElementById('campaignSyncStatus').textContent=
+   cloudCampaignText('Aguardando o mapa de destino…','正在等待目的地地图…');
+ }).finally(()=>{
+  travel.loading=false;
+  travel.retryAt=performance.now()+2000;
+ });
+ return true;
+}
+
+async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPractice=null,travel=null){
  const {store,db}=cloud;
  const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
  const mapState=store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions')).then(async positions=>{
@@ -1309,11 +1343,18 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
  }
  if(!sceneData?.snapshot)throw Error('no-scene');
   const environment=environmentDoc?.data();
-  const practice=!masterView&&!cloudHostIsOnline(environment);
+ const practice=!travel&&!masterView&&!cloudHostIsOnline(environment);
   let snapshot;
   try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
   catch{throw Error('invalid-scene');}
   if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
+ if(travel){
+  const latest=cloudKnownPositions.get(actorId);
+  if(cloudGuestTravel!==travel||!cloudCampaign.active||cloudCampaign.id!==id||activeActor()!==travel.actor||
+     latest?.sceneId!==travel.sceneId||position.sceneId!==travel.sceneId||position.revision<latest.revision)return;
+  if(!snapshot.scene.floors[position.floor])throw Error('invalid-destination');
+  for(const key of ['worldDay','worldCalendarEpoch','daylightMinute','timeOfDay'])snapshot[key]=state[key];
+ }
  if(expectedPractice!==null){
   // Keep the current session when presence could not confirm the requested switch.
   if(!environmentDoc||!cloudCampaign.active||cloudCampaign.id!==id||cloudCampaign.actorId!==actorId||
@@ -1359,7 +1400,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
     creature.autoCreatureAttack??=creature.attitude!=='Aliado';
    }
   }
-  if(expectedPractice!==null){
+  if(expectedPractice!==null||travel){
    releaseMapKeys();
    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   }
@@ -1368,7 +1409,8 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
  if(wallet&&!practice)cloudMarketWallets.set(actorId,wallet);
   guestAppearanceKey=appearanceKey;
   cloudPractice=practice;
-  cloudHostSeenAt=campaignTimestamp(environment?.hostSeenAt||environment?.sentAt);
+  const hostSeenAt=campaignTimestamp(environment?.hostSeenAt||environment?.sentAt);
+  cloudHostSeenAt=travel?Math.max(cloudHostSeenAt,hostSeenAt):hostSeenAt;
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},
    nextWrite:0,nextRestAction:0,loadoutResultAt,stairs:sceneData.stairs||null});
   document.body.classList.toggle('cloud-practice',practice);
@@ -1497,6 +1539,7 @@ function tickCloudCampaignMovement(elapsed){
  applyCloudCampaignClock();
  const actor=activeActor();
  if(!actor)return;
+ if(tickCloudGuestTravel(actor))return;
  const blocked=actor.hp<=0||actorIncapacitated(actor);
  if(blocked){
   const moving=playerControls.slice(0,8).some(key=>keys[key]);
@@ -1536,6 +1579,7 @@ function persistCloudCampaignPosition(actor,now){
  cloudCampaign.pending=true;
  cloudCampaign.nextWrite=now+900;
  const id=cloudCampaign.id;
+ const sceneId=actor.sceneId;
  const masterRevision=cloudKnownPositions.get(actor.id)?.masterRevision;
  const running=actor.stepRunning===true;
  const retryMessage=cloudCampaignText('Conexão interrompida. Tentando salvar a posição…','连接中断，正在重试保存位置…');
@@ -1544,7 +1588,8 @@ function persistCloudCampaignPosition(actor,now){
   return cloud.store.runTransaction(cloud.db,async transaction=>{
    const previous=(await transaction.get(ref)).data();
    const originFloor=transition?.origin.floor??next.floor;
-   if(!previous||previous.sceneId!==actor.sceneId)throw Error('position-changed');
+   if(!previous)throw Error('position-changed');
+   if(previous.sceneId!==sceneId) return previous;
    if(previous.masterRevision!==masterRevision)throw Error('master-moved');
    // A previous attempt may have committed even if the client lost its acknowledgement.
    if(transition&&previous.floor===next.floor&&previous.stairLink===transition.key&&
@@ -1554,14 +1599,19 @@ function persistCloudCampaignPosition(actor,now){
    transaction.update(ref,{...cloudMovementFields(previous,coordinates,running),
     ...(transition?{floor,stairLink:transition.key}:{})});
   });
- }).then(()=>{
+ }).then(position=>{
+  if(activeActor()!==actor||cloudCampaign.id!==id||actor.sceneId!==sceneId)return;
+  if(position){
+   if(position.revision>=(cloudKnownPositions.get(actor.id)?.revision??-1))cloudKnownPositions.set(actor.id,position);
+   return;
+  }
   if(cloudCampaign.id===id&&(mesaLiveActor||cloudKnownPositions.get(actor.id)?.masterRevision===masterRevision)){
    cloudCampaign.committed=next;
    if(cloudCampaign.transition===transition)cloudCampaign.transition=null;
    if(document.getElementById('playerSessionStatus').textContent===retryMessage)sessionStatus('');
   }
  }).catch(error=>{
-  if(cloudCampaign.id!==id||error.message==='master-moved'||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)return;
+  if(activeActor()!==actor||cloudCampaign.id!==id||cloudGuestMapPending(actor)||error.message==='master-moved'||cloudKnownPositions.get(actor.id)?.masterRevision!==masterRevision)return;
   if(transition&&error.code==='permission-denied'){
    Object.assign(actor,transition.origin);
    state.currentFloor=actor.floor;
