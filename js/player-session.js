@@ -85,7 +85,8 @@ function guestCommand(action,data={}){
  }
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
-  if(action==='interact'&&!data.riding&&(interactCloudCampaignStair()||interactCloudDoor()))return true;
+  if(action==='interact'&&!data.riding&&!data.loadout&&!nearbyExpeditionPassage(activeActor(),getScene())&&
+     (interactCloudCampaignStair()||interactCloudDoor()))return true;
   if(guestToken&&cloudWorldActions.has(action)){submitCloudWorldAction(action,data);return true;}
   if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta ação ainda não está disponível na campanha online.','当前战役尚不支持这个动作。'));
   return true;
@@ -104,7 +105,10 @@ function playerSnapshot(actor,{publicOnly=false,sceneId=actor.sceneId}={}){
   for(const chest of floor.chests)chest.loot=[];
  }
  const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','wearableColors','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed','dragonMountId'];
- const entities=state.entities.filter(ent=>ent.sceneId===sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
+ const occupants=state.entities.filter(ent=>ent.sceneId===sceneId&&(ownScene||ent.id!==actor.id))
+  .map(ent=>ent.id===actor.id?actor:ent);
+ if(ownScene&&!occupants.includes(actor))occupants.push(actor);
+ const entities=occupants.map(ent=>ent===actor&&!publicOnly?ent:{
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
   ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
   ...(ent.type==='npc'&&combatCreature(ent)?{attrs:ent.attrs??{FOR:10,DES:10,CON:10},

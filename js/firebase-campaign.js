@@ -650,6 +650,55 @@ function applyCloudLoadoutCommand(actor,command){
  return true;
 }
 
+async function processCloudPassage(cloud,id,ref,nonce,actor,sceneId){
+ const {store,db}=cloud;
+ const positionRef=cloudCampaignRef(cloud,id,'positions',actor.id);
+ const resultRef=cloudCampaignRef(cloud,id,'actionResults',actor.id);
+ const origin=state.scenes[sceneId];
+ const arrived=await store.runTransaction(db,async tx=>{
+  const [actionDoc,positionDoc]=await Promise.all([tx.get(ref),tx.get(positionRef)]);
+  const action=actionDoc.data(),position=positionDoc.data();
+  if(action?.nonce!==nonce)return null;
+  const report=notice=>{
+   tx.set(resultRef,{nonce,notice,inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor),at:store.serverTimestamp()});
+   tx.delete(ref);
+   return null;
+  };
+  if(position?.sceneId!==sceneId||position.floor!==0||action.floor!==0||
+     cloudCampaign.id!==id||actor.sceneId!==sceneId||cloudMasterPositionQueue.has(actor.id)||
+     actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb||liftRides.has(actor)||riddenDragon(actor))
+   return report(sessionLabel('Posição ou condição incompatível com a travessia.','当前位置或状态无法通过。'));
+  const traveler={...actor,x:position.x,y:position.y,floor:position.floor};
+  const passage=nearbyExpeditionPassage(traveler,origin);
+  if(!passage)return report(sessionLabel('Aproxime-se da passagem por um caminho livre.','请从没有障碍的方向接近通道。'));
+  const {arrival,notice}=expeditionLanding(traveler,passage);
+  if(!arrival)return report(notice);
+  const destinationId=passage.destination;
+  const destinationRef=cloudCampaignRef(cloud,id,'scenes',destinationId);
+  if(typeof (await tx.get(destinationRef)).data()?.snapshot!=='string')
+   return report(sessionLabel('O Mestre precisa publicar o mapa de destino.','主持人需要先发布目的地地图。'));
+  const revision=position.revision+1;
+  const next={sceneId:destinationId,floor:0,...arrival,revision,masterRevision:revision,running:false};
+  const destination=state.scenes[destinationId];
+  const departed=playerSnapshot({...actor,...next},{publicOnly:true,sceneId});
+  const entered=playerSnapshot({...actor,...next},{publicOnly:true});
+  const [originSnapshot,destinationSnapshot]=await Promise.all([departed,entered]
+   .map(snapshot=>packMesaCloudSnapshot(JSON.stringify(snapshot))));
+  tx.update(positionRef,next);
+  tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot:originSnapshot,stairs:cloudStairLinks(origin)});
+  tx.set(destinationRef,{snapshot:destinationSnapshot,stairs:cloudStairLinks(destination)});
+  report(sessionLabel('Chegada: ','已到达：')+destination.name);
+  return next;
+ });
+ if(!arrived||cloudCampaign.id!==id)return;
+ const current=cloudKnownPositions.get(actor.id);
+ if((current?.revision??-1)>arrived.revision)return;
+ Object.assign(actor,{sceneId:arrived.sceneId,floor:arrived.floor,x:arrived.x,y:arrived.y,stepRunning:false});
+ cloudMasterPositionQueue.delete(actor.id);
+ cloudKnownPositions.set(actor.id,{...current,...arrived});
+ saveBank(true);refreshGmFocus();updateUI();
+}
+
 async function processCloudWorldAction(cloud,id,ref){
  const {store,db}=cloud;
  if(cloudCampaign.id!==id||cloud.auth.currentUser?.uid!==id)return;
@@ -687,6 +736,11 @@ async function processCloudWorldAction(cloud,id,ref){
    return;
   }
   recentCloudPlayerActivity.set(actor.id,performance.now());
+  if(action==='interact'&&!data?.loadout&&!data?.riding&&
+     !actor.sleepPose&&!actor.seatPose&&nearbyExpeditionPassage(actor,state.scenes[sceneId])){
+   await processCloudPassage(cloud,id,ref,nonce,actor,sceneId);
+   return;
+  }
   const before=marketInventoryCounts(actor.inventory||[]);
   const peer={actorId:actor.id,cloud:true,doorChanged:door=>{
    peer.doorUpdate={id:cloudDoorId(actor.sceneId,actor.floor,door),open:Boolean(door.open)};

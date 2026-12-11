@@ -107,33 +107,39 @@ function localExpeditionActor(actor){
  return !playerHostView&&(guestPage?cloudPractice&&!cloudPracticeSwitching:!cloudKnownPositions.has(actor.id));
 }
 
+function nearbyExpeditionPassage(actor,scene){
+ if(actor?.type!=='pc'||actor.floor!==0||!scene?.floors?.[0])return null;
+ return [scene.sanctuaryPassage,scene.investigationPassage].find(entry=>entry&&
+  Math.hypot(actor.x-entry.x,actor.y-entry.y)<=39&&
+  !crossesWall(scene.floors[0],actor.x,actor.y,entry.x,entry.y))||null;
+}
+
+function expeditionLanding(actor,passage){
+ const destination=state.scenes[passage.destination];
+ const exit=[destination?.sanctuaryPassage,destination?.investigationPassage].find(entry=>entry?.destination===actor.sceneId);
+ if(!destination?.floors?.[0]||!exit)return {notice:sessionLabel('A passagem está desativada neste mapa.','这张地图上的通道已关闭。')};
+ const eastbound=passage.destination===CALICO_SANCTUARY||passage.destination===RIVER_RUINS;
+ const offsets=eastbound?[[48,0],[44,34],[44,-34]]:[[0,-50],[-50,-24],[50,-24]];
+ const arrival=offsets.map(([dx,dy])=>({x:exit.x+dx,y:exit.y+dy})).find(({x,y})=>
+  canMoveTo(0,x,y,false,null,null,actor,destination)&&!state.entities.some(other=>
+   other.id!==actor.id&&other.sceneId===passage.destination&&other.floor===0&&!tokenIsProne(other)&&
+   !creatureIsFlying(other)&&Math.hypot(other.x-x,other.y-y)<26));
+ return arrival?{arrival}:{notice:sessionLabel('A chegada está bloqueada.','通道出口被挡住了。')};
+}
+
 function interactCalicoSanctuary(actor){
  if(actor.type!=='pc'||actor.floor!==0||actor.sceneId!==state.activeSceneId)return null;
  const scene=getScene(),floor=scene.floors[0];
  const near=(point,range)=>Math.hypot(actor.x-point.x,actor.y-point.y)<=range&&
   !crossesWall(floor,actor.x,actor.y,point.x,point.y);
- const passage=[scene.sanctuaryPassage,scene.investigationPassage].find(entry=>entry&&near(entry,39));
+ const passage=nearbyExpeditionPassage(actor,scene);
  if(passage){
   if(!localExpeditionActor(actor)){
-   worldNotice(sessionLabel('Use um personagem local do Mestre para atravessar.','请使用主持人的本地角色通过此处。'));
+   worldNotice(sessionLabel('A travessia precisa ser confirmada na campanha.','联机战役需要确认此次换图。'));
    return false;
   }
-  const destination=state.scenes[passage.destination];
-  const exit=[destination?.sanctuaryPassage,destination?.investigationPassage].find(entry=>entry?.destination===actor.sceneId);
-  if(!exit){
-   worldNotice(sessionLabel('A passagem está desativada neste mapa.','这张地图上的通道已关闭。'));
-   return false;
-  }
-  const eastbound=passage.destination===CALICO_SANCTUARY||passage.destination===RIVER_RUINS;
-  const offsets=eastbound?[[48,0],[44,34],[44,-34]]:[[0,-50],[-50,-24],[50,-24]];
-  const arrival=offsets.map(([dx,dy])=>({x:exit.x+dx,y:exit.y+dy})).find(({x,y})=>
-   canMoveTo(0,x,y,false,null,null,actor,destination)&&!state.entities.some(other=>
-    other!==actor&&other.sceneId===passage.destination&&other.floor===0&&!tokenIsProne(other)&&
-    !creatureIsFlying(other)&&Math.hypot(other.x-x,other.y-y)<26));
-  if(!arrival){
-   worldNotice(sessionLabel('A chegada está bloqueada.','通道出口被挡住了。'));
-   return false;
-  }
+  const {arrival,notice}=expeditionLanding(actor,passage);
+  if(!arrival){worldNotice(notice);return false;}
   beginEdit();
   Object.assign(actor,arrival,{sceneId:passage.destination,floor:0});
   state.activeSceneId=actor.sceneId;
@@ -149,7 +155,7 @@ function interactCalicoSanctuary(actor){
     sessionLabel('Ruínas do Rio · Clique com o botão direito sobre vestígios próximos.','河畔遗迹 · 右键检查附近的线索。');
    worldNotice(hint);
    if(touchPointer.matches)say(actor,hint);
-  }else worldNotice(destination.name);
+  }else worldNotice(getScene().name);
   return true;
  }
  if(actor.sceneId!==CALICO_SANCTUARY)return null;
