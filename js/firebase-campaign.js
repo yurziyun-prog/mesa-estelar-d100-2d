@@ -275,6 +275,7 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
    if(update!==sequence||!cloudCampaign.active||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
    const actor=activeActor();
    if(!actor||!content.scene?.floors[actor.floor])return;
+   if(sceneId===RIVER_RUINS&&data.riverTreasureRecovered)content.scene.riverTreasureRecovered=true;
    state.entities=hydrateCloudSceneActors(content.entities.filter(ent=>ent.id!==actor.id),
     sceneId,content.scene,actor.id).concat(actor);
    state.scenes[sceneId]=content.scene;
@@ -699,8 +700,8 @@ async function processCloudPassage(cloud,id,ref,nonce,actor,sceneId){
   const [originSnapshot,destinationSnapshot]=await Promise.all([departed,entered]
    .map(snapshot=>packMesaCloudSnapshot(JSON.stringify(snapshot))));
   tx.update(positionRef,next);
-  tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot:originSnapshot,stairs:cloudStairLinks(origin)});
-  tx.set(destinationRef,{snapshot:destinationSnapshot,stairs:cloudStairLinks(destination)});
+  tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot:originSnapshot,stairs:cloudStairLinks(origin)},{merge:true});
+  tx.set(destinationRef,{snapshot:destinationSnapshot,stairs:cloudStairLinks(destination)},{merge:true});
   report(sessionLabel('Chegada: ','已到达：')+destination.name);
   return next;
  });
@@ -711,6 +712,80 @@ async function processCloudPassage(cloud,id,ref,nonce,actor,sceneId){
  cloudMasterPositionQueue.delete(actor.id);
  cloudKnownPositions.set(actor.id,{...current,...arrived});
  saveBank(true);refreshGmFocus();updateUI();
+}
+
+async function processCloudRiverExcavation(cloud,id,ref,nonce,actor){
+ const {store,db}=cloud,scene=state.scenes[RIVER_RUINS];
+ const positionRef=cloudCampaignRef(cloud,id,'positions',actor.id);
+ const resultRef=cloudCampaignRef(cloud,id,'actionResults',actor.id);
+ const sceneRef=cloudCampaignRef(cloud,id,'scenes',RIVER_RUINS);
+ const awarded=await store.runTransaction(db,async tx=>{
+  const [pending,positionDoc,sceneDoc]=await Promise.all([tx.get(ref),tx.get(positionRef),tx.get(sceneRef)]);
+  if(pending.data()?.nonce!==nonce)return null;
+  const position=positionDoc.data();
+  const published=sceneDoc.data();
+  const report=(notice,inventory=actor.inventory,noticeOnly=true)=>{
+   tx.set(resultRef,{nonce,notice,inventory:inventory.slice(),inventoryCells:backpackLayout({...actor,inventory}),
+    noticeOnly,at:store.serverTimestamp()});
+   tx.delete(ref);
+  };
+  if(position?.sceneId!==RIVER_RUINS||position.floor!==0||!Number.isFinite(position.x)||!Number.isFinite(position.y)||
+     actor.sceneId!==RIVER_RUINS||actor.floor!==0||
+     cloudCampaign.id!==id||cloudMasterPositionQueue.has(actor.id)||actor.hp<=0||actorIncapacitated(actor)||
+     actor.sleepPose||actor.seatPose||actor.stairClimb||liftRides.has(actor)||riddenDragon(actor)){
+   report(sessionLabel('Posição ou condição incompatível com a escavação.','当前位置或状态无法挖掘。'));
+   return null;
+  }
+  const traveler={...actor,x:position.x,y:position.y};
+  const reach=pending.data().action==='interact'?38:62;
+  const problem=riverExcavationProblem(traveler,scene.floors[0],published?.riverTreasureRecovered||scene.riverTreasureRecovered,reach);
+  if(problem){report(problem);return published?.riverTreasureRecovered?false:null;}
+  if(typeof published?.snapshot!=='string'){
+   report(sessionLabel('O Mestre precisa publicar o mapa antes da escavação.','主持人需要先发布地图，才能挖掘。'));
+   return null;
+  }
+  const view=JSON.parse(await unpackMesaCloudSnapshot(published.snapshot));
+  if(view.scene.riverTreasureRecovered){
+   report(riverExcavationProblem(traveler,scene.floors[0],true));
+   return false;
+  }
+  const walletRef=cloudCampaignRef(cloud,id,'wallets',actor.id);
+  const wallet=(await tx.get(walletRef)).data();
+  // Campaigns without a wallet still keep the treasure on the character sheet.
+  const actorRef=cloudCampaignRef(cloud,id,'actors',actor.id);
+  const sheet=wallet?null:(await tx.get(actorRef)).data();
+  if(!wallet&&!sheet){
+   report(sessionLabel('A ficha do personagem ainda não foi publicada.','角色卡还未发布。'));
+   return null;
+  }
+  const inventory=actor.inventory.includes(RIVER_TREASURE)?actor.inventory:[...actor.inventory,RIVER_TREASURE];
+  const nextWallet=wallet?{...wallet,
+   items:{...wallet.items,[RIVER_TREASURE]:Math.max(1,wallet.items?.[RIVER_TREASURE]||0)},
+   revision:wallet.revision+1,actionNonce:nonce
+  }:null;
+  view.scene.riverTreasureRecovered=true;
+  const snapshot=await packMesaCloudSnapshot(JSON.stringify(view));
+  // Keep the claim on the scene document across later snapshot publications.
+  tx.update(sceneRef,{snapshot,riverTreasureRecovered:true});
+  if(nextWallet)tx.update(walletRef,{items:nextWallet.items,revision:nextWallet.revision,actionNonce:nonce});
+  else{
+   const saved=readCloudActorSheet(sheet);
+   if(!saved.inventory.includes(RIVER_TREASURE))saved.inventory.push(RIVER_TREASURE);
+   tx.update(actorRef,{sheet:JSON.stringify(saved)});
+  }
+  report(riverExcavationSuccess(),inventory,false);
+  return {wallet:nextWallet};
+ });
+ if(awarded===null||cloudCampaign.id!==id)return;
+ scene.riverTreasureRecovered=true;
+ if(awarded?.wallet){
+  const prior=cloudMarketWallets.get(actor.id);
+  if(!prior||prior.revision<awarded.wallet.revision){
+   applyCloudMarketWallet(actor,awarded.wallet,prior);
+   cloudMarketWallets.set(actor.id,awarded.wallet);
+  }
+ }else if(awarded&&!actor.inventory.includes(RIVER_TREASURE))actor.inventory.push(RIVER_TREASURE);
+ saveBank(true);updateUI();
 }
 
 async function processCloudWorldAction(cloud,id,ref){
@@ -750,6 +825,14 @@ async function processCloudWorldAction(cloud,id,ref){
    return;
   }
   recentCloudPlayerActivity.set(actor.id,performance.now());
+  if(sceneId===RIVER_RUINS&&floor===0&&(
+     action==='dig'&&riverExcavationTarget(data?.x,data?.y)||
+     action==='interact'&&!data?.loadout&&!data?.riding&&!actor.sleepPose&&!actor.seatPose&&
+      actor.investigationEvidence?.includes(riverTreasureSite.id)&&
+      Math.hypot(actor.x-riverTreasureSite.x,actor.y-riverTreasureSite.y)<=38)){
+   await processCloudRiverExcavation(cloud,id,ref,nonce,actor);
+   return;
+  }
   if(action==='interact'&&!data?.loadout&&!data?.riding&&
      !actor.sleepPose&&!actor.seatPose&&nearbyExpeditionPassage(actor,state.scenes[sceneId])){
    await processCloudPassage(cloud,id,ref,nonce,actor,sceneId);
@@ -823,7 +906,7 @@ async function processCloudWorldAction(cloud,id,ref){
    for(const [name,change] of Object.entries(result.changes))items[name]=Math.max(0,(items[name]||0)+change);
    tx.update(walletRef,{items,revision:wallet.revision+1,actionNonce:nonce});
   }
-  if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)});
+  if(snapshot!==undefined)tx.set(cloudCampaignRef(cloud,id,'scenes',sceneId),{snapshot,stairs:cloudStairLinks(scene)},{merge:true});
   if(!inspection&&!(action==='interact'&&result.sceneUnchanged))
    tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId),{...cloudLiveSceneData(scene,sceneId),effect:result.effect??null});
   // Survey progress belongs to this character and does not change the shared scene.
@@ -1449,6 +1532,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
   try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
   catch{throw Error('invalid-scene');}
   if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
+ if(position.sceneId===RIVER_RUINS&&sceneData.riverTreasureRecovered)snapshot.scene.riverTreasureRecovered=true;
  if(travel){
   const latest=cloudKnownPositions.get(actorId);
   if(cloudGuestTravel!==travel||!cloudCampaign.active||cloudCampaign.id!==id||activeActor()!==travel.actor||
@@ -1814,7 +1898,7 @@ async function publishCloudCampaign(cloud,output){
    }
   });
  }
- for(const [sceneId,data] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),data);
+ for(const [sceneId,data] of scenes)batch.set(cloudCampaignRef(cloud,id,'scenes',sceneId),data,{merge:true});
  if(savedWallets){
   const prices=Object.fromEntries(marketItems.map(item=>[item.id,{
    name:item.nome,buy:Number(item.preco),sell:marketResalePrice(item.nome)

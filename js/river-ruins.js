@@ -271,31 +271,38 @@ function triggerRiverTrap(actor,floor){
  return true;
 }
 
-function digRiverTreasure(actor,floor,x,y){
+function riverExcavationTarget(x,y){
+ return Math.hypot(x-riverTreasureSite.x,y-riverTreasureSite.y)<=19;
+}
+
+function riverExcavationProblem(actor,floor,recovered,reach=62){
  const site=riverTreasureSite;
- if(actor.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||!localExpeditionActor(actor)||Math.hypot(x-site.x,y-site.y)>19)return false;
+ if(Math.hypot(actor.x-site.x,actor.y-site.y)>reach||crossesWall(floor,actor.x,actor.y,site.x,site.y)){
+  return sessionLabel('Aproxime-se do esconderijo por um caminho livre.','请从没有障碍的方向接近藏匿点。');
+ }
+ if(recovered)return sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。');
+ if(!actor.investigationEvidence?.includes(site.id))
+  return sessionLabel('Examine as pedras antes de escavar.','挖掘前请查看碎石。');
+ if(!diggableAt(floor,site.x,site.y)||damageTargetAt(floor,site.x,site.y))
+  return sessionLabel('O esconderijo está coberto e não pode ser escavado.','藏匿点被覆盖，无法挖掘。');
+ return '';
+}
+
+function riverExcavationSuccess(){
+ return sessionLabel('Você desenterrou o selo de bronze das Ruínas.','你挖出了遗迹的青铜印章。');
+}
+
+function digRiverTreasure(actor,floor,x,y){
+ if(actor.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||
+    !localExpeditionActor(actor)||!riverExcavationTarget(x,y))return false;
  const scene=getScene();
- if(Math.hypot(actor.x-site.x,actor.y-site.y)>62||crossesWall(floor,actor.x,actor.y,site.x,site.y)){
-  worldNotice(sessionLabel('Aproxime-se do esconderijo por um caminho livre.','请从没有障碍的方向接近藏匿点。'));
-  return true;
- }
- if(scene.riverTreasureRecovered){
-  worldNotice(sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。'));
-  return true;
- }
- if(!actor.investigationEvidence?.includes(site.id)){
-  worldNotice(sessionLabel('Examine as pedras antes de escavar.','挖掘前请查看碎石。'));
-  return true;
- }
- if(!diggableAt(floor,site.x,site.y)||damageTargetAt(floor,site.x,site.y)){
-  worldNotice(sessionLabel('O esconderijo está coberto e não pode ser escavado.','藏匿点被覆盖，无法挖掘。'));
-  return true;
- }
+ const problem=riverExcavationProblem(actor,floor,scene.riverTreasureRecovered);
+ if(problem){worldNotice(problem);return true;}
  beginEdit();
  scene.riverTreasureRecovered=true;
  actor.inventory.push(RIVER_TREASURE);
  finishEdit();saveBank(true);updateUI();
- const message=sessionLabel('Você desenterrou o selo de bronze das Ruínas.','你挖出了遗迹的青铜印章。');
+ const message=riverExcavationSuccess();
  worldNotice(message);
  if(touchPointer.matches)say(actor,message);
  return true;
