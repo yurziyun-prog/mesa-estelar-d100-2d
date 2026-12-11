@@ -548,8 +548,7 @@ function gameLoop(now) {
   updateSimulation(elapsed);
   const wallTime=Date.now();
   updateVaelkorHazards(wallTime,elapsed);
-  updateCalicoSedation(wallTime);
-  updateCalicoTransport(wallTime,elapsed);
+  updateCalicoRescue(wallTime,elapsed);
   updateCalicoObjective(now);
   if(!guestPage||cloudPractice&&!cloudPracticeSwitching){updateSkeletonAutonomy();updateCreatureAutonomy(elapsed);}
   followCamera();

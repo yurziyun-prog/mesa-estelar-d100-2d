@@ -839,6 +839,7 @@ function cloudLiveSceneData(scene,sceneId){
  })));
  const actors=state.entities.filter(actor=>actor.sceneId===sceneId).map(actor=>({
   id:actor.id,dragonMountId:actor.dragonMountId??null,...(actor.dragonMountId?{mountedLevel:scene.floors[actor.floor]?.level??0}:{}),equipmentLights:actor.equipmentLights||{},wearableColors:actor.wearableColors||{},seatPose:actor.seatPose??null,sleepPose:actor.sleepPose??null,sleepBed:actor.sleepBed??null,...(actor.hen?{hen:{packed:Boolean(actor.hen.packed),eggs:actor.hen.eggs||0,lastDay:actor.hen.lastDay??worldDay()}}:{}),...(Number.isFinite(actor.hp)&&Number.isFinite(actor.maxHp)?{hp:actor.hp,maxHp:actor.maxHp}:{}),
+  ...(actor.sanctuaryArt?{calico:calicoResidentProgress(actor)}:{}),
   ...(actor.type==='npc'?{floor:actor.floor,level:scene.floors[actor.floor]?.level??0,...cloudCampaignPosition(actor),...(actor.appearance?{appearance:actor.appearance}:{}),...(actor.creature?{creatureScale:creatureRenderScale(actor),creatureFlying:actor.creature.flying??null}:{})}:{})
  }));
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
@@ -968,6 +969,7 @@ function applyCloudLiveScene(sceneId,data){
    actor.hp=status.hp;actor.maxHp=status.maxHp;
   }
   if(actor.type==='npc'){
+   if(status.calico)Object.assign(actor,status.calico);
    applyCloudAppearance(actor,status.appearance);
    if(Number.isFinite(status.creatureScale))actor.publishedCreatureScale=status.creatureScale;
    if(actor.creature&&Object.hasOwn(status,'creatureFlying')){
