@@ -93,8 +93,9 @@ function guestCommand(action,data={}){
  if(guestToken)playerBus.postMessage({type:'command',from:playerClientId,token:guestToken,action,data});
  return true;
 }
-function playerSnapshot(actor,{publicOnly=false}={}){
- const scene=structuredClone(state.scenes[actor.sceneId]);
+function playerSnapshot(actor,{publicOnly=false,sceneId=actor.sceneId}={}){
+ const ownScene=actor.sceneId===sceneId;
+ const scene=structuredClone(state.scenes[sceneId]);
  for(const floor of scene.floors){
   for(const lock of [...floor.doors,...floor.chests]){
    if(lock.lockCode)lock.lockCode='●';
@@ -103,13 +104,14 @@ function playerSnapshot(actor,{publicOnly=false}={}){
   for(const chest of floor.chests)chest.loot=[];
  }
  const publicFields=['id','name','type','role','species','sex','sceneId','floor','x','y','hp','maxHp','attitude','color','appearance','creature','equipment','wearableColors','equipmentLights','armorHelmetOff','seatPose','sleepPose','sleepBed','speech','lastNpcSpeech','icon','facingX','facingY','stairClimb','stairClimbProgress','facilityPatrol','hen','coldCollapsed','fatigueCollapsed','dragonMountId'];
- const entities=state.entities.filter(ent=>ent.sceneId===actor.sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
+ const entities=state.entities.filter(ent=>ent.sceneId===sceneId).map(ent=>ent===actor&&!publicOnly?ent:{
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
   ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
   ...(ent.type==='npc'&&combatCreature(ent)?{attrs:ent.attrs??{FOR:10,DES:10,CON:10},
    hunger:ent.hunger??100,autoCreatureAttack:creatureAutonomyEnabled(ent)}:{})
  });
- return {scene,communicationContacts:communicationContacts(actor),activeSceneId:actor.sceneId,currentFloor:actor.floor,entities,selectedEntityId:actor.id,
+ return {scene,communicationContacts:publicOnly?[]:communicationContacts(actor),activeSceneId:sceneId,
+  currentFloor:ownScene?actor.floor:0,entities,selectedEntityId:ownScene?actor.id:null,
   worldDay:state.worldDay,worldCalendarEpoch:state.worldCalendarEpoch,daylightMinute:state.daylightMinute,timeOfDay:state.timeOfDay};
 }
 function installPlayerSnapshot(message){

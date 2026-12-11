@@ -727,9 +727,7 @@ async function processCloudWorldAction(cloud,id,ref){
  const scene=state.scenes[sceneId];
  let snapshot;
  if(!result.sceneUnchanged){
-  const publicScene=playerSnapshot(actor,{publicOnly:true});
-  publicScene.communicationContacts=[];
-  snapshot=await packMesaCloudSnapshot(JSON.stringify(publicScene));
+  snapshot=await packMesaCloudSnapshot(JSON.stringify(playerSnapshot(actor,{publicOnly:true})));
  }
  const resultRef=cloudCampaignRef(cloud,id,'actionResults',ref.id);
  const walletRef=cloudCampaignRef(cloud,id,'wallets',ref.id);
@@ -1581,6 +1579,22 @@ function persistCloudCampaignPosition(actor,now){
  }).finally(()=>{cloudCampaign.pending=false;cloudMovementWrite=null;});
  return cloudMovementWrite;
 }
+function campaignPublicationScenes(actors){
+ const scenes=new Map();
+ for(const {actor} of actors)if(!scenes.has(actor.sceneId))scenes.set(actor.sceneId,actor);
+ // A Map iterator also visits destinations discovered while processing its entries.
+ for(const [sceneId,actor] of scenes){
+  const scene=state.scenes[sceneId];
+  for(const kind of ['sanctuaryPassage','investigationPassage']){
+   const next=scene[kind]?.destination;
+   const destination=Object.hasOwn(state.scenes,next)?state.scenes[next]:null;
+   if(destination?.floors?.[0]&&destination[kind]?.destination===sceneId&&!scenes.has(next))
+    scenes.set(next,actor);
+  }
+ }
+ return scenes;
+}
+
 async function publishCloudCampaign(cloud,output){
  if(mesaBankWriteBlocked||state.recoveredPublishedOnly){
   output.textContent=cloudCampaignText('Abra o banco completo antes de publicar a campanha.','请先载入完整存档，再发布战役。');
@@ -1610,17 +1624,16 @@ async function publishCloudCampaign(cloud,output){
  for(const {actor,ownerUid} of actors){
   const actorIds=accessByOwner.get(ownerUid)||[];
   actorIds.push(actor.id);accessByOwner.set(ownerUid,actorIds);
-  if(!scenes.has(actor.sceneId)){
-   const snapshot=playerSnapshot(actor,{publicOnly:true});
-   snapshot.communicationContacts=[];
-   scenes.set(actor.sceneId,{
-    snapshot:await packMesaCloudSnapshot(JSON.stringify(snapshot)),
-    stairs:cloudStairLinks(state.scenes[actor.sceneId])
-   });
-  }
   const sheet=JSON.stringify(actor);
   if(new TextEncoder().encode(sheet).length>800000)throw Error('sheet-too-large');
   sheets.set(actor.id,sheet);
+ }
+ for(const [sceneId,actor] of campaignPublicationScenes(actors)){
+  const snapshot=playerSnapshot(actor,{publicOnly:true,sceneId});
+  scenes.set(sceneId,{
+   snapshot:await packMesaCloudSnapshot(JSON.stringify(snapshot)),
+   stairs:cloudStairLinks(state.scenes[sceneId])
+  });
  }
  await store.setDoc(campaign,{ownerUid:id,name:state.scenes[state.activeSceneId].name});
  const savedPositions=await store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions'));
@@ -1692,8 +1705,8 @@ async function publishCloudCampaign(cloud,output){
  watchCloudCampaignPositions(cloud,id);
  tickCloudCampaignEnvironment();
  output.textContent=cloudCampaignText(
-  'Personagens publicados: '+actors.length+'. Sem vínculo: '+(candidates.length-actors.length)+'.',
-  '已发布角色：'+actors.length+'。未关联角色：'+(candidates.length-actors.length)+'。');
+  'Personagens publicados: '+actors.length+'. Mapas: '+scenes.size+'. Sem vínculo: '+(candidates.length-actors.length)+'.',
+  '已发布角色：'+actors.length+'。地图：'+scenes.size+'。未关联角色：'+(candidates.length-actors.length)+'。');
 }
 function openCloudCampaignHost(){
  const dialog=document.getElementById('playerSessionHost');
