@@ -261,21 +261,20 @@ function applyCloudCampaignWeather(scene,sceneId){
 }
 function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
  cloudCampaign.stopScene?.();
- let lastSnapshot=initialSnapshot,sequence=0;
+ let lastSnapshot=initialSnapshot,sequence=0,stopped=false;
  const ref=cloudCampaignRef(cloud,id,'scenes',sceneId);
- cloudCampaign.stopScene=cloud.store.onSnapshot(ref,async document=>{
-  if(!document.exists()||cloudCampaign.id!==id)return;
+ const unsubscribe=cloud.store.onSnapshot(ref,async document=>{
+  if(stopped||!document.exists()||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
   const data=document.data();
   cloudCampaign.stairs=data.stairs||null;
   if(data.snapshot===lastSnapshot)return;
   lastSnapshot=data.snapshot;
   const update=++sequence;
   try{
-   const content=JSON.parse(await unpackMesaCloudSnapshot(data.snapshot));
-   if(update!==sequence||!cloudCampaign.active||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
+   const content=await readCloudSceneSnapshot(data,sceneId);
+   if(stopped||update!==sequence||!cloudCampaign.active||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
    const actor=activeActor();
    if(!actor||!content.scene?.floors[actor.floor])return;
-   if(sceneId===RIVER_RUINS)applyCloudRiverScene(content.scene,data);
    state.entities=hydrateCloudSceneActors(content.entities.filter(ent=>ent.id!==actor.id),
     sceneId,content.scene,actor.id).concat(actor);
    state.scenes[sceneId]=content.scene;
@@ -284,8 +283,9 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
    updateUI();
   }catch{lastSnapshot=null;}
  },()=>{});
+ cloudCampaign.stopScene=()=>{stopped=true;unsubscribe();};
 }
-function watchCloudCampaignEnvironment(cloud,id,sceneId){
+function watchCloudCampaignEnvironment(cloud,id){
  cloudCampaign.stopEnvironment?.();
  const ref=cloudCampaignRef(cloud,id,'scenes',cloudEnvironmentDoc);
  cloudCampaign.stopEnvironment=cloud.store.onSnapshot(ref,snapshot=>{
@@ -294,7 +294,9 @@ function watchCloudCampaignEnvironment(cloud,id,sceneId){
   cloudHostSeenAt=campaignTimestamp(environment.hostSeenAt||environment.sentAt);
   if(cloudPractice){tickCloudPracticePresence();return;}
   cloudCampaign.environment=environment.weather;
-  setOnlineMusic(environment.music?.[sceneId]);
+  cloudCampaign.music=environment.music;
+  const sceneId=state.activeSceneId;
+  setOnlineMusic(cloudCampaign.music?.[sceneId]);
   applyCloudCampaignWeather(state.scenes[sceneId],sceneId);
   if(Number.isFinite(environment.windStrength))state.windStrength=environment.windStrength;
   if(!Number.isFinite(environment.minute)||!Number.isFinite(environment.calendarEpoch))return;
@@ -1185,7 +1187,7 @@ function watchCloudLiveScene(cloud,id,sceneId){
  cloudCampaign.stopLive?.();
  const ref=cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId);
  cloudCampaign.stopLive=cloud.store.onSnapshot(ref,snapshot=>{
-  if(cloudCampaign.id!==id||!snapshot.exists())return;
+  if(cloudCampaign.id!==id||state.activeSceneId!==sceneId||!snapshot.exists())return;
   cloudCampaign.liveScene=snapshot.data();
   applyCloudLiveScene(sceneId,cloudCampaign.liveScene);
  },()=>{});
@@ -1223,6 +1225,7 @@ function stopCloudCampaign(){
  cloudCampaign.liveScene=null;
  cloudCampaign.clock=null;
  cloudCampaign.environment=null;
+ cloudCampaign.music=null;
  if(guestPage)setOnlineMusic('');
  cloudCampaign.active=false;
  cloudCampaign.id=null;
@@ -1566,9 +1569,7 @@ function tickCloudGuestTravel(actor){
  const travel=cloudGuestTravel;
  if(travel.loading||performance.now()<travel.retryAt)return true;
  travel.loading=true;
- connectCloudCampaign().then(cloud=>
-  loadCloudGuestActor(cloud,cloud.auth.currentUser,id,actor.id,structuredClone(actor),null,travel)
- ).catch(()=>{
+ connectCloudCampaign().then(cloud=>loadCloudGuestDestination(cloud,id,travel)).catch(()=>{
   if(cloudGuestTravel===travel)document.getElementById('campaignSyncStatus').textContent=
    cloudCampaignText('Aguardando o mapa de destino…','正在等待目的地地图…');
  }).finally(()=>{
@@ -1576,6 +1577,49 @@ function tickCloudGuestTravel(actor){
   travel.retryAt=performance.now()+2000;
  });
  return true;
+}
+
+async function readCloudSceneSnapshot(sceneData,sceneId){
+ if(!sceneData?.snapshot)throw Error('no-scene');
+ let snapshot;
+ try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
+ catch{throw Error('invalid-scene');}
+ if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
+ if(sceneId===RIVER_RUINS)applyCloudRiverScene(snapshot.scene,sceneData);
+ return snapshot;
+}
+
+async function loadCloudGuestDestination(cloud,id,travel){
+ const {sceneId,actor}=travel;
+ const doc=await cloud.store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',sceneId));
+ const sceneData=doc.data();
+ const snapshot=await readCloudSceneSnapshot(sceneData,sceneId);
+ // Position and character updates keep arriving while the next map loads.
+ const position=cloudKnownPositions.get(actor.id);
+ if(cloudGuestTravel!==travel||!cloudCampaign.active||cloudCampaign.id!==id||
+    activeActor()!==actor||position?.sceneId!==sceneId)return;
+ if(!snapshot.scene.floors[position.floor])throw Error('invalid-destination');
+ for(const key of ['worldDay','worldCalendarEpoch','daylightMinute','timeOfDay'])snapshot[key]=state[key];
+ const others=hydrateCloudSceneActors(snapshot.entities.filter(ent=>ent?.id&&ent.id!==actor.id),sceneId,snapshot.scene,actor.id);
+ snapshot.entities=others.concat(actor);
+ snapshot.activeSceneId=sceneId;snapshot.selectedEntityId=actor.id;snapshot.currentFloor=position.floor;
+ clearTransientStairClimbs(snapshot.entities);
+ Object.assign(actor,{...cloudCampaignPosition(position),sceneId,floor:position.floor});
+ if(position.appearance)actor.appearance=position.appearance;
+ releaseMapKeys();
+ for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+ clearCloudActionFeedback();
+ cloudGuestTravel=null;
+ Object.assign(cloudCampaign,{committed:{...cloudCampaignPosition(actor),floor:actor.floor},transition:null,
+  nextWrite:0,stairs:sceneData.stairs||null,liveScene:null});
+ applyCloudCampaignWeather(snapshot.scene,sceneId);
+ setOnlineMusic(cloudCampaign.music?.[sceneId]);
+ installPlayerSnapshot({snapshot});
+ recoverBlockedWalkingStart(actor);
+ updateFloorLabel();recenterView(true);
+ watchCloudCampaignScene(cloud,id,sceneId,sceneData.snapshot);
+ watchCloudLiveScene(cloud,id,sceneId);
+ document.getElementById('campaignSyncStatus').textContent=cloudCampaignText('Campanha conectada','战役已连接');
 }
 
 function readCloudActorSheet({sheet,calicoSurvey,riverProgress}){
@@ -1587,7 +1631,7 @@ function readCloudActorSheet({sheet,calicoSurvey,riverProgress}){
  return actor;
 }
 
-async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPractice=null,travel=null){
+async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPractice=null){
  const {store,db}=cloud;
  const masterView=Boolean(mesaPreviewActor||mesaLiveActor);
  const mapState=store.getDocsFromServer(store.collection(db,'mesa2dCampaigns',id,'positions')).then(async positions=>{
@@ -1607,21 +1651,9 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
   if(!sheet.exists())throw Error('no-character');
   actor=readCloudActorSheet(sheet.data());
  }
- if(!sceneData?.snapshot)throw Error('no-scene');
-  const environment=environmentDoc?.data();
- const practice=!travel&&!masterView&&!cloudHostIsOnline(environment);
-  let snapshot;
-  try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
-  catch{throw Error('invalid-scene');}
-  if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
- if(position.sceneId===RIVER_RUINS)applyCloudRiverScene(snapshot.scene,sceneData);
- if(travel){
-  const latest=cloudKnownPositions.get(actorId);
-  if(cloudGuestTravel!==travel||!cloudCampaign.active||cloudCampaign.id!==id||activeActor()!==travel.actor||
-     latest?.sceneId!==travel.sceneId||position.sceneId!==travel.sceneId||position.revision<latest.revision)return;
-  if(!snapshot.scene.floors[position.floor])throw Error('invalid-destination');
-  for(const key of ['worldDay','worldCalendarEpoch','daylightMinute','timeOfDay'])snapshot[key]=state[key];
- }
+ const environment=environmentDoc?.data();
+ const practice=!masterView&&!cloudHostIsOnline(environment);
+ const snapshot=await readCloudSceneSnapshot(sceneData,position.sceneId);
  if(expectedPractice!==null){
   // Keep the current session when presence could not confirm the requested switch.
   if(!environmentDoc||!cloudCampaign.active||cloudCampaign.id!==id||cloudCampaign.actorId!==actorId||
@@ -1667,7 +1699,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
     creature.autoCreatureAttack??=creature.attitude!=='Aliado';
    }
   }
-  if(expectedPractice!==null||travel){
+  if(expectedPractice!==null){
    releaseMapKeys();
    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   }
@@ -1677,7 +1709,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
   guestAppearanceKey=appearanceKey;
   cloudPractice=practice;
   const hostSeenAt=campaignTimestamp(environment?.hostSeenAt||environment?.sentAt);
-  cloudHostSeenAt=travel?Math.max(cloudHostSeenAt,hostSeenAt):hostSeenAt;
+  cloudHostSeenAt=hostSeenAt;
   Object.assign(cloudCampaign,{active:true,id,actorId,committed:{...cloudCampaignPosition(actor),floor:actor.floor},
    nextWrite:0,nextRestAction:0,loadoutResultAt,stairs:sceneData.stairs||null});
   document.body.classList.toggle('cloud-practice',practice);
@@ -1704,7 +1736,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
   if(mesaPreviewActor||practice)correctLocalUnsupportedFloor(actor);
   if(recoverBlockedWalkingStart(actor)&&!mesaPreviewActor)cloudCampaign.nextWrite=0;
   recenterView(true);
-  watchCloudCampaignEnvironment(cloud,id,position.sceneId);
+  watchCloudCampaignEnvironment(cloud,id);
   if(!practice){
    watchCloudCampaignPositions(cloud,id);
    watchCloudCampaignScene(cloud,id,position.sceneId,sceneData.snapshot);
