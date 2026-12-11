@@ -188,7 +188,8 @@ function interactCalicoSanctuary(actor){
   worldNotice(stored?
    sessionLabel('Emissor de repouso recolhido. Equipe-o na mão e use E perto do lagarto.','已拾取休眠发射器。请将它装备到手上，然后在蜥蜴附近按 E。'):
    sessionLabel('Sem espaço na mochila.','背包已满。'));
-  return stored;
+  // The cabinet remains available to other players. Only this inventory changed.
+  return false;
  }
  const point=sanctuaryPoints.find(entry=>near(entry,29));
  const care=point?.id==='service'?null:interactCalicoCare(actor,near,floor);

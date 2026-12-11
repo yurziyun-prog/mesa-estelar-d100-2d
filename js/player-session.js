@@ -214,7 +214,7 @@ function performPlayerCommand(peer,action,data){
   if(action==='interact'&&typeof data.riding==='string'){performDragonRiding(actor,data.riding,data.target);return;}
   if(action==='interact'&&actor.sleepPose)awakenEntity(actor);
   else if(action==='interact'&&!actor.seatPose){
-   // An explicit false means the interaction only produced a notice.
+   // An explicit false means the shared scene did not change.
    peer.sceneUnchanged=interactNearby(actor,null,true,peer.doorChanged)===false;
   }
   if(action==='interact'&&actor.seatPose)standFromSeat(actor);

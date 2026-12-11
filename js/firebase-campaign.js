@@ -541,6 +541,8 @@ function applyCloudWorldActionResult(actor,result,resultAt){
   mergeCalicoSurvey(actor,result.calicoSurvey);
   return;
  }
+ if(result.noticeOnly&&(cloudMarketWallets.has(actor.id)||actor.inventory.length===result.inventory?.length&&
+    actor.inventory.every((name,index)=>name===result.inventory[index])))return;
  const appliedLoadout=result.loadoutChanged&&resultAt&&resultAt<=cloudCampaign.loadoutResultAt;
  if(!cloudMarketWallets.has(actor.id)&&Array.isArray(result.inventory)){
   const layout={inventory:actor.inventory,inventoryCells:actor.inventoryCells};
@@ -765,10 +767,13 @@ async function processCloudWorldAction(cloud,id,ref){
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
   const calicoSurvey=actor.calicoSurvey!==previousSurvey?actor.calicoSurvey:null;
+  const privateInteraction=action==='interact'&&(peer.sceneUnchanged||data?.loadout&&!loadoutChanged);
+  const noticeOnly=privateInteraction&&!calicoSurvey&&!Object.keys(changes).length;
   // Keep the published recovery snapshot current when an attack changes HP.
-  const sceneUnchanged=inspection||peer.sceneUnchanged||Boolean(calicoSurvey)||(action==='shoot'&&shotTarget?.hp===previousHp);
+  const sceneUnchanged=inspection||privateInteraction||Boolean(calicoSurvey)||(action==='shoot'&&shotTarget?.hp===previousHp);
   result={nonce,notice:peer.notice||'',changes,
    ...(calicoSurvey?{calicoSurvey}:{inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor)}),
+   ...(noticeOnly?{noticeOnly:true}:{}),
    ...(stowed?{stowed}:{}),
    ...(sceneUnchanged?{sceneUnchanged:true}:{}),
    ...(peer.doorUpdate?{doorUpdate:peer.doorUpdate}:{}),
@@ -813,6 +818,7 @@ async function processCloudWorldAction(cloud,id,ref){
    tx.set(cloudCampaignRef(cloud,id,'actors',ref.id),{calicoSurvey:store.arrayUnion(...result.calicoSurvey)},{merge:true});
   tx.set(resultRef,{nonce,notice:result.notice,
    ...(result.calicoSurvey?{calicoSurvey:result.calicoSurvey}:{inventory:result.inventory,inventoryCells:result.inventoryCells}),
+   ...(result.noticeOnly?{noticeOnly:true}:{}),
    ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
     equipmentLights:result.equipmentLights,wearableColors:result.wearableColors||{},hunger:result.hunger??null}:{}),at:store.serverTimestamp()});

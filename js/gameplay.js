@@ -704,8 +704,8 @@ function interactionLootName(item){
 
 function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   const floor = getScene().floors[entity.floor];
-  if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return;
-  if(riddenDragon(entity)){worldNotice(sessionLabel('Desmonte antes de interagir.','请先下坐骑再互动。'));return;}
+  if(entity.hp<=0||actorIncapacitated(entity)||entity.sleepPose||liftRides.has(entity))return false;
+  if(riddenDragon(entity)){worldNotice(sessionLabel('Desmonte antes de interagir.','请先下坐骑再互动。'));return false;}
   if(entity.seatPose){standFromSeat(entity);return;}
   const sanctuary=interactCalicoSanctuary(entity);
   if(sanctuary!==null)return sanctuary;
@@ -810,10 +810,12 @@ function interactNearby(entity,clickedSeat=null,remote=false,doorChanged=null) {
   if(fire&&fire.distance<62){
     fire.p.fireLit=fire.p.fireLit===false||fire.p.decorationOff===true;
     fire.p.decorationOff=!fire.p.fireLit;
-  }else if(coveredItem){
-    report(sessionLabel('Há um obstáculo entre você e o item.','你和物品之间有障碍物。'));
-    return false;
+    return;
   }
+  if(coveredItem){
+    report(sessionLabel('Há um obstáculo entre você e o item.','你和物品之间有障碍物。'));
+  }
+  return false;
 }
 
 function say(entity, text) {
