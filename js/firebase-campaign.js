@@ -453,8 +453,9 @@ let cloudActionFeedback=null;
 let hostActionChain=Promise.resolve();
 const hostActionResults=new Map();
 
-function cloudActionUsesPosition(action,data){
- return ['shoot','push','trim','dig'].includes(action)||action==='interact'&&!data?.loadout&&!data?.riding;
+function cloudActionUsesPosition(action,data,sceneId){
+ return ['shoot','push','trim','dig'].includes(action)||action==='interact'&&!data?.loadout&&!data?.riding||
+  action==='inspect'&&sceneId===RIVER_RUINS&&Number.isFinite(data?.x)&&Number.isFinite(data?.y);
 }
 
 function clearCloudActionFeedback(){
@@ -470,7 +471,7 @@ async function submitCloudWorldAction(action,data){
  const actor=activeActor();
  if(actionSending||cloudActionFeedback&&!cloudActionFeedback.delayed||cloudPractice||cloudPracticeSwitching||
     !cloudCampaign.id||!actor||cloudGuestMapPending(actor))return;
- const syncPosition=cloudActionUsesPosition(action,data);
+ const syncPosition=cloudActionUsesPosition(action,data,actor.sceneId);
  if(syncPosition&&(actor.stairClimb||cloudCampaign.transition)){
   worldNotice(sessionLabel('Aguarde a troca de andar para agir.','请等换层完成后再行动。'));
   return;
@@ -537,6 +538,13 @@ async function submitCloudWorldAction(action,data){
 }
 
 function applyCloudWorldActionResult(actor,result,resultAt){
+ mergeRiverProgress(actor,result.riverProgress);
+ if(result.riverChartAnswer&&document.getElementById('riverChartDialog').open&&actor.inventory.includes(RIVER_CHART)){
+  if(actor.riverChartOriented){
+   openRiverRuinsChart(actor);
+   document.getElementById('riverChartClose').focus();
+  }else document.getElementById('riverChartResult').textContent=result.notice;
+ }
  if(Array.isArray(result.calicoSurvey)){
   mergeCalicoSurvey(actor,result.calicoSurvey);
   return;
@@ -719,7 +727,7 @@ async function processCloudWorldAction(cloud,id,ref){
    return;
   }
   // An action can reach the host before the position listener catches up.
-  const revision=cloudActionUsesPosition(action,data)?data?.positionRevision:null;
+  const revision=cloudActionUsesPosition(action,data,sceneId)?data?.positionRevision:null;
   if(Number.isInteger(revision)&&revision>(cloudKnownPositions.get(actor.id)?.revision??-1)&&
      !cloudMasterPositionQueue.has(actor.id)){
    const position=(await store.getDocFromServer(cloudCampaignRef(cloud,id,'positions',actor.id))).data();
@@ -753,6 +761,7 @@ async function processCloudWorldAction(cloud,id,ref){
   }};
   const previousShot=mapShot,previousStrike=creatureStrike;
   const previousSurvey=actor.calicoSurvey;
+  const previousEvidence=actor.investigationEvidence,previousOrientation=actor.riverChartOriented;
   const pose={x:actor.x,y:actor.y,floor:actor.floor};
   const shotTarget=action==='shoot'?state.entities.find(entity=>entity.id===data?.target):null;
   const previousHp=shotTarget?.hp;
@@ -767,12 +776,16 @@ async function processCloudWorldAction(cloud,id,ref){
   const changes=Object.fromEntries([...new Set([...Object.keys(before),...Object.keys(after)])]
    .map(name=>[name,(after[name]||0)-(before[name]||0)]).filter(([,count])=>count));
   const calicoSurvey=actor.calicoSurvey!==previousSurvey?actor.calicoSurvey:null;
+  const riverProgress=actor.investigationEvidence!==previousEvidence||actor.riverChartOriented!==previousOrientation?
+   {evidence:actor.investigationEvidence||[],oriented:Boolean(actor.riverChartOriented)}:null;
   const privateInteraction=action==='interact'&&(peer.sceneUnchanged||data?.loadout&&!loadoutChanged);
-  const noticeOnly=privateInteraction&&!calicoSurvey&&!Object.keys(changes).length;
+  const noticeOnly=inspection||privateInteraction&&!calicoSurvey&&!Object.keys(changes).length;
   // Keep the published recovery snapshot current when an attack changes HP.
   const sceneUnchanged=inspection||privateInteraction||Boolean(calicoSurvey)||(action==='shoot'&&shotTarget?.hp===previousHp);
   result={nonce,notice:peer.notice||'',changes,
    ...(calicoSurvey?{calicoSurvey}:{inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor)}),
+   ...(riverProgress?{riverProgress}:{}),
+   ...(inspection&&typeof data?.riverNorth==='string'?{riverChartAnswer:true}:{}),
    ...(noticeOnly?{noticeOnly:true}:{}),
    ...(stowed?{stowed}:{}),
    ...(sceneUnchanged?{sceneUnchanged:true}:{}),
@@ -786,7 +799,7 @@ async function processCloudWorldAction(cloud,id,ref){
     kind:effect===mapShot?'shot':'melee',at:Date.now()};
   }
   hostActionResults.set(ref.id,result);
-  if(!inspection){
+  if(!inspection||peer.riverInvestigation||result.riverChartAnswer){
    (state.cloudActionReceipts??={})[ref.id]=result;
    if(!saveBank(true))throw Error('save-failed');
   }
@@ -816,8 +829,15 @@ async function processCloudWorldAction(cloud,id,ref){
   // Survey progress belongs to this character and does not change the shared scene.
   if(result.calicoSurvey)
    tx.set(cloudCampaignRef(cloud,id,'actors',ref.id),{calicoSurvey:store.arrayUnion(...result.calicoSurvey)},{merge:true});
+  if(result.riverProgress)
+   tx.set(cloudCampaignRef(cloud,id,'actors',ref.id),{riverProgress:{
+    evidence:store.arrayUnion(...result.riverProgress.evidence),
+    ...(result.riverProgress.oriented?{oriented:true}:{})
+   }},{merge:true});
   tx.set(resultRef,{nonce,notice:result.notice,
    ...(result.calicoSurvey?{calicoSurvey:result.calicoSurvey}:{inventory:result.inventory,inventoryCells:result.inventoryCells}),
+   ...(result.riverProgress?{riverProgress:result.riverProgress}:{}),
+   ...(result.riverChartAnswer?{riverChartAnswer:true}:{}),
    ...(result.noticeOnly?{noticeOnly:true}:{}),
    ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
@@ -1393,9 +1413,12 @@ function tickCloudGuestTravel(actor){
  return true;
 }
 
-function readCloudActorSheet({sheet,calicoSurvey}){
+function readCloudActorSheet({sheet,calicoSurvey,riverProgress}){
  const actor=JSON.parse(sheet);
- if(actor)mergeCalicoSurvey(actor,calicoSurvey);
+ if(actor){
+  mergeCalicoSurvey(actor,calicoSurvey);
+  mergeRiverProgress(actor,riverProgress);
+ }
  return actor;
 }
 

@@ -143,27 +143,46 @@ function openRiverRuinsChart(actor){
   }
  };
  directions.replaceChildren(...[
-  ['↑','Acima','上方'],['→','À direita','右侧'],['↓','Abaixo','下方'],['←','À esquerda','左侧']
- ].map(([arrow,pt,zh])=>characterActionButton(arrow+' '+sessionLabel(pt,zh),()=>{
+  ['↑','up','Acima','上方'],['→','right','À direita','右侧'],['↓','down','Abaixo','下方'],['←','left','À esquerda','左侧']
+ ].map(([arrow,direction,pt,zh])=>characterActionButton(arrow+' '+sessionLabel(pt,zh),()=>{
   if(!actor.inventory.includes(RIVER_CHART)||!canOrient||actor.riverChartOriented)return;
-  if(arrow!=='→'){
-   result.textContent=sessionLabel('Essa direção não acompanha a face gravada do marco.','这个方向与石标刻字的一面不一致。');
-   return;
-  }
-  beginEdit();
-  actor.riverChartOriented=true;
-  finishEdit();saveBank(true);
-  refresh();
-  document.getElementById('riverChartClose').focus();
+  if(guestPage&&!cloudPractice){
+   if(guestCommand('inspect',{riverNorth:direction}))
+    result.textContent=sessionLabel('Aguardando confirmação do Mestre…','正在等待主持人确认…');
+  }else if(orientRiverChart(actor,direction)){
+   refresh();
+   document.getElementById('riverChartClose').focus();
+  }else result.textContent=riverChartWrongNorth();
  })));
  refresh();
  if(!dialog.open)dialog.showModal();
 }
 
+function riverChartWrongNorth(){
+ return sessionLabel('Essa direção não acompanha a face gravada do marco.','这个方向与石标刻字的一面不一致。');
+}
+
+function orientRiverChart(actor,direction){
+ if(actor.type!=='pc'||!actor.inventory.includes(RIVER_CHART)||actor.riverChartOriented||
+    !['tracks','marker'].every(id=>actor.investigationEvidence?.includes(id)))return false;
+ if(direction!=='right')return false;
+ beginEdit();
+ actor.riverChartOriented=true;
+ finishEdit();saveBank(true);
+ return true;
+}
+
+function mergeRiverProgress(actor,progress){
+ if(!progress)return;
+ if(Array.isArray(progress.evidence))actor.investigationEvidence=riverRuinsClues.map(point=>point.id)
+  .filter(id=>actor.investigationEvidence?.includes(id)||progress.evidence.includes(id));
+ if(progress.oriented===true)actor.riverChartOriented=true;
+}
+
 function riverClueAt(x,y){
  if(state.activeSceneId!==RIVER_RUINS||state.currentFloor!==0)return null;
  const actor=activeActor();
- if(actor?.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||!localExpeditionActor(actor))return null;
+ if(actor?.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||mesaPreviewActor)return null;
  return riverRuinsClues.find(point=>Math.hypot(x-point.x,y-point.y)<=19);
 }
 
@@ -176,6 +195,7 @@ function investigateRiverClue(x,y,tap=false){
  const clue=riverClueAt(x,y);
  if(!clue)return false;
  const actor=activeActor();
+ if(guestPage&&!cloudPractice)return guestCommand('inspect',{x,y});
  const floor=getScene().floors[0];
  if(actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose)return true;
  const report=message=>{
@@ -210,14 +230,17 @@ function investigateRiverClue(x,y,tap=false){
   report(label+' · '+hint);
   return true;
  }
- if(!rollD100Skill(actor,riverRuinsSkill(actor,'Investigação','INT*2'))){
-  report(label+' · '+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
+ const skill=riverRuinsSkill(actor,'Investigação','INT*2'),roll=d100Roll();
+ publishSkillRoll(actor,skill,roll,skill.total);
+ const check=label+' · '+roll+'/'+skill.total+' · ';
+ if(roll>skill.total){
+  report(check+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
   return true;
  }
  beginEdit();
  actor.investigationEvidence=[...evidence,clue.id];
  finishEdit();saveBank(true);
- report(label+' · '+hint);
+ report(check+hint);
  return true;
 }
 

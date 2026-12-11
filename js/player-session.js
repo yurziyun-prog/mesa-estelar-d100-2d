@@ -205,10 +205,16 @@ function performPlayerCommand(peer,action,data){
  if(actorIncapacitated(actor)){if(!peer.cloud)playerBus.postMessage({type:'notice',to:peer.client,text:exertionMessage(actor)});return false;}
  const notice=document.getElementById('worldActionStatus');
  const previousNotice=notice.textContent;
- const captureNotice=action==='shoot'||action==='interact';
+ const captureNotice=action==='shoot'||action==='interact'||action==='inspect'&&(actor.sceneId===RIVER_RUINS||data.riverNorth);
  let result;
  const perform=()=>{
   const floor=getScene().floors[actor.floor];
+  if(action==='inspect'&&typeof data.riverNorth==='string'){
+   if(actor.sleepPose)return;
+   const oriented=orientRiverChart(actor,data.riverNorth);
+   if(!oriented)worldNotice(riverChartWrongNorth());
+   return;
+  }
   if(action==='hen')henAction(actor,data.operation,data.food);
   if(action==='buy'&&typeof data.id==='string')result=buyCharacterMarketItem(data.id,actor);
   if(action==='interact'&&typeof data.riding==='string'){performDragonRiding(actor,data.riding,data.target);return;}
@@ -230,7 +236,10 @@ function performPlayerCommand(peer,action,data){
    }
    if(Number.isFinite(data.x)&&Number.isFinite(data.y)){
     if(action==='push')pushMapTarget(actor,floor,data.x,data.y);
-    if(action==='inspect')inspectOrDamage(actor,floor,data.x,data.y,'inspect');
+    if(action==='inspect'){
+     peer.riverInvestigation=investigateRiverClue(data.x,data.y);
+     if(!peer.riverInvestigation)inspectOrDamage(actor,floor,data.x,data.y,'inspect');
+    }
     if(action==='trim'||action==='dig')digGround(actor,floor,data.x,data.y,action);
    }
   }
