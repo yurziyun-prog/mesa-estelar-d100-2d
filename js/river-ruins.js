@@ -244,30 +244,55 @@ function investigateRiverClue(x,y,tap=false){
  return true;
 }
 
-function triggerRiverTrap(actor,floor){
- if(actor.type!=='pc'||actor.floor!==0||actor.hp<=0||!localExpeditionActor(actor))return false;
- const scene=getScene();
- const sprung=scene.riverSprungTraps||[];
- const trap=riverRuinsTraps.find(point=>!sprung.includes(point.id)&&
-  Math.hypot(actor.x-point.x,actor.y-point.y)<=point.radius);
- if(!trap||crossesWall(floor,actor.x,actor.y,trap.x,trap.y))return false;
- const evaded=rollD100Skill(actor,riverRuinsSkill(actor,'Esquiva','DES*2'));
- const resisted=!evaded&&rollD100Skill(actor,riverRuinsSkill(actor,'Resistência','CON*2'));
+function riverTrapContact(actor,floor,sprung,id){
+ return riverRuinsTraps.find(point=>(id===undefined||point.id===id)&&!sprung?.includes(point.id)&&
+  Math.hypot(actor.x-point.x,actor.y-point.y)<=point.radius&&
+  !crossesWall(floor,actor.x,actor.y,point.x,point.y));
+}
+
+function rollRiverTrap(actor,trap){
+ const rolls=[];
+ const check=(name,formula)=>{
+  const skill=riverRuinsSkill(actor,name,formula),roll=d100Roll();
+  rolls.push({skill,roll});
+  return roll<=skill.total;
+ };
+ const evaded=check('Esquiva','DES*2');
+ const resisted=!evaded&&check('Resistência','CON*2');
  const damage=evaded?0:resisted?Math.floor(trap.damage/2):trap.damage;
+ const outcome=evaded?sessionLabel('Você escapou com Esquiva.','你通过闪避躲开了机关。'):
+  (resisted?sessionLabel('A resistência reduziu o dano. ','体质检定减轻了伤害。'):'')+
+  sessionLabel('Dano: ','伤害：')+damage+' PV';
+ const checks=rolls.map(({skill,roll})=>mesaSkillLabel(skill.name)+' '+roll+'/'+skill.total).join(' · ');
+ return {damage,rolls,notice:sessionLabel(trap.pt,trap.zh)+' · '+checks+' · '+outcome};
+}
+
+function triggerRiverTrap(actor,floor){
+ if(actor.type!=='pc'||actor.floor!==0||actor.hp<=0)return false;
+ const scene=getScene();
+ const trap=riverTrapContact(actor,floor,scene.riverSprungTraps);
+ if(!trap)return false;
+ if(guestPage&&!cloudPractice&&!mesaPreviewActor&&cloudCampaign.active){
+  if(performance.now()>=(cloudCampaign.nextTrapAttempt??0)&&!actionSending&&
+     (!cloudActionFeedback||cloudActionFeedback.delayed)){
+   cloudCampaign.nextTrapAttempt=performance.now()+1200;
+   submitCloudWorldAction('interact',{riverTrap:trap.id});
+  }
+  return true;
+ }
+ if(!localExpeditionActor(actor))return false;
+ const {damage,rolls,notice}=rollRiverTrap(actor,trap);
+ for(const {skill,roll} of rolls)publishSkillRoll(actor,skill,roll,skill.total);
  beginEdit();
- scene.riverSprungTraps=[...sprung,trap.id];
+ scene.riverSprungTraps=[...(scene.riverSprungTraps||[]),trap.id];
  actor.hp=Math.max(0,actor.hp-damage);
  finishEdit();saveBank(true);
  if(damage){
   markBattleMotion(actor,'hit',actor.x-trap.x,actor.y-trap.y);
   updateUI();
  }
- const outcome=evaded?sessionLabel('Você escapou com Esquiva.','你通过闪避躲开了机关。'):
-  (resisted?sessionLabel('A resistência reduziu o dano. ','体质检定减轻了伤害。'):'')+
-  sessionLabel('Dano: ','伤害：')+damage+' PV';
- const message=sessionLabel(trap.pt,trap.zh)+' · '+outcome;
- say(actor,message);
- worldNotice(message);
+ say(actor,notice);
+ worldNotice(notice);
  return true;
 }
 

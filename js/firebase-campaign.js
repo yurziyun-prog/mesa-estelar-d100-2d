@@ -275,7 +275,7 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
    if(update!==sequence||!cloudCampaign.active||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
    const actor=activeActor();
    if(!actor||!content.scene?.floors[actor.floor])return;
-   if(sceneId===RIVER_RUINS&&data.riverTreasureRecovered)content.scene.riverTreasureRecovered=true;
+   if(sceneId===RIVER_RUINS)applyCloudRiverScene(content.scene,data);
    state.entities=hydrateCloudSceneActors(content.entities.filter(ent=>ent.id!==actor.id),
     sceneId,content.scene,actor.id).concat(actor);
    state.scenes[sceneId]=content.scene;
@@ -538,7 +538,14 @@ async function submitCloudWorldAction(action,data){
  }finally{actionSending=false;actionPositionSending=false;}
 }
 
-function applyCloudWorldActionResult(actor,result,resultAt){
+function applyCloudWorldActionResult(actor,result,resultAt,confirmed=false){
+ if(result.riverTrap){
+  const {id,hp}=result.riverTrap;
+  const scene=state.scenes[RIVER_RUINS];
+  if(scene)applyCloudRiverScene(scene,{riverSprungTraps:[id]});
+  if(confirmed&&Number.isFinite(hp)&&hp!==actor.hp){actor.hp=hp;updateUI();}
+  return;
+ }
  mergeRiverProgress(actor,result.riverProgress);
  if(result.riverChartAnswer&&document.getElementById('riverChartDialog').open&&actor.inventory.includes(RIVER_CHART)){
   if(actor.riverChartOriented){
@@ -598,10 +605,12 @@ function watchCloudWorldActions(cloud,id){
    const result=snapshot.data();
    const actor=activeActor();
    if(!actor||!result)return;
+   if(result.riverTrap&&snapshot.metadata.fromCache)return;
    const resultAt=campaignTimestamp(result.at);
+   let matches=false;
    if(!snapshot.metadata.fromCache){
     // Older Master clients send a timestamp without the action nonce.
-    const matches=cloudActionFeedback&&(result.nonce?result.nonce===cloudActionFeedback.nonce:
+    matches=cloudActionFeedback&&(result.nonce?result.nonce===cloudActionFeedback.nonce:
      hadServerResult&&resultAt>lastResultAt);
     if(matches)clearCloudActionFeedback();
     lastResultAt=Math.max(lastResultAt,resultAt);
@@ -609,7 +618,7 @@ function watchCloudWorldActions(cloud,id){
    const resultKey=result.nonce||resultAt;
    // Metadata changes can redeliver the same result without changing the sheet.
    if(!resultKey||lastApplied?.key!==resultKey||lastApplied.at!==resultAt||lastApplied.actor!==actor){
-    applyCloudWorldActionResult(actor,result,resultAt);
+    applyCloudWorldActionResult(actor,result,resultAt,matches);
     lastApplied={key:resultKey,at:resultAt,actor};
    }
    if(!cloudActionFeedback&&result.notice&&resultAt&&resultKey!==lastNotified&&Date.now()-resultAt<15000){
@@ -619,12 +628,18 @@ function watchCloudWorldActions(cloud,id){
   },()=>{});
   return;
  }
+ const enqueue=(doc,retries=0)=>{
+  hostActionChain=hostActionChain.then(()=>processCloudWorldAction(cloud,id,doc.ref)).catch(error=>{
+   const request=doc.data();
+   if(retries<2&&cloudCampaign.id===id&&typeof request?.data?.riverTrap==='string'&&
+      ['aborted','unavailable','deadline-exceeded'].includes(error.code))
+    setTimeout(()=>enqueue(doc,retries+1),1500*(retries+1));
+   else console.warn('Mesa: ação em espera',error.code||error.message);
+  });
+ };
  stopCloudActions=store.onSnapshot(store.collection(db,'mesa2dCampaigns',id,'actions'),{includeMetadataChanges:true},snapshot=>{
   if(snapshot.metadata.fromCache)return;
-  for(const doc of snapshot.docs){
-   hostActionChain=hostActionChain.then(()=>processCloudWorldAction(cloud,id,doc.ref))
-    .catch(error=>console.warn('Mesa: ação em espera',error.code||error.message));
-  }
+  for(const doc of snapshot.docs)enqueue(doc);
  },()=>{});
 }
 
@@ -788,6 +803,67 @@ async function processCloudRiverExcavation(cloud,id,ref,nonce,actor){
  saveBank(true);updateUI();
 }
 
+function applyCloudRiverScene(scene,data){
+ if(data.riverTreasureRecovered)scene.riverTreasureRecovered=true;
+ if(data.riverSprungTraps?.length)
+  scene.riverSprungTraps=[...new Set([...(scene.riverSprungTraps||[]),...data.riverSprungTraps])];
+}
+
+async function processCloudRiverTrap(cloud,id,ref,nonce,actor){
+ const {store,db}=cloud,scene=state.scenes[RIVER_RUINS];
+ const positionRef=cloudCampaignRef(cloud,id,'positions',actor.id);
+ const resultRef=cloudCampaignRef(cloud,id,'actionResults',actor.id);
+ const sceneRef=cloudCampaignRef(cloud,id,'scenes',RIVER_RUINS);
+ let outcome;
+ const triggered=await store.runTransaction(db,async tx=>{
+  const [pending,positionDoc,sceneDoc]=await Promise.all([tx.get(ref),tx.get(positionRef),tx.get(sceneRef)]);
+  const action=pending.data();
+  if(action?.nonce!==nonce)return null;
+  const position=positionDoc.data(),published=sceneDoc.data();
+  const trapId=action.data?.riverTrap;
+  const report=(notice,riverTrap)=>{
+   tx.set(resultRef,{nonce,notice,
+    ...(riverTrap?{riverTrap}:{noticeOnly:true,inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor)}),
+    at:store.serverTimestamp()});
+   tx.delete(ref);
+   return null;
+  };
+  if(typeof published?.snapshot!=='string'||!scene?.floors[0]||
+     position?.sceneId!==RIVER_RUINS||position.floor!==0||actor.sceneId!==RIVER_RUINS||actor.floor!==0||
+     !Number.isInteger(action.data?.positionRevision)||position.revision<action.data.positionRevision||
+     cloudCampaign.id!==id||cloudMasterPositionQueue.has(actor.id)||actor.hp<=0||actorIncapacitated(actor)||
+     actor.sleepPose||actor.seatPose||actor.stairClimb||liftRides.has(actor)||riddenDragon(actor))
+   return report(sessionLabel('Posição ou condição incompatível com a armadilha.','当前位置或状态无法触发机关。'));
+  const traveler={...actor,x:position.x,y:position.y};
+  const trap=riverTrapContact(traveler,scene.floors[0],null,trapId);
+  if(!trap)return report(sessionLabel('Você está fora do alcance da armadilha.','你在机关的触发范围之外。'));
+  const view=JSON.parse(await unpackMesaCloudSnapshot(published.snapshot));
+  applyCloudRiverScene(view.scene,published);
+  applyCloudRiverScene(view.scene,scene);
+  if(view.scene.riverSprungTraps?.includes(trapId))
+   return report(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'),{id:trapId});
+  outcome??=rollRiverTrap(actor,trap);
+  const hpBefore=actor.hp,hp=Math.max(0,hpBefore-outcome.damage);
+  const riverSprungTraps=[...(view.scene.riverSprungTraps||[]),trapId];
+  view.scene.riverSprungTraps=riverSprungTraps;
+  const token=view.entities.find(entity=>entity.id===actor.id);
+  if(token)token.hp=hp;
+  const snapshot=await packMesaCloudSnapshot(JSON.stringify(view));
+  const live=cloudLiveSceneData(scene,RIVER_RUINS);
+  const liveToken=live.actors.find(entity=>entity.id===actor.id);
+  if(liveToken)liveToken.hp=hp;
+  tx.update(sceneRef,{snapshot,riverSprungTraps});
+  tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+RIVER_RUINS),{...live,riverSprungTraps});
+  report(outcome.notice,{id:trapId,hp});
+  return {riverSprungTraps,hpBefore,hp};
+ });
+ if(!triggered||cloudCampaign.id!==id)return;
+ applyCloudRiverScene(scene,triggered);
+ actor.hp=Math.max(0,actor.hp-(triggered.hpBefore-triggered.hp));
+ for(const {skill,roll} of outcome.rolls)publishSkillRoll(actor,skill,roll,skill.total);
+ saveBank(true);updateUI();
+}
+
 async function processCloudWorldAction(cloud,id,ref){
  const {store,db}=cloud;
  if(cloudCampaign.id!==id||cloud.auth.currentUser?.uid!==id)return;
@@ -799,6 +875,10 @@ async function processCloudWorldAction(cloud,id,ref){
  if(result?.nonce!==nonce){
   if(!actor||!cloudWorldActions.has(action)||Date.now()-(createdAt?.toMillis()||0)>45000){
    await store.deleteDoc(ref);
+   return;
+  }
+  if(action==='interact'&&sceneId===RIVER_RUINS&&floor===0&&typeof data?.riverTrap==='string'){
+   await processCloudRiverTrap(cloud,id,ref,nonce,actor);
    return;
   }
   // An action can reach the host before the position listener catches up.
@@ -954,7 +1034,8 @@ function cloudLiveSceneData(scene,sceneId){
  const harvestedFruit=scene.floors.map(floor=>floor.props.filter(prop=>
   prop.type==='fruitTree'&&prop.harvestDay===worldDay()).map(({x,y,harvestDay})=>({x,y,harvestDay})));
  const effect=latestCreatureStrikeByScene.get(sceneId);
- return {doors,actors,harvestedFruit,...(effect&&Date.now()-effect.at<8000?{effect}:{})};
+ return {doors,actors,harvestedFruit,...(sceneId===RIVER_RUINS&&scene.riverSprungTraps?{riverSprungTraps:scene.riverSprungTraps}:{}),
+  ...(effect&&Date.now()-effect.at<8000?{effect}:{})};
 }
 function tickCloudLiveScene(){
  const now=performance.now();
@@ -1023,6 +1104,7 @@ function applyCloudWorldEffect(scene,effect,actors){
 function applyCloudLiveScene(sceneId,data){
  const scene=state.scenes[sceneId];
  if(!scene)return;
+ if(sceneId===RIVER_RUINS)applyCloudRiverScene(scene,data);
  for(const [floorIndex,doors] of (data.doors||[]).entries()){
   const floor=scene.floors[floorIndex];
   if(!floor)continue;
@@ -1532,7 +1614,7 @@ async function loadCloudGuestActor(cloud,user,id,actorId,actor=null,expectedPrac
   try{snapshot=JSON.parse(await unpackMesaCloudSnapshot(sceneData.snapshot));}
   catch{throw Error('invalid-scene');}
   if(!Array.isArray(snapshot?.entities)||!snapshot.scene?.floors?.length)throw Error('invalid-scene');
- if(position.sceneId===RIVER_RUINS&&sceneData.riverTreasureRecovered)snapshot.scene.riverTreasureRecovered=true;
+ if(position.sceneId===RIVER_RUINS)applyCloudRiverScene(snapshot.scene,sceneData);
  if(travel){
   const latest=cloudKnownPositions.get(actorId);
   if(cloudGuestTravel!==travel||!cloudCampaign.active||cloudCampaign.id!==id||activeActor()!==travel.actor||
@@ -1741,7 +1823,9 @@ function tickCloudCampaignMovement(elapsed){
      cloudCampaign.nextRestAction=performance.now()+1800;
      submitCloudWorldAction('interact',{});
     }
-   }else stepControlledActor(actor,elapsed,keys,!cloudPractice&&!cloudCampaign.stairs);
+   }else if(cloudPractice||mesaPreviewActor||actor.sceneId!==RIVER_RUINS||riddenDragon(actor)||
+      !triggerRiverTrap(actor,getScene().floors[actor.floor]))
+    stepControlledActor(actor,elapsed,keys,!cloudPractice&&!cloudCampaign.stairs);
   }
  }
  if(mesaPreviewActor||cloudPractice)return;
