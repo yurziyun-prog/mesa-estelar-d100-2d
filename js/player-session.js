@@ -110,6 +110,7 @@ function playerSnapshot(actor,{publicOnly=false,sceneId=actor.sceneId}={}){
  if(ownScene&&!occupants.includes(actor))occupants.push(actor);
  const entities=occupants.map(ent=>ent===actor&&!publicOnly?ent:{
   ...Object.fromEntries(publicFields.filter(field=>field in ent).map(field=>[field,ent[field]])),
+  ...(ent.spawnedFrom==='river_ruins_guardian'?{spawnedFrom:ent.spawnedFrom}:{}),
   ...calicoResidentProgress(ent),
   ...(ent.creature?{publishedCreatureScale:creatureRenderScale(ent)}:{}),
   ...(ent.type==='npc'&&combatCreature(ent)?{attrs:ent.attrs??{FOR:10,DES:10,CON:10},

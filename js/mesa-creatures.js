@@ -17,6 +17,11 @@ const mesaCreatureProfiles={
   description:['Réptil robusto com placas sobre o dorso. Faminto, prefere presas pequenas ou um alvo isolado.',
    '背部长着厚甲的健壮爬兽。饥饿时偏好小型猎物或落单目标。']
  },
+ vigia_das_ruinas:{
+  species:['Réptil das ruínas','遗迹爬兽'],form:'reptile',attitude:'Neutro',
+  description:['Réptil de cauda achatada, com uma crista de bronze oxidado e fendas luminosas junto ao pescoço.',
+   '尾巴扁平的爬兽，颈部裂隙发光，背上竖着氧化青铜色的脊冠。']
+ },
  rato_gigante_de_esgoto:{
   species:['Roedor gigante','巨型啮齿兽'],attitude:'Neutro',
   description:['Roedor de cauda comprida e olhos atentos. Procura comida fácil e evita grupos.',
@@ -1069,6 +1074,53 @@ function drawHowlerOrLeech(g,leech,stride,time,west,attacking){
  g.restore();g.restore();
 }
 
+const riverGuardianBody=new Path2D(
+ 'M -28 9 Q -21 3 -14 -2 Q -10 -10 1 -10 Q 9 -9 14 -5 L 17 1 '+
+ 'Q 12 8 3 10 Q -6 11 -14 5 Q -23 10 -28 9 Z');
+const riverGuardianCrest=new Path2D(
+ 'M -17 0 L -13 -9 L -9 -6 L -7 -12 L -1 -9 L 3 -14 L 9 -9 L 14 -9 L 11 -2 '+
+ 'Q -3 -5 -17 0 Z');
+const riverGuardianHead=new Path2D(
+ 'M 7 -3 Q 11 -13 18 -12 L 21 -10 L 25 -9 L 28 -4 Q 29 -1 25 1 L 20 1 L 15 6 L 10 5 Z');
+const riverGuardianFlank=new Path2D('M -12 2 Q -4 -2 6 2 M -8 5 Q -2 3 4 5 M -24 7 L -17 4');
+
+function drawRiverGuardian(g,stride,mirrored,attacking){
+ g.save();
+ g.scale(mirrored?-.78:.78,1);
+ g.lineJoin='round';g.lineCap='round';
+ const paw=(x,y,swing,color)=>{
+   g.strokeStyle='#1b2b30';g.lineWidth=5.1;
+   g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x-3,y+4,x+swing,y+7);g.stroke();
+   g.strokeStyle=color;g.lineWidth=3.1;g.stroke();
+   g.strokeStyle='#d2bc88';g.lineWidth=.85;
+   g.beginPath();g.moveTo(x+swing,y+7);g.lineTo(x+swing+2.6,y+8);g.stroke();
+ };
+ const shape=(path,fill,width)=>{
+   g.fillStyle=fill;g.strokeStyle='#1b2b30';g.lineWidth=width;g.fill(path);g.stroke(path);
+ };
+ paw(-12,1,stride,'#355351');
+ paw(11,1,-stride,'#355351');
+ shape(riverGuardianBody,'#4e7470',1.45);
+ shape(riverGuardianCrest,'#bc9060',1.15);
+ g.strokeStyle='#87b2a1';g.lineWidth=1.2;g.stroke(riverGuardianFlank);
+ paw(-7,6,-stride,'#597b74');
+ paw(8,5,stride,'#597b74');
+ g.save();g.translate(attacking?2.5:0,attacking?1:0);
+ shape(riverGuardianHead,'#667d74',1.35);
+ g.strokeStyle='#d7b17a';g.lineWidth=1.05;
+ g.beginPath();g.moveTo(12,-7);g.lineTo(15,-9);g.lineTo(19,-8);g.stroke();
+ g.strokeStyle='#9af1cf';g.lineWidth=1.05;
+ g.beginPath();g.moveTo(11,-2);g.lineTo(13,1);g.moveTo(14,-3);g.lineTo(16,0);g.stroke();
+ g.strokeStyle='#1b2b30';g.lineWidth=1.15;
+ g.beginPath();g.moveTo(25,-3);g.lineTo(20,-2);
+ if(attacking)g.lineTo(24,1);
+ g.stroke();
+ g.fillStyle='#ffe2a0';g.beginPath();g.ellipse(20,-6.8,1.9,1.15,-.15,0,Math.PI*2);g.fill();
+ g.strokeStyle='#263338';g.lineWidth=.75;
+ g.beginPath();g.moveTo(20.3,-7.65);g.lineTo(20.3,-6);g.stroke();
+ g.restore();g.restore();
+}
+
 function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=false,facingX=0){
  const profile=mesaCreatureProfiles[key];
  const {scale,seed}=design;
@@ -1106,6 +1158,11 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
  const shell=shadeAvatarColor(color,0,.2),edge=shadeAvatarColor(color,255,.37);
  g.save();
  g.scale(scale,scale);
+ if(key==='vigia_das_ruinas'){
+   drawRiverGuardian(g,stride,facingX<0||!facingX&&rear,attacking);
+   g.restore();
+   return;
+ }
  if(key==='macaco_de_calico'){
    drawCalicoPrimate(g,color,tint??seed,stride,rear,design.sex);
    g.restore();
@@ -1288,6 +1345,7 @@ function drawMesaCreature(g,design,stride,key,time=null,rear=false,attacking=fal
 
 
 function creatureArtKey(ent){
+ if(ent.id==='river_ruins_guardian'||ent.spawnedFrom==='river_ruins_guardian')return 'vigia_das_ruinas';
  return (ent.mesaSourceSheet?.nome||ent.name).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
    .toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
 }
