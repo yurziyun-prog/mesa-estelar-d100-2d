@@ -157,7 +157,7 @@ function armCreatureAttack(){
    return;
  }
  if(gmRestoreArmed)toggleGmRestore();
- gmRosterPlacementIds=null;
+ setGmRosterPlacement();
  gmCreatureOrder=null;
  gmCreatureAttack=gmCreatureAttack===ent?null:ent;
  refreshCreatureCombatControls();

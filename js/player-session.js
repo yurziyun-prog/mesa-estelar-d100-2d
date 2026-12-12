@@ -393,7 +393,7 @@ function initCompactMapPanels(){
   if(!workspace.dataset.openPlayerPanel)return;
   const button=event.target.closest('button');
   if(button?.matches('[data-world-action]')||
-     button?.id==='gmRosterPlace'&&gmRosterPlacementIds?.length||
+     button?.id==='gmRosterPlace'&&gmRosterPlacementId||
      button?.matches('#gmRestoreTool[aria-pressed="true"],#gmCreatureAttack[aria-pressed="true"]'))returnToMap();
  });
  document.addEventListener('keydown',event=>{

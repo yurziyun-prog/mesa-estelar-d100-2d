@@ -281,6 +281,7 @@ function setupInputs() {
     if(state.mode==='gm'&&!e.ctrlKey&&!e.metaKey){
       if(e.key==='Tab'){e.preventDefault();if(!e.repeat)gmCycle();return;}
       if(e.key==='Enter'){e.preventDefault();gmConfirm();return;}
+      if(e.key==='Escape'&&gmRosterPlacementId){e.preventDefault();setGmRosterPlacement();return;}
       if(e.key==='Escape'){e.preventDefault();if(gmCreatureAttack||gmCreatureOrder){gmCreatureAttack=null;gmCreatureOrder=null;refreshCreatureCombatControls();}else if(gmRestoreArmed)toggleGmRestore();else gmRelease();return;}
     }
     if(guestPage&&(e.ctrlKey||e.metaKey))return;
@@ -410,7 +411,7 @@ function setupInputs() {
     } else if (state.mode === 'gm') {
       if(handleCreatureAttackClick(wx,wy))return;
       if(gmRestoreArmed){restoreGmTargetAt(wx,wy);return;}
-      if (gmRosterPlacementIds?.length && placeGmEntityAt(wx,wy)) return;
+      if (gmRosterPlacementId && placeGmEntityAt(wx,wy)) return;
       const clicked = state.entities.find(ent =>
         ent.sceneId === state.activeSceneId && ent.floor === state.currentFloor && Math.hypot(ent.x - wx, ent.y - creatureHoverHeight(ent,performance.now()) - wy) < (ent.creature?Math.max(12,creatureMapWidth(ent)/2):28)
       );

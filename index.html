@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <title>Mesa RPG 2D — Arquiteto, Mestre & Jogador</title>
-  <link rel="stylesheet" href="css/style.css?v=river-chart-clues" />
+  <link rel="stylesheet" href="css/style.css?v=gm-roster-placement" />
 </head>
 <body class="mesa-auth-pending">
 
@@ -369,7 +369,7 @@
       <button id="touchInteract" type="button" tabindex="-1">Interagir</button>
     </div>
     <p id="calicoObjective" role="status" hidden></p>
-    <div class="status-strip" id="hudStatus">
+    <div class="status-strip" id="hudStatus" aria-live="polite">
       Modo Arquiteto • 屋顶：建筑元素中选择种类并拖动绘制 • Selecionar/Arrastar: marque uma área, mova ou redimensione a seleção • Shift: borda livre • Ctrl+Z: desfazer • Botão direito: câmera
     </div>
     <div id="compactPlayerFeedback"></div>
@@ -675,7 +675,7 @@
 </div>
 
 <script src="js/d100.js?v=kenney-audio" defer></script>
-<script src="js/state.js?v=river-chart" defer></script>
+<script src="js/state.js?v=gm-roster-placement" defer></script>
 <script src="js/roof-system.js?v=doorway-terrain-audio" defer></script>
 <script src="js/stair-system.js?v=persist-stair-landings" defer></script>
 <script src="js/editor.js?v=local-touch" defer></script>
@@ -684,7 +684,7 @@
 <script src="js/library.js?v=harvest-gear" defer></script>
 <script src="js/rest-system.js?v=efficient-fatigue-hud" defer></script>
 <script src="js/world-clock.js?v=cached-clock-date" defer></script>
-<script src="js/gameplay.js?v=interaction-ack" defer></script>
+<script src="js/gameplay.js?v=gm-roster-placement" defer></script>
 <script src="js/download-assets.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/download-roguelike-objects.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
@@ -692,10 +692,10 @@
 <script src="js/architect-selection.js?v=surface-stack" defer></script>
 <script src="js/portable-ladder.js?v=stairwell-visibility-sync-fall-20261123" defer></script>
 <script src="js/object-properties.js?v=stair-tree-size-20261126" defer></script>
-<script src="js/i18n.js?v=touch-interaction" defer></script>
+<script src="js/i18n.js?v=gm-roster-placement" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous" defer></script>
 <script src="js/player-network.js?v=network-play" defer></script>
-<script src="js/player-session.js?v=river-guardian-art" defer></script>
+<script src="js/player-session.js?v=gm-roster-placement" defer></script>
 <script src="js/cloud-bank.js?v=guest-login-recovery" defer></script>
 <script src="firebase/campaign-config.js?v=mesa-account-login" defer></script>
 <script src="js/firebase-campaign.js?v=river-chart-clues" defer></script>
@@ -711,7 +711,7 @@
 <script src="js/plants.js?v=visible-vegetation" defer></script>
 <script src="js/scenery.js?v=unlit-night-render" defer></script>
 <script src="js/vertical-world.js?v=cave-joins-20261126" defer></script>
-<script src="js/material-damage.js?v=river-excavation" defer></script>
+<script src="js/material-damage.js?v=gm-roster-placement" defer></script>
 <script src="js/character-catalog.js?v=mesa-specialty-formulas" defer></script>
 <script src="js/item-catalog.js?v=armor-communicator" defer></script>
 <script src="js/mesa-creatures.js?v=river-guardian-art" defer></script>
@@ -720,14 +720,14 @@
 <script src="js/calico-sanctuary.js?v=calico-sign-priority" defer></script>
 <script src="js/river-ruins.js?v=river-trap-warnings" defer></script>
 <script src="js/character-system.js?v=practice-expeditions" defer></script>
-<script src="js/creature-combat.js?v=neutral-provocation-focus" defer></script>
+<script src="js/creature-combat.js?v=gm-roster-placement" defer></script>
 <script src="js/game-audio.js?v=flight-and-cila" defer></script>
 <script src="js/weather.js?v=sound-volume" defer></script>
 <script src="js/vaelkor-facility.js?v=weather-controls-puzzles" defer></script>
 <script src="js/exposure.js?v=winter-exposure" defer></script>
 <script src="js/sergio-hen.js?v=hen-ground-detail" defer></script>
 <script src="js/game-music.js?v=epic-fall-sidearm" defer></script>
-<script src="js/main.js?v=live-calico-rescue" defer></script>
+<script src="js/main.js?v=gm-roster-placement" defer></script>
 <dialog id="characterD100Sheet" class="lock-dialog">
  <form class="character-form" onsubmit="saveD100Sheet(event)">
   <h3><span>Ficha d100</span> <span id="d100SheetName" data-user-text></span></h3>

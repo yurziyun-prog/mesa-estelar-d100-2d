@@ -54,7 +54,7 @@ function setMode(mode) {
   if(guestPage)mode='player';
   else if(personalWorkshop)mode='architect';
   const priorMode=state.mode;
-  if(mode!==priorMode){gmCreatureAttack=null;gmCreatureOrder=null;}
+  if(mode!==priorMode){gmCreatureAttack=null;gmCreatureOrder=null;setGmRosterPlacement();}
   if(priorMode==='gm'&&mode!=='gm'&&gmRestoreArmed)toggleGmRestore();
   if(mode!==priorMode&&typeof clearTransientStairClimbs==='function')clearTransientStairClimbs(state.entities);
   if(state.scenes && state.activeSceneId){
@@ -984,7 +984,7 @@ const GM_TEMPLATES = [
   {id:'dragon',name:'Dragão',role:'Monstro',type:'npc',icon:'🐉',color:'#d96363',hp:95,attitude:'Hostil',attrs:{FOR:20,DES:12,CON:20,INT:14,SAB:14,CAR:16},powers:['Sopro de Fogo']},
 ];
 
-let gmRosterPlacementIds=null;
+let gmRosterPlacementId=null;
 function instantiateTemplate(template, wx, wy) {
   const attrs = {FOR:10,CON:10,TAM:10,DES:10,INT:10,POD:10,CAR:10,...template.attrs};
   delete attrs.SAB;
@@ -1016,27 +1016,19 @@ function newCreatureInstance(source){
 }
 function placeGmEntityAt(wx, wy){
   if(state.mode!=='gm')return false;
-  if (gmRosterPlacementIds?.length) {
-    const sources=gmRosterPlacementIds.map(id=>state.entities.find(e=>e.id===id)).filter(ent=>ent&&ent.creature?.nesRow==null);
-    gmRosterPlacementIds=null;
-    if(!sources.length)return false;
-    beginEdit();
-    sources.forEach((source,i)=>{
-      const ent=combatCreature(source)?newCreatureInstance(source):source;
-      if(ent!==source)state.entities.push(ent);
-      awakenEntity(ent);
-      ent.sceneId=state.activeSceneId;
-      ent.floor=state.currentFloor;
-      ent.x=wx+(i%3)*36;
-      ent.y=wy+Math.floor(i/3)*36;
-      state.selectedEntityId=ent.id;
-    });
-    finishEdit();
-    renderGmPullList();updateUI();saveBank();
-    logEvent('📍 Personagens colocados no mapa aberto.');
-    return true;
-  }
-  return false;
+  const source=state.entities.find(ent=>ent.id===gmRosterPlacementId&&ent.creature?.nesRow==null);
+  setGmRosterPlacement();
+  if(!source)return false;
+  beginEdit();
+  const ent=combatCreature(source)?newCreatureInstance(source):source;
+  if(ent!==source)state.entities.push(ent);
+  awakenEntity(ent);
+  Object.assign(ent,{sceneId:state.activeSceneId,floor:state.currentFloor,x:wx,y:wy});
+  state.selectedEntityId=ent.id;
+  finishEdit();
+  renderGmPullList();updateUI();saveBank();
+  logEvent('📍 Personagens colocados no mapa aberto.');
+  return true;
 }
 function createGmNpc(){
   const input=document.getElementById('gmNpcName');

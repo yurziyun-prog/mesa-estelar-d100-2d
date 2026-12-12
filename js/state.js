@@ -371,16 +371,24 @@ function renderGmPullList(){
 function refreshGmRosterPreview(){
  const id=document.getElementById('gmRosterSelect').value;
  const ent=state.entities.find(actor=>actor.id===id);
+ if(gmRosterPlacementId&&gmRosterPlacementId!==ent?.id)setGmRosterPlacement();
  const portrait=document.getElementById('gmRosterPortrait');
  portrait.hidden=!ent;
  document.getElementById('gmRosterPlace').disabled=!ent;
  if(ent)drawCharacterPortrait(portrait.id,ent);
 }
+function setGmRosterPlacement(actor=null){
+ gmRosterPlacementId=actor?.id??null;
+ if(state.mode==='gm')document.getElementById('hudStatus').textContent=actor?
+  'Clique ou toque no mapa para colocar: '+actor.name:
+  'Modo Mestre · Arraste a prévia ou use Colocar.';
+}
 function armGmRosterPlacement(id=document.getElementById('gmRosterSelect').value){
- if(state.mode!=='gm'||!id)return false;
+ const actor=state.entities.find(ent=>ent.id===id&&ent.creature?.nesRow==null);
+ if(state.mode!=='gm'||!actor)return false;
  gmCreatureAttack=null;gmCreatureOrder=null;refreshCreatureCombatControls();
  if(gmRestoreArmed)toggleGmRestore();
- gmRosterPlacementIds=[id];
+ setGmRosterPlacement(actor);
  return true;
 }
 function gmSwitchScene(targetId){
@@ -390,7 +398,7 @@ function gmSwitchScene(targetId){
   state.modeScenes.gm=targetId;
   state.activeSceneId=targetId;
   state.currentFloor=0;
-  gmControlledId=null;gmPreviewId=null;gmRosterPlacementIds=null;
+  gmControlledId=null;gmPreviewId=null;setGmRosterPlacement();
   updateFloorLabel();refreshSceneSelect();updateUI();refreshGmFocus();centerMap();
   finishEdit();
 }

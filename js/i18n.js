@@ -579,6 +579,7 @@ Banco salvo na nuvem.|已保存到云端。
 A versão na nuvem mudou. Abra o banco da nuvem antes de sobrescrevê-lo.|云端版本已变更。覆盖前请先打开云端存档。
 Modo Arquiteto • Paredes retas alinhadas • Porta/Janela abre vão na parede • R: Rotacionar|建筑师模式 · 墙体自动对齐 · 门窗在墙上开洞 · R 旋转
 Modo Mestre • Escolha personagens prontos ou marque existentes e clique em Colocar • Arraste no mapa|主持人模式 · 勾选角色并点击放置 · 在地图上拖动角色
+Modo Mestre · Arraste a prévia ou use Colocar.|主持人模式 · 拖动预览或使用“放置”。
 Modo Jogador • WASD/Setas: Mover • E ou Clique próximo: Portas, baús e escadas|玩家模式 · WASD／方向键移动 · 按 E 或点击附近的门、宝箱和楼梯
 Mochila vazia|背包为空
 Aqui|这里
@@ -803,12 +804,14 @@ function translateSiteText(value) {
   const floor=key.match(/^(\d+)º (Andar|Subterrâneo)$/);
   const part=key.match(/^(RPG Base|Roguelike|Kenney) · (.+)$/);
   const selection=key.match(/^Selecionado: (.+) • Clique no mapa para colocar\.$/);
+  const placement=key.match(/^Clique ou toque no mapa para colocar: (.+)$/);
   const stats=key.match(/^Personagens: (\d+) · NPCs\/criaturas: (\d+) · Total no banco: (\d+) · Cenário: (.+)$/);
   const label=SITE_ZH.get(key);
   const translated=SITE_ZH.get(text) || (label?prefix+label:null)
     || (floor?(floor[2]==='Andar'?floor[1]+'楼':'地下'+floor[1]+'层'):null)
     || (part&&SITE_ZH.has(part[2])?part[1]+' · '+SITE_ZH.get(part[2]):null)
     || (selection?'已选：'+translateSiteText(selection[1])+' · 点击地图放置。':null)
+    || (placement?'点击地图放置：'+placement[1]:null)
     || (stats?`角色：${stats[1]} · NPC／生物：${stats[2]} · 库中总数：${stats[3]} · 场景：${stats[4]}`:null);
   return translated ? value.replace(text,()=>translated) : value;
 }

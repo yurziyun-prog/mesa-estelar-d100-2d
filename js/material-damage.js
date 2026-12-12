@@ -83,7 +83,7 @@ function toggleGmRestore(){
  if(state.mode!=='gm')return;
  gmRestoreArmed=!gmRestoreArmed;
  gmCreatureAttack=null;gmCreatureOrder=null;refreshCreatureCombatControls();
- gmRosterPlacementIds=null;
+ setGmRosterPlacement();
  const button=document.getElementById('gmRestoreTool');
  button.setAttribute('aria-pressed',String(gmRestoreArmed));
  button.classList.toggle('btn-gold',gmRestoreArmed);
