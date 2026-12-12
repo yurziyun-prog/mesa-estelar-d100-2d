@@ -207,12 +207,18 @@ function investigateRiverClue(x,y,tap=false){
  const clue=riverClueAt(x,y);
  if(!clue)return false;
  const actor=activeActor();
- if(guestPage&&!cloudPractice)return guestCommand('inspect',{x,y});
+ const evidence=actor.investigationEvidence||[];
+ const known=evidence.includes(clue.id);
+ const online=guestPage&&!cloudPractice;
+ // A confirmed clue is already on the character sheet. Only discoveries
+ // need a new request to the Master.
+ if(online&&(!known||!cloudCampaign.active||cloudPracticeSwitching||cloudGuestMapPending(actor)))
+  return guestCommand('inspect',{x,y});
  const floor=getScene().floors[0];
  if(actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose)return true;
  const report=message=>{
   worldNotice(message);
-  if(tap)say(actor,message);
+  if(tap&&!online)say(actor,message);
  };
  let hint=sessionLabel(clue.hint,clue.hintZh);
  if(clue===riverTreasureSite)hint+=' '+(tap?
@@ -222,7 +228,6 @@ function investigateRiverClue(x,y,tap=false){
   report(sessionLabel('Aproxime-se do vestígio por um caminho livre.','请从没有障碍的方向接近线索。'));
   return true;
  }
- const evidence=actor.investigationEvidence||[];
  if(clue.radius&&getScene().riverSprungTraps?.includes(clue.id)){
   report(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'));
   return true;
@@ -238,7 +243,7 @@ function investigateRiverClue(x,y,tap=false){
    return true;
   }
  }
- if(evidence.includes(clue.id)){
+ if(known){
   report(label+' · '+hint);
   return true;
  }
