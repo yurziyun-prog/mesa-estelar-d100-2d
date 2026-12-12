@@ -549,11 +549,13 @@ function applyCloudWorldActionResult(actor,result,resultAt,confirmed=false){
   return;
  }
  mergeRiverProgress(actor,result.riverProgress);
- if(result.riverChartAnswer&&document.getElementById('riverChartDialog').open&&actor.inventory.includes(RIVER_CHART)){
-  if(actor.riverChartOriented){
+ if((result.riverProgress||result.riverChartAnswer)&&document.getElementById('riverChartDialog').open&&actor.inventory.includes(RIVER_CHART)){
+  if(result.riverChartAnswer&&!actor.riverChartOriented){
+   document.getElementById('riverChartResult').textContent=result.notice;
+  }else{
    openRiverRuinsChart(actor);
-   document.getElementById('riverChartClose').focus();
-  }else document.getElementById('riverChartResult').textContent=result.notice;
+   if(result.riverChartAnswer)document.getElementById('riverChartClose').focus();
+  }
  }
  if(Array.isArray(result.calicoSurvey)){
   mergeCalicoSurvey(actor,result.calicoSurvey);

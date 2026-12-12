@@ -129,6 +129,18 @@ function openRiverRuinsChart(actor){
  document.getElementById('riverChartClose').textContent=sessionLabel('Fechar','关闭');
  const directions=document.getElementById('riverChartDirections');
  const result=document.getElementById('riverChartResult');
+ const journal=document.getElementById('riverChartClues');
+ const discovered=riverRuinsClues.filter(clue=>evidence.includes(clue.id));
+ journal.hidden=discovered.length===0;
+ if(journal.hidden)journal.open=false;
+ journal.querySelector('summary').textContent=sessionLabel(
+  `Pistas descobertas (${discovered.length})`,`已发现的线索（${discovered.length}）`);
+ journal.querySelector('dl').replaceChildren(...discovered.flatMap(clue=>{
+  const name=document.createElement('dt'),hint=document.createElement('dd');
+  name.textContent=sessionLabel(clue.pt,clue.zh);
+  hint.textContent=sessionLabel(clue.hint,clue.hintZh);
+  return [name,hint];
+ }));
  const refresh=()=>{
   directions.hidden=!canOrient||Boolean(actor.riverChartOriented);
   if(actor.riverChartOriented){
