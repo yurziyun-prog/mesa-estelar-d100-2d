@@ -289,7 +289,7 @@ function calicoObjectiveText(actor,floor){
   if(hauler.calicoHaulStep!=null){
    const blocked=guestPage&&!cloudPractice?hauler.calicoRouteBlocked:calicoHaulDetours.get(hauler)?.blocked;
    if(blocked)
-    return guide('Mimo está com o caminho bloqueado. Libere a rota até o lagarto e o recinto.','米莫的路线被堵住了。请清理通往蜥蜴和围场的路线。');
+    return guide('Mimo está com o caminho bloqueado. Libere a rota e o espaço junto ao comedouro.','米莫的路线被堵住了。请让出通道和食槽旁的空间。');
    if(!gate.open)return guide('Abra o portão rochoso e deixe a passagem livre para o Mimo.','打开岩地围场门，为米莫让出通道。');
    return guide('Deixe o caminho livre para o Mimo levar o lagarto ao recinto.','让出通道，让米莫把蜥蜴送回围场。');
   }
@@ -413,7 +413,7 @@ function findCalicoHaulDetour(hauler,target){
  return null;
 }
 
-function moveCalicoHauler(hauler,target,now,elapsed){
+function moveCalicoHauler(hauler,target,now,elapsed,allowDetour=true){
  const step=hauler.calicoHaulStep;
  let route=calicoHaulDetours.get(hauler);
  if(route?.step!==step||route?.x!==target.x||route?.y!==target.y){
@@ -431,7 +431,7 @@ function moveCalicoHauler(hauler,target,now,elapsed){
  }
  if(now>=route.retryAt){
   route.retryAt=now+1200;
-  route.bend=findCalicoHaulDetour(hauler,target);
+  route.bend=allowDetour?findCalicoHaulDetour(hauler,target):null;
   route.blocked=!route.bend;
  }
  return moved;
@@ -475,11 +475,10 @@ function updateCalicoRescue(now,elapsed){
  }
  // On a repeat rescue Mimo leaves through the gate before going after the lizard.
  if(step===-2){
-  if(!gate.open&&hauler.y<gate.y)return;
-  const {x,y}=sanctuaryHaulRoute[2];
-  const dx=x-hauler.x,dy=y-hauler.y,distance=Math.hypot(dx,dy);
-  if(distance>1)moveCreatureToward(hauler,dx,dy,distance,elapsed);
-  else hauler.calicoHaulStep=-1;
+  if(!gate.open&&hauler.y<gate.y){calicoHaulDetours.delete(hauler);return;}
+  const target=sanctuaryHaulRoute[2];
+  if(Math.hypot(target.x-hauler.x,target.y-hauler.y)>1)moveCalicoHauler(hauler,target,now,elapsed,false);
+  else{hauler.calicoHaulStep=-1;calicoHaulDetours.delete(hauler);}
   return;
  }
  const target=step===-1?lizard:sanctuaryHaulRoute[step];
@@ -498,9 +497,10 @@ function updateCalicoRescue(now,elapsed){
   return;
  }
  const crossing=step===sanctuaryHaulRoute.length-1;
- if(crossing&&!gate.open&&hauler.y>=gate.y)return;
+ if(crossing&&!gate.open&&hauler.y>=gate.y){calicoHaulDetours.delete(hauler);return;}
  if(distance>1){
-  const moved=step===0?moveCalicoHauler(hauler,target,now,elapsed):moveCreatureToward(hauler,dx,dy,distance,elapsed);
+  // Keep the crossing aligned with the gate. Detour around obstacles on the open path.
+  const moved=moveCalicoHauler(hauler,target,now,elapsed,!crossing);
   if(moved)Object.assign(lizard,{x:hauler.x,y:hauler.y});
   return;
  }
@@ -514,10 +514,16 @@ function updateCalicoRescue(now,elapsed){
   return;
  }
  const {x,y}=sanctuaryFeeder;
- if(crossesWall(floor,hauler.x,hauler.y,x,y)||!canWalkStep(lizard,x,y))return;
+ if(crossesWall(floor,hauler.x,hauler.y,x,y)||!canWalkStep(lizard,x,y)){
+  const route=calicoHaulDetours.get(hauler);
+  if(route)route.blocked=true;
+  else calicoHaulDetours.set(hauler,{step,x:target.x,y:target.y,retryAt:0,blocked:true});
+  return;
+ }
  Object.assign(lizard,{x,y,calicoRecovered:true,calicoWakeAt:now+6500});
  delete lizard.calicoCargo;
  delete hauler.calicoHaulStep;
+ calicoHaulDetours.delete(hauler);
  clearCreatureAggression(lizard);
  saveBank(true);
  report('Lagarto devolvido. Feche o portão e use E no comedouro quando ele acordar.','蜥蜴已回到围场。关门后，等它醒来，在食槽旁按 E。');
