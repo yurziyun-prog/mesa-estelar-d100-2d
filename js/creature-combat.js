@@ -379,6 +379,8 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
    if(target)return {target};
  }
  if(!neutral||!creatureIsOrganic(attacker)||(attacker.hunger??100)>30)return null;
+ // A returned lizard waits for the keeper's ration. Threat response still takes priority.
+ if(calicoLizardAwaitsFeeding(attacker))return null;
 
  const fruit=closestCreatureTarget(attacker,floor.props.filter(prop=>
    prop.type==='fruitTree'&&prop.harvestDay!==worldDay()),floor,160);

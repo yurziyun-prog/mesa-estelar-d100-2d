@@ -269,6 +269,11 @@ function insideCalicoRockPen(entity){
  return entity.y<sanctuaryRockGate.y&&pointInArchitectArea(sanctuaryRockPen,entity.x,entity.y);
 }
 
+function calicoLizardAwaitsFeeding(actor){
+ return actor.id===CALICO_LIZARD&&actor.sceneId===CALICO_SANCTUARY&&actor.floor===0&&
+  actor.calicoRecovered&&!actor.calicoFed&&insideCalicoRockPen(actor);
+}
+
 function calicoEmitterEquipped(actor){
  return actor.equipment?.hand===sanctuaryPulse||actor.equipment?.leftHand===sanctuaryPulse;
 }
