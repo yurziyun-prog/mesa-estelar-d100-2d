@@ -54,7 +54,7 @@ function setMode(mode) {
   if(guestPage)mode='player';
   else if(personalWorkshop)mode='architect';
   const priorMode=state.mode;
-  if(mode!==priorMode){gmCreatureAttack=null;gmCreatureOrder=null;setGmRosterPlacement();}
+  if(mode!==priorMode){gmCreatureAttack=null;gmCreatureOrder=null;}
   if(priorMode==='gm'&&mode!=='gm'&&gmRestoreArmed)toggleGmRestore();
   if(mode!==priorMode&&typeof clearTransientStairClimbs==='function')clearTransientStairClimbs(state.entities);
   if(state.scenes && state.activeSceneId){
@@ -95,8 +95,8 @@ function setMode(mode) {
   document.getElementById('gmSceneControls').classList.toggle('hidden', mode !== 'gm');
 
   const hud = document.getElementById('hudStatus');
+  setGmRosterPlacement();
   if (mode === 'architect') hud.textContent = 'Modo Arquiteto • Paredes retas alinhadas • Porta/Janela abre vão na parede • R: Rotacionar';
-  if (mode === 'gm') hud.textContent = 'Modo Mestre • Escolha personagens prontos ou marque existentes e clique em Colocar • Arraste no mapa';
   if (mode === 'player') hud.textContent = 'Modo Jogador • WASD/Setas: Mover • E ou Clique próximo: Portas, baús e escadas';
 
   refreshSceneSelect();
