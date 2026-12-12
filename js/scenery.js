@@ -403,19 +403,32 @@ function lightFromLowerStairs(floor){
 const darknessLayer=document.createElement('canvas');
 
 function drawNightLighting(floor,interior,darkness){
- if(!darkness){renderSceneryLights(floor,interior,true);return;}
+ const daylight=!darkness;
+ const emitters=visibleSceneryLights(floor,daylight);
+ if(daylight){
+   renderSceneryLights(floor,interior,emitters,true);
+   return;
+ }
+ const tint=`rgba(8,15,35,${darkness})`;
+ // Without visible emitters, roofs have no light to mask and the tint is uniform.
+ if(!emitters.length){
+   ctx.save();
+   ctx.fillStyle=tint;
+   ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.restore();
+   return;
+ }
  if(darknessLayer.width!==canvas.width||darknessLayer.height!==canvas.height){
    darknessLayer.width=canvas.width;darknessLayer.height=canvas.height;
  }
  const sceneContext=ctx;
  const shade=darknessLayer.getContext('2d');
- const tint=`rgba(8,15,35,${darkness})`;
  shade.clearRect(0,0,canvas.width,canvas.height);
  shade.fillStyle=tint;
  shade.fillRect(0,0,canvas.width,canvas.height);
  ctx=shade;
  try{
-   renderSceneryLights(floor,interior);
+   renderSceneryLights(floor,interior,emitters);
    shade.save();
    shade.translate(state.camera.x,state.camera.y);
    shade.scale(state.camera.zoom,state.camera.zoom);
@@ -432,8 +445,8 @@ function drawNightLighting(floor,interior,darkness){
  ctx.drawImage(darknessLayer,0,0);
 }
 
-function renderSceneryLights(floor,interior,daylight=false){
- if(!floor)return;
+function visibleSceneryLights(floor,daylight){
+ if(!floor)return [];
  const actorLights=state.entities.filter(ent=>ent.sceneId===state.activeSceneId&&ent.floor===state.currentFloor&&
    ent.hp>0&&['head','wrist','hand','leftHand'].some(slot=>equipmentLightOn(ent,slot)))
    .map(prop=>{
@@ -442,12 +455,15 @@ function renderSceneryLights(floor,interior,daylight=false){
    });
  const emitters=daylight?actorLights.filter(light=>light.cone!==null):
   [...floor.props.map(sceneryEmitter).filter(Boolean),...lightFromLowerStairs(floor),...actorLights];
+ return emitters.filter(({prop,radius})=>sceneryLightInView(prop,radius));
+}
+
+function renderSceneryLights(floor,interior,emitters,daylight=false){
  if(!emitters.length)return;
  let walls;
  ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
  ctx.globalCompositeOperation=daylight?'screen':'destination-out';
  for(const {prop,radius,strength=1,fire,cone=null} of emitters){
-   if(!sceneryLightInView(prop,radius))continue;
    const x=prop.x,y=prop.y,r=radius*(prop.scale||1);
    if(interior&&!connectedCaves(floor,interior).some(c=>insideCave(c,x,y)))continue;
    const cave=(floor.caves||[]).find(c=>insideCave(c,x,y));
