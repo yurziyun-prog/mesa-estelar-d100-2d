@@ -369,6 +369,9 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
        neutral&&threat.type==='pc'&&creatureHasNearbyCompanion(threat,players));
      return {target:threat,flee};
    }
+   // A neutral creature keeps its attention on the provocation while the
+   // threat is still eligible. The caller can follow its last seen position.
+   if(neutral)return null;
  }
  if(attacker.attitude==='Hostil'){
    const candidates=players.filter(player=>!tokenIsProne(player)&&creatureAttackLevelAllowed(attacker,player));
