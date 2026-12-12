@@ -224,7 +224,7 @@
       flex-shrink: 0;
     }
 
-    #calicoObjective {
+    #calicoObjective, #cloudTravelStatus {
       flex-shrink: 0;
       margin: 0;
       padding: 6px 12px;
@@ -233,6 +233,12 @@
       color: #eef0d7;
       font-size: 13px;
       line-height: 1.4;
+    }
+
+    #cloudTravelStatus {
+      border-color: #80b7ef;
+      background: #1d2b3d;
+      color: #ecf4ff;
     }
 
     .stat-grid {

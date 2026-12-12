@@ -1196,7 +1196,7 @@ function watchCloudLiveScene(cloud,id,sceneId){
 }
 
 function stopCloudCampaign(){
- cloudGuestTravel=null;
+ clearCloudGuestTravel();
  clearCloudActionFeedback();
  guestAppearanceKey=null;
  stopCloudActions?.();stopCloudActions=null;
@@ -1561,8 +1561,26 @@ function cloudGuestMapPending(actor=activeActor()){
  return Boolean(position?.sceneId&&position.sceneId!==actor.sceneId);
 }
 
+function showCloudTravelStatus(message){
+ const status=document.getElementById('cloudTravelStatus');
+ if(status.textContent!==message)status.textContent=message;
+ if(status.hidden!==!message){
+  status.hidden=!message;
+  resizeCanvas();
+ }
+}
+
+function clearCloudGuestTravel(){
+ if(!cloudGuestTravel)return;
+ cloudGuestTravel=null;
+ showCloudTravelStatus('');
+}
+
 function tickCloudGuestTravel(actor){
- if(!cloudGuestMapPending(actor))return false;
+ if(!cloudGuestMapPending(actor)){
+  clearCloudGuestTravel();
+  return false;
+ }
  const {sceneId}=cloudKnownPositions.get(actor.id),id=cloudCampaign.id;
  if(cloudGuestTravel?.actor!==actor||cloudGuestTravel.sceneId!==sceneId){
   cloudGuestTravel={actor,sceneId,loading:false,retryAt:0};
@@ -1571,9 +1589,10 @@ function tickCloudGuestTravel(actor){
  const travel=cloudGuestTravel;
  if(travel.loading||performance.now()<travel.retryAt)return true;
  travel.loading=true;
+ showCloudTravelStatus(sessionLabel('Carregando o mapa de destino…','正在加载目的地地图…'));
  connectCloudCampaign().then(cloud=>loadCloudGuestDestination(cloud,id,travel)).catch(()=>{
-  if(cloudGuestTravel===travel)document.getElementById('campaignSyncStatus').textContent=
-   cloudCampaignText('Aguardando o mapa de destino…','正在等待目的地地图…');
+  if(cloudGuestTravel===travel)
+   showCloudTravelStatus(sessionLabel('Mapa de destino indisponível. Tentando novamente…','目的地地图暂不可用，正在重试…'));
  }).finally(()=>{
   travel.loading=false;
   travel.retryAt=performance.now()+2000;
@@ -1593,13 +1612,16 @@ async function readCloudSceneSnapshot(sceneData,sceneId){
 
 async function loadCloudGuestDestination(cloud,id,travel){
  const {sceneId,actor}=travel;
+ const isCurrent=()=>cloudGuestTravel===travel&&cloudCampaign.active&&cloudCampaign.id===id&&
+  activeActor()===actor&&cloudKnownPositions.get(actor.id)?.sceneId===sceneId;
+ if(!isCurrent())return;
  const doc=await cloud.store.getDocFromServer(cloudCampaignRef(cloud,id,'scenes',sceneId));
+ if(!isCurrent())return;
  const sceneData=doc.data();
  const snapshot=await readCloudSceneSnapshot(sceneData,sceneId);
  // Position and character updates keep arriving while the next map loads.
+ if(!isCurrent())return;
  const position=cloudKnownPositions.get(actor.id);
- if(cloudGuestTravel!==travel||!cloudCampaign.active||cloudCampaign.id!==id||
-    activeActor()!==actor||position?.sceneId!==sceneId)return;
  if(!snapshot.scene.floors[position.floor])throw Error('invalid-destination');
  for(const key of ['worldDay','worldCalendarEpoch','daylightMinute','timeOfDay'])snapshot[key]=state[key];
  const others=hydrateCloudSceneActors(snapshot.entities.filter(ent=>ent?.id&&ent.id!==actor.id),sceneId,snapshot.scene,actor.id);
@@ -1611,7 +1633,7 @@ async function loadCloudGuestDestination(cloud,id,travel){
  releaseMapKeys();
  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
  clearCloudActionFeedback();
- cloudGuestTravel=null;
+ clearCloudGuestTravel();
  Object.assign(cloudCampaign,{committed:{...cloudCampaignPosition(actor),floor:actor.floor},transition:null,
   nextWrite:0,stairs:sceneData.stairs||null,liveScene:null});
  applyCloudCampaignWeather(snapshot.scene,sceneId);
