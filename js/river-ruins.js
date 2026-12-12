@@ -383,11 +383,31 @@ function drawRiverRuinsClues(g,scene,actor){
    g.strokeStyle=sprung?'#262821':slab?'#57594b':'#849288';g.lineWidth=1.5;
    g.beginPath();g.moveTo(-7,-3);g.lineTo(-1,-1);g.lineTo(-3,4);g.lineTo(6,5);g.stroke();
    if(!slab){g.fillStyle=sprung?'#484c40':'#7ba79a';g.fillRect(4,-4,4,2);}
-   if(spotted&&!sprung){
-    g.strokeStyle='#edc56c';g.setLineDash([3,3]);
-    g.beginPath();g.arc(0,0,clue.radius,0,Math.PI*2);g.stroke();
-   }
+   if(spotted)drawRiverTrapWarning(g,clue.radius,sprung);
   }
   g.restore();
  }
+}
+
+function drawRiverTrapWarning(g,radius,sprung){
+ const zoom=state.camera.zoom;
+ if(!sprung){
+  // Keep the hazard outline in world units so it shows the contact radius.
+  g.beginPath();g.arc(0,0,radius,0,Math.PI*2);
+  g.strokeStyle='#1d211c';g.lineWidth=3.5/zoom;g.stroke();
+  g.setLineDash([4/zoom,3/zoom]);
+  g.strokeStyle='#ffdb82';g.lineWidth=1.5/zoom;g.stroke();
+  g.setLineDash([]);
+ }
+ // Keep the status readable when the player zooms out.
+ g.translate(0,-radius-11/zoom);g.scale(1/zoom,1/zoom);
+ g.fillStyle='#192420';g.strokeStyle=sprung?'#afc4bb':'#ffdb82';g.lineWidth=1.5;
+ g.beginPath();
+ if(sprung)g.arc(0,0,8,0,Math.PI*2);
+ else{g.moveTo(0,-9);g.lineTo(9,7);g.lineTo(-9,7);g.closePath();}
+ g.fill();g.stroke();
+ g.lineWidth=1.8;g.lineCap='round';g.beginPath();
+ if(sprung){g.moveTo(-3.5,0);g.lineTo(-1,2.5);g.lineTo(4,-2.5);}
+ else{g.moveTo(0,-3);g.lineTo(0,1);g.moveTo(0,4);g.lineTo(0,4.2);}
+ g.stroke();
 }
