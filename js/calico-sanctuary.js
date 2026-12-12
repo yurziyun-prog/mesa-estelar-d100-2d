@@ -273,6 +273,21 @@ function calicoEmitterEquipped(actor){
  return actor.equipment?.hand===sanctuaryPulse||actor.equipment?.leftHand===sanctuaryPulse;
 }
 
+function calicoHaulGuidance(hauler,gate){
+ const step=hauler.calicoHaulStep;
+ const blocked=guestPage&&!cloudPractice?hauler.calicoRouteBlocked:calicoHaulDetours.get(hauler)?.blocked;
+ if(step===-2&&!gate.open&&hauler.y<gate.y)
+  return sessionLabel('Abra o portão rochoso para o Mimo sair do recinto.','打开岩地围场门，让米莫出去。');
+ if(step<0){
+  if(blocked)return sessionLabel('Libere o caminho do Mimo até o lagarto adormecido.','请让出米莫前往熟睡蜥蜴的通道。');
+  return sessionLabel('Mimo está indo buscar o lagarto. Deixe o caminho livre.','米莫正在去接蜥蜴。请让出通道。');
+ }
+ if(blocked)
+  return sessionLabel('Mimo está com o caminho bloqueado. Libere a rota e o espaço junto ao comedouro.','米莫的路线被堵住了。请让出通道和食槽旁的空间。');
+ if(!gate.open)return sessionLabel('Abra o portão rochoso e deixe a passagem livre para o Mimo.','打开岩地围场门，为米莫让出通道。');
+ return sessionLabel('Deixe o caminho livre para o Mimo levar o lagarto ao recinto.','让出通道，让米莫把蜥蜴送回围场。');
+}
+
 function calicoObjectiveText(actor,floor){
  const remaining=calicoSurveyStops.filter(point=>!actor.calicoSurvey?.includes(point.id));
  const survey=sessionLabel('Ronda','巡查')+' '+(calicoSurveyStops.length-remaining.length)+'/'+calicoSurveyStops.length;
@@ -286,13 +301,7 @@ function calicoObjectiveText(actor,floor){
    if(lizard.sleepPose)return guide('Espere o lagarto acordar.','等蜥蜴醒来。');
    return guide('Use E no comedouro para o Mimo servir a ração.','在食槽旁按 E，让米莫喂食。');
   }
-  if(hauler.calicoHaulStep!=null){
-   const blocked=guestPage&&!cloudPractice?hauler.calicoRouteBlocked:calicoHaulDetours.get(hauler)?.blocked;
-   if(blocked)
-    return guide('Mimo está com o caminho bloqueado. Libere a rota e o espaço junto ao comedouro.','米莫的路线被堵住了。请让出通道和食槽旁的空间。');
-   if(!gate.open)return guide('Abra o portão rochoso e deixe a passagem livre para o Mimo.','打开岩地围场门，为米莫让出通道。');
-   return guide('Deixe o caminho livre para o Mimo levar o lagarto ao recinto.','让出通道，让米莫把蜥蜴送回围场。');
-  }
+  if(hauler.calicoHaulStep!=null)return survey+' · '+calicoHaulGuidance(hauler,gate);
   if(lizard.sleepPose==='calicoSedated')
    return guide('Use E perto do Mimo para ele buscar o lagarto adormecido.','在米莫旁按 E，让它去接睡着的蜥蜴。');
  }
@@ -377,15 +386,20 @@ function interactCalicoCare(actor,near,floor){
  // When the lizard has fled toward the station, interact with the closer target.
  if(calicoEmitterEquipped(actor)&&!lizard.sleepPose&&near(lizard,68)&&
     Math.hypot(actor.x-lizard.x,actor.y-lizard.y)<Math.hypot(actor.x-hauler.x,actor.y-hauler.y))return null;
- if(hauler.calicoHaulStep!=null)
-  return report('Mimo está em serviço. Deixe o caminho livre e abra o portão rochoso.','米莫正在执行任务。请让出通道并打开岩地围场门。');
+ if(hauler.calicoHaulStep!=null){
+  worldNotice(calicoHaulGuidance(hauler,gate));
+  return false;
+ }
  if(lizard.sleepPose!=='calicoSedated'||!Number.isFinite(lizard.calicoWakeAt)||lizard.calicoWakeAt<=Date.now())
   return report('Adormeça o lagarto com o emissor antes de chamar o Mimo.','请先用发射器让蜥蜴入睡，再呼叫米莫。');
  beginEdit();
- hauler.calicoHaulStep=insideCalicoRockPen(hauler)?-2:-1;
+ const leavesPen=insideCalicoRockPen(hauler);
+ hauler.calicoHaulStep=leavesPen?-2:-1;
  calicoHaulDetours.delete(hauler);
  finishEdit();saveBank(true);
- worldNotice(sessionLabel('Mimo foi buscar o lagarto. Abra o portão do recinto rochoso.','米莫去接蜥蜴了。请打开岩地围场门。'));
+ worldNotice(leavesPen&&!gate.open?
+  calicoHaulGuidance(hauler,gate):
+  sessionLabel('Mimo foi buscar o lagarto. Deixe o caminho livre.','米莫去接蜥蜴了。请让出通道。'));
  return true;
 }
 
