@@ -192,11 +192,11 @@ function interactCalicoSanctuary(actor){
   return false;
  }
  const point=sanctuaryPoints.find(entry=>near(entry,29));
- const care=point?.id==='service'?null:interactCalicoCare(actor,near,floor);
- if(care!==null)return care;
- const recovery=sedateCalicoLizard(actor,floor);
- if(recovery!==null)return recovery;
- if(!point)return null;
+ // Reading a nearby sign takes priority over handling animals in its vicinity.
+ if(!point){
+  const care=interactCalicoCare(actor,near,floor);
+  return care??sedateCalicoLizard(actor,floor);
+ }
  const done=actor.calicoSurvey||[];
  if(point.id==='reception'){
   const text=done.length===3?
