@@ -545,10 +545,16 @@ function updateCalicoRescue(now,elapsed){
 
 function drawSanctuaryPulse(g){
  g.save();
- avatarShape(g,'#6e8887',[[-4,7],[-5,1],[-3,-2],[-3,-10],[3,-10],[4,-1],[2,4],[2,7]]);
- avatarShape(g,'#c6ddd4',[[-5,-9],[-4,-13],[4,-13],[5,-9],[3,-5],[-3,-5]]);
- g.fillStyle='#73ecd7';g.fillRect(-3,-10,6,2);
- g.fillStyle='#dfb573';g.fillRect(-1,1,3,2);
+ g.lineJoin='round';
+ // Recessed amber capsule between the two padded arms of the emitter.
+ avatarShape(g,'#366965',[[-9,-9],[-5,-10],[-4,-6],[4,-6],[5,-10],[9,-9],[8,-1],[5,2],[-5,2],[-8,-1]]);
+ g.fillStyle='#f0bd69';g.beginPath();g.roundRect(-3.5,-8,7,5,2);g.fill();
+ g.fillStyle='#fff0c0';g.fillRect(-2,-7,4,1);
+ avatarShape(g,'#bdd6cb',[[-7,-1],[-4,-3],[4,-3],[7,-1],[5,3],[3,4],[3,9],[-3,9],[-4,4],[-6,3]]);
+ g.fillStyle='#415759';g.fillRect(-2.5,3,5,5);
+ g.fillStyle='#6b8581';g.fillRect(-1.5,4,3,1);g.fillRect(-1.5,6,3,1);
+ g.fillStyle='#254349';g.fillRect(-3,-1.5,6,3);
+ g.fillStyle='#98eee1';g.fillRect(-1.8,-.7,3.6,1.3);
  g.restore();
 }
 
