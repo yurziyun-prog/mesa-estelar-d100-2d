@@ -1567,10 +1567,7 @@ function cloudGuestMapPending(actor=activeActor()){
 function showCloudTravelStatus(message){
  const status=document.getElementById('cloudTravelStatus');
  if(status.textContent!==message)status.textContent=message;
- if(status.hidden!==!message){
-  status.hidden=!message;
-  resizeCanvas();
- }
+ status.hidden=!message;
 }
 
 function clearCloudGuestTravel(){

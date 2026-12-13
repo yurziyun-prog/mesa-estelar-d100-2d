@@ -236,6 +236,14 @@
     }
 
     #cloudTravelStatus {
+      position: absolute;
+      inset: 10px 12px auto;
+      width: fit-content;
+      max-width: calc(100% - 24px);
+      margin-inline: auto;
+      z-index: 1;
+      pointer-events: none;
+      border-radius: 4px;
       border-color: #80b7ef;
       background: #1d2b3d;
       color: #ecf4ff;
