@@ -344,9 +344,10 @@ function setupInputs() {
     if(event.pointerType!=='touch'||!event.isPrimary||state.activeSceneId!==RIVER_RUINS)return;
     const rect=canvas.getBoundingClientRect();
     const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
-    if(!riverClueAt(wx,wy))return;
+    const clue=riverClueAt(wx,wy,true);
+    if(!clue)return;
     event.preventDefault();
-    riverTouch={id:event.pointerId,x:event.clientX,y:event.clientY,wx,wy,actor:activeActor()};
+    riverTouch={id:event.pointerId,x:event.clientX,y:event.clientY,wx:clue.x,wy:clue.y,actor:activeActor()};
   });
   const cancelRiverTouch=event=>{
     if(riverTouch?.id===event.pointerId)riverTouch=null;
@@ -382,7 +383,7 @@ function setupInputs() {
     if (e.button === 2) {
       if(openHenMenu(sx,sy,e.clientX,e.clientY))return;
       const {wx,wy}=screenToWorld(sx,sy);
-      const clue=riverClueAt(wx,wy);
+      const clue=riverClueAt(wx,wy,true);
       if(guestPage&&!clue){isPanning=true;return;}
       if(!clue){
         if(state.mode==='gm'&&openGmLockAt(sx,sy))return;
@@ -509,8 +510,11 @@ function setupInputs() {
     if(e.button===2&&swimRightClick){
       const pending=swimRightClick;
       swimRightClick=null;
-      if(!pending.moved&&pending.actor===activeActor()&&!investigateRiverClue(wx,wy))
-        trySwimmingTest(pending.actor,{x:wx,y:wy});
+      if(!pending.moved&&pending.actor===activeActor()){
+        const clue=riverClueAt(wx,wy,true);
+        if(clue)investigateRiverClue(clue.x,clue.y);
+        else trySwimmingTest(pending.actor,{x:wx,y:wy});
+      }
     }
     if (isDragging && state.mode === 'architect') {
       architectShiftHeld=e.shiftKey;

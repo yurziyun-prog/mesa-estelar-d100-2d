@@ -191,10 +191,20 @@ function mergeRiverProgress(actor,progress){
  if(progress.oriented===true)actor.riverChartOriented=true;
 }
 
-function riverClueAt(x,y){
+function riverTrapBadgeOffset(radius,zoom){
+ return radius+11/zoom;
+}
+
+function riverClueAt(x,y,includeTrapBadges=false){
  if(state.activeSceneId!==RIVER_RUINS||state.currentFloor!==0)return null;
  const actor=activeActor();
  if(actor?.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||mesaPreviewActor)return null;
+ if(includeTrapBadges){
+  const {zoom}=state.camera;
+  const markedTrap=riverRuinsTraps.find(trap=>actor.investigationEvidence?.includes(trap.id)&&
+   Math.hypot(x-trap.x,y-trap.y+riverTrapBadgeOffset(trap.radius,zoom))*zoom<=12);
+  if(markedTrap)return markedTrap;
+ }
  return riverRuinsClues.find(point=>Math.hypot(x-point.x,y-point.y)<=19);
 }
 
@@ -414,7 +424,7 @@ function drawRiverTrapWarning(g,radius,sprung){
   g.setLineDash([]);
  }
  // Keep the status readable when the player zooms out.
- g.translate(0,-radius-11/zoom);g.scale(1/zoom,1/zoom);
+ g.translate(0,-riverTrapBadgeOffset(radius,zoom));g.scale(1/zoom,1/zoom);
  g.fillStyle='#192420';g.strokeStyle=sprung?'#afc4bb':'#ffdb82';g.lineWidth=1.5;
  g.beginPath();
  if(sprung)g.arc(0,0,8,0,Math.PI*2);
