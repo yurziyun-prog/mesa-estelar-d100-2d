@@ -628,7 +628,8 @@ function watchCloudWorldActions(cloud,id){
    }
    if(!cloudActionFeedback&&result.notice&&resultAt&&resultKey!==lastNotified&&Date.now()-resultAt<15000){
     lastNotified=resultKey;
-    worldNotice(result.notice);
+    const localized=result.riverClueRoll&&riverClueRollNotice(result.riverClueRoll,touchPointer.matches);
+    worldNotice(localized||result.notice);
    }
   },()=>{});
   return;
@@ -953,6 +954,7 @@ async function processCloudWorldAction(cloud,id,ref){
   result={nonce,notice:peer.notice||'',changes,
    ...(calicoSurvey?{calicoSurvey}:{inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor)}),
    ...(riverProgress?{riverProgress}:{}),
+   ...(peer.riverClueRoll?{riverClueRoll:peer.riverClueRoll}:{}),
    ...(inspection&&typeof data?.riverNorth==='string'?{riverChartAnswer:true}:{}),
    ...(noticeOnly?{noticeOnly:true}:{}),
    ...(stowed?{stowed}:{}),
@@ -1005,6 +1007,7 @@ async function processCloudWorldAction(cloud,id,ref){
   tx.set(resultRef,{nonce,notice:result.notice,
    ...(result.calicoSurvey?{calicoSurvey:result.calicoSurvey}:{inventory:result.inventory,inventoryCells:result.inventoryCells}),
    ...(result.riverProgress?{riverProgress:result.riverProgress}:{}),
+   ...(result.riverClueRoll?{riverClueRoll:result.riverClueRoll}:{}),
    ...(result.riverChartAnswer?{riverChartAnswer:true}:{}),
    ...(result.noticeOnly?{noticeOnly:true}:{}),
    ...(result.stowed?{stowed:result.stowed}:{}),

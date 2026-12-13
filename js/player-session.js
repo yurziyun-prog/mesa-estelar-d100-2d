@@ -241,7 +241,7 @@ function performPlayerCommand(peer,action,data){
    if(Number.isFinite(data.x)&&Number.isFinite(data.y)){
     if(action==='push')pushMapTarget(actor,floor,data.x,data.y);
     if(action==='inspect'){
-     peer.riverInvestigation=investigateRiverClue(data.x,data.y);
+     peer.riverInvestigation=investigateRiverClue(data.x,data.y,false,result=>{peer.riverClueRoll=result;});
      if(!peer.riverInvestigation)inspectOrDamage(actor,floor,data.x,data.y,'inspect');
     }
     if(action==='trim'||action==='dig')digGround(actor,floor,data.x,data.y,action);

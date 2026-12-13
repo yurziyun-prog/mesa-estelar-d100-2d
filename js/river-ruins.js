@@ -222,7 +222,24 @@ function riverEvidenceSkill(actor,clue){
  return specialty?.total>investigation.total?specialty:investigation;
 }
 
-function investigateRiverClue(x,y,tap=false){
+function riverClueHint(clue,tap){
+ const hint=sessionLabel(clue.hint,clue.hintZh);
+ if(clue!==riverTreasureSite)return hint;
+ return hint+' '+(tap?
+  sessionLabel('Aproxime-se e toque em Interagir para escavar.','靠近后点按“互动”进行挖掘。'):
+  sessionLabel('Aproxime-se e pressione E para escavar.','靠近后按 E 挖掘。'));
+}
+
+function riverClueRollNotice({clueId,skill,roll,target},tap){
+ const clue=riverRuinsClues.find(point=>point.id===clueId);
+ if(!clue||typeof skill!=='string'||!Number.isFinite(roll)||!Number.isFinite(target))return '';
+ const label=sessionLabel(clue.pt,clue.zh);
+ const feedback=roll<=target?riverClueHint(clue,tap):
+  sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。');
+ return label+' · '+mesaSkillLabel(skill)+' '+roll+'/'+target+' · '+feedback;
+}
+
+function investigateRiverClue(x,y,tap=false,onRoll=null){
  const clue=riverClueAt(x,y);
  if(!clue)return false;
  const actor=activeActor();
@@ -239,10 +256,6 @@ function investigateRiverClue(x,y,tap=false){
   worldNotice(message);
   if(tap&&!online)say(actor,message);
  };
- let hint=sessionLabel(clue.hint,clue.hintZh);
- if(clue===riverTreasureSite)hint+=' '+(tap?
-  sessionLabel('Aproxime-se e toque em Interagir para escavar.','靠近后点按“互动”进行挖掘。'):
-  sessionLabel('Aproxime-se e pressione E para escavar.','靠近后按 E 挖掘。'));
  if(Math.hypot(actor.x-clue.x,actor.y-clue.y)>65||crossesWall(floor,actor.x,actor.y,clue.x,clue.y)){
   report(sessionLabel('Aproxime-se do vestígio por um caminho livre.','请从没有障碍的方向接近线索。'));
   return true;
@@ -251,7 +264,6 @@ function investigateRiverClue(x,y,tap=false){
   report(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'));
   return true;
  }
- const label=sessionLabel(clue.pt,clue.zh);
  if(clue===riverTreasureSite){
   if(getScene().riverTreasureRecovered){
    report(sessionLabel('O esconderijo já foi escavado.','这个藏匿点已经挖掘过了。'));
@@ -263,20 +275,19 @@ function investigateRiverClue(x,y,tap=false){
   }
  }
  if(known){
-  report(label+' · '+hint);
+  report(sessionLabel(clue.pt,clue.zh)+' · '+riverClueHint(clue,tap));
   return true;
  }
  const skill=riverEvidenceSkill(actor,clue),roll=d100Roll();
  publishSkillRoll(actor,skill,roll,skill.total);
- const check=label+' · '+mesaSkillLabel(skill.name)+' '+roll+'/'+skill.total+' · ';
- if(roll>skill.total){
-  report(check+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
-  return true;
+ const result={clueId:clue.id,skill:skill.name,roll,target:skill.total};
+ onRoll?.(result);
+ if(roll<=skill.total){
+  beginEdit();
+  actor.investigationEvidence=[...evidence,clue.id];
+  finishEdit();saveBank(true);
  }
- beginEdit();
- actor.investigationEvidence=[...evidence,clue.id];
- finishEdit();saveBank(true);
- report(check+hint);
+ report(riverClueRollNotice(result,tap));
  return true;
 }
 
