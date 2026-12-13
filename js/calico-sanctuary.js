@@ -209,14 +209,14 @@ function interactCalicoSanctuary(actor){
   const finished=calicoSurveyStops.every(stop=>actor.calicoSurvey?.includes(stop.id))&&calicoResident(CALICO_LIZARD)?.calicoFed;
   const message=finished?
    sessionLabel('Ronda e resgate registrados.','巡查和救援都已记录。'):
-   calicoObjectiveText(actor,floor);
+   calicoObjectiveText(actor,floor,true);
   say(keeper,message);
   worldNotice(keeper.name+' · '+message);
   return true;
  }
  if(near(sanctuaryCabinet,35)){
   if(actor.inventory.includes(sanctuaryPulse)){
-   worldNotice(sessionLabel('Equipe o emissor na mão e use E perto do lagarto.','请将发射器装备到手上，然后在蜥蜴附近按 E。'));
+   worldNotice(sessionLabel('Equipe o emissor na mão e interaja perto do lagarto.','请将发射器装备到手上，再到蜥蜴附近互动。'));
    return false;
   }
   beginEdit();
@@ -224,7 +224,7 @@ function interactCalicoSanctuary(actor){
   finishEdit();
   if(stored){saveBank(true);updateUI();}
   worldNotice(stored?
-   sessionLabel('Emissor de repouso recolhido. Equipe-o na mão e use E perto do lagarto.','已拾取休眠发射器。请将它装备到手上，然后在蜥蜴附近按 E。'):
+   sessionLabel('Emissor de repouso recolhido. Equipe-o na mão e interaja perto do lagarto.','已拾取休眠发射器。请将它装备到手上，再到蜥蜴附近互动。'):
    sessionLabel('Sem espaço na mochila.','背包已满。'));
   // The cabinet remains available to other players. Only this inventory changed.
   return false;
@@ -317,10 +317,12 @@ function calicoHaulGuidance(hauler,gate){
  return sessionLabel('Deixe o caminho livre para o Mimo levar o lagarto ao recinto.','让出通道，让米莫把蜥蜴送回围场。');
 }
 
-function calicoObjectiveText(actor,floor){
+function calicoObjectiveText(actor,floor,sharedNotice=false){
  const remaining=calicoSurveyStops.filter(point=>!actor.calicoSurvey?.includes(point.id));
  const survey=sessionLabel('Ronda','巡查')+' '+(calicoSurveyStops.length-remaining.length)+'/'+calicoSurveyStops.length;
  const guide=(pt,zh)=>survey+' · '+sessionLabel(pt,zh);
+ const interact=sharedNotice?sessionLabel('Interaja','互动'):
+  touchPointer.matches?sessionLabel('Toque em Interagir','点按“互动”'):sessionLabel('Pressione E','按 E');
  const hauler=calicoResident(CALICO_HAULER),lizard=calicoResident(CALICO_LIZARD),gate=calicoRockGate(floor);
  if(lizard?.calicoFed&&!remaining.length)
   return guide('Missão concluída. Lagarto devolvido e alimentado.','任务完成。蜥蜴已回到围场并吃了饲料。');
@@ -328,20 +330,20 @@ function calicoObjectiveText(actor,floor){
   if(lizard.calicoRecovered){
    if(gate.open)return guide('Feche o portão do recinto rochoso.','关闭岩地围场门。');
    if(lizard.sleepPose)return guide('Espere o lagarto acordar.','等蜥蜴醒来。');
-   return guide('Use E no comedouro para o Mimo servir a ração.','在食槽旁按 E，让米莫喂食。');
+   return guide(interact+' no comedouro para o Mimo servir a ração.','在食槽旁'+interact+'，让米莫喂食。');
   }
   if(hauler.calicoHaulStep!=null)return survey+' · '+calicoHaulGuidance(hauler,gate);
   if(lizard.sleepPose==='calicoSedated')
-   return guide('Use E perto do Mimo para ele buscar o lagarto adormecido.','在米莫旁按 E，让它去接睡着的蜥蜴。');
+   return guide(interact+' perto do Mimo para ele buscar o lagarto adormecido.','在米莫旁'+interact+'，让它去接睡着的蜥蜴。');
  }
  if(remaining.length){
   const next=remaining[0];
-  return guide('Use E junto à placa: '+next.pt+'.','在标牌旁按 E：'+next.zh+'。');
+  return guide(interact+' junto à placa: '+next.pt+'.','在标牌旁'+interact+'：'+next.zh+'。');
  }
  if(!lizard||lizard.hp<=0||!hauler||hauler.hp<=0||!gate)
   return guide('Peça ao Mestre para conferir o lagarto, o Mimo e o portão rochoso.','请主持人检查蜥蜴、米莫和岩地围场门。');
  if(calicoEmitterEquipped(actor))
-  return guide('Aproxime-se do Lagarto de Basalto e use E com o caminho livre.','靠近玄武岩蜥蜴，确保没有障碍后按 E。');
+  return guide('Aproxime-se do Lagarto de Basalto com o caminho livre. '+interact+'.','沿无障碍的路线靠近玄武岩蜥蜴，再'+interact+'。');
  if(actor.inventory.includes(sanctuaryPulse))
   return guide('Equipe o Emissor de repouso em uma das mãos.','将休眠发射器装备到任意一只手上。');
  // Published maps mask lock keys, so recognize the supply-room door by its location as well.
@@ -396,7 +398,7 @@ function interactCalicoCare(actor,near,floor){
   return report('O resgate precisa do Mimo, do lagarto vivo e do portão rochoso.','救援需要米莫、活着的蜥蜴和岩地围场门。');
  if(lizard.calicoRecovered){
   if(lizard.calicoFed)return report('Manejo concluído. O lagarto está de volta e recebeu a ração.','饲养任务完成。蜥蜴已回到围场并吃了饲料。');
-  if(!atFeeder)return report('Use E perto do comedouro para pedir a ração ao Mimo.','在食槽旁按 E，让米莫喂食。');
+  if(!atFeeder)return report('Interaja perto do comedouro para pedir a ração ao Mimo.','在食槽旁互动，让米莫喂食。');
   if(gate.open)return report('Feche o portão rochoso antes de alimentar o lagarto.','喂食前请关闭岩地围场门。');
   if(lizard.sleepPose)return report('Espere o lagarto acordar antes de servir a ração.','请等蜥蜴醒来后再喂食。');
   if(!insideCalicoRockPen(lizard)||
@@ -552,7 +554,7 @@ function updateCalicoRescue(now,elapsed){
   calicoHaulDetours.delete(hauler);
   if(hauler.calicoHaulStep===sanctuaryHaulRoute.length-1){
    saveBank(true);
-   if(!gate.open)report('Mimo espera pelo portão rochoso. Abra-o com E e deixe a passagem livre.','米莫在岩地围场门外等待。按 E 开门，并让出通道。');
+   if(!gate.open)report('Mimo espera pelo portão rochoso. Abra o portão e deixe a passagem livre.','米莫在岩地围场门外等待。请开门并让出通道。');
   }
   return;
  }
@@ -569,7 +571,7 @@ function updateCalicoRescue(now,elapsed){
  calicoHaulDetours.delete(hauler);
  clearCreatureAggression(lizard);
  saveBank(true);
- report('Lagarto devolvido. Feche o portão e use E no comedouro quando ele acordar.','蜥蜴已回到围场。关门后，等它醒来，在食槽旁按 E。');
+ report('Lagarto devolvido. Feche o portão e interaja com o comedouro quando ele acordar.','蜥蜴已回到围场。关门后，等它醒来，再与食槽互动。');
 }
 
 function drawSanctuaryPulse(g){
