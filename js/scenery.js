@@ -458,6 +458,33 @@ function visibleSceneryLights(floor,daylight){
  return emitters.filter(({prop,radius})=>sceneryLightInView(prop,radius));
 }
 
+const lightPathsByEmitter=new WeakMap();
+
+function sceneryLightPath(prop,radius,cone,walls){
+ const {x,y}=prop;
+ const cached=lightPathsByEmitter.get(prop);
+ if(cached?.x===x&&cached.y===y&&cached.radius===radius&&cached.cone===cone&&
+    cached.walls.length===walls.length&&walls.every((wall,index)=>{
+      const previous=cached.walls[index];
+      return wall.x1===previous.x1&&wall.y1===previous.y1&&wall.x2===previous.x2&&wall.y2===previous.y2;
+    }))return cached.path;
+
+ const path=new Path2D();
+ if(cone!==null)path.moveTo(x,y);
+ for(let i=0;i<96;i++){
+   const angle=cone===null?i*Math.PI/48:cone-.42+i*.84/95;
+   const dx=Math.cos(angle),dy=Math.sin(angle);
+   let distance=radius;
+   for(const wall of walls)distance=rayWallDistance(x,y,dx,dy,wall,distance);
+   if(i===0&&cone===null)path.moveTo(x+dx*distance,y+dy*distance);
+   else path.lineTo(x+dx*distance,y+dy*distance);
+ }
+ path.closePath();
+ // Copy the endpoints so edits to doors, walls and props invalidate the path immediately.
+ lightPathsByEmitter.set(prop,{x,y,radius,cone,path,walls:walls.map(({x1,y1,x2,y2})=>({x1,y1,x2,y2}))});
+ return path;
+}
+
 function renderSceneryLights(floor,interior,emitters,daylight=false){
  if(!emitters.length)return;
  let walls;
@@ -472,17 +499,7 @@ function renderSceneryLights(floor,interior,emitters,daylight=false){
    const nearby=walls.filter(wall=>wall.source!==prop&&distToSegment(x,y,wall.x1,wall.y1,wall.x2,wall.y2)<r);
    ctx.save();
    if(interior)clipCaveInterior(floor,interior);
-   ctx.beginPath();
-   if(cone!==null)ctx.moveTo(x,y);
-   for(let i=0;i<96;i++){
-     const angle=cone===null?i*Math.PI/48:cone-.42+i*.84/95;
-     const dx=Math.cos(angle),dy=Math.sin(angle);
-     let distance=r;
-     for(const wall of nearby)distance=rayWallDistance(x,y,dx,dy,wall,distance);
-     if(i===0&&cone===null)ctx.moveTo(x+dx*distance,y+dy*distance);
-     else ctx.lineTo(x+dx*distance,y+dy*distance);
-   }
-   ctx.closePath();ctx.clip();
+   ctx.clip(sceneryLightPath(prop,r,cone,nearby));
    const gradient=ctx.createRadialGradient(x,y,0,x,y,r);
    if(daylight){gradient.addColorStop(0,'#ffedc83d');gradient.addColorStop(1,'#fff0ba00');}
    else{
