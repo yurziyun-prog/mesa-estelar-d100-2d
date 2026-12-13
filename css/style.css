@@ -338,9 +338,32 @@
 .lock-dialog::backdrop{background:#060c18a8;}
 .lock-dialog h3{font-size:17px;margin-bottom:7px;color:#f3c677;}
 .lock-dialog p{font-size:12px;color:#aebed1;line-height:1.5;margin-bottom:10px;}
+#riverChartDialog {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: clamp(14px, 4vw, 20px);
+}
+#riverChartArt {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px 0 12px;
+}
+#riverChartDialog p{font-size:14px;}
+#riverChartDirections:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#riverChartDirections button,#riverChartClose{min-height:44px;}
+#riverChartDirections button:focus-visible,#riverChartClose:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 .lock-dialog #riverChartClues{margin-bottom:12px;border-top:1px solid #61768e;padding-top:8px;}
 #riverChartClues summary{cursor:pointer;min-height:36px;padding:8px 0;color:var(--gold);font-size:14px;}
-#riverChartClues dl{display:grid;gap:4px;padding-bottom:4px;font-size:13px;line-height:1.45;}
+#riverChartClues dl{display:grid;gap:4px;padding-bottom:4px;font-size:14px;line-height:1.45;}
 #riverChartClues dt{font-weight:600;}
 #riverChartClues dd{color:#aebed1;}
 #riverChartClues dd:not(:last-child){margin-bottom:6px;}
