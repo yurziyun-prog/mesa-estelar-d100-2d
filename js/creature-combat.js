@@ -285,10 +285,18 @@ const creatureBehaviour=new WeakMap();
 const creatureLastSeen=new WeakMap();
 const creatureHungerClock=new WeakMap();
 const creatureSearchTimeout=2500;
+const creaturePursuitRadius=300;
 
 function clearCreatureAggression(creature){
  creatureBehaviour.delete(creature);
  creatureLastSeen.delete(creature);
+}
+
+function rememberCreatureTarget(creature,target,floor,until){
+ const seen=creatureLastSeen.get(creature)||{};
+ seen.target=target;seen.x=target.x;seen.y=target.y;
+ seen.floor=floor;seen.attitude=creature.attitude;seen.until=until;
+ creatureLastSeen.set(creature,seen);
 }
 
 function noteCreatureAttacked(creature,attacker,damage=0){
@@ -300,6 +308,17 @@ function noteCreatureAttacked(creature,attacker,damage=0){
  const fleeUntil=creature.attitude==='Hostil'?0:injured?now+6500:
    (previous?.target===attacker?previous.fleeUntil:0);
  creatureBehaviour.set(creature,{target:attacker,provokedUntil:now+11000,fleeUntil});
+ if(fleeUntil>now){
+   creatureLastSeen.delete(creature);
+   return;
+ }
+ // The attacker can leave sight before the next autonomy update.
+ const floor=state.scenes[creature.sceneId]?.floors[creature.floor];
+ if(floor&&creatureAutonomyEnabled(creature)&&!creatureIsRooted(creature)&&creature.floor===attacker.floor&&
+    creatureAttackLevelAllowed(creature,attacker)&&
+    Math.hypot(attacker.x-creature.x,attacker.y-creature.y)<=creaturePursuitRadius&&
+    !creatureAttackLineBlocked(creature,attacker,floor))
+   rememberCreatureTarget(creature,attacker,floor,now+creatureSearchTimeout);
 }
 
 function creatureSpeciesKey(ent){
@@ -362,7 +381,7 @@ function chooseCreatureBehaviour(attacker,actors,players,floor,now){
     creatureAttackLevelAllowed(attacker,threat)){
    const distance=Math.hypot(threat.x-attacker.x,threat.y-attacker.y);
    const canRetreat=!creatureIsRooted(attacker)&&attacker.floor===threat.floor;
-   const maxDistance=canRetreat?300:creatureAttackReach(attacker);
+   const maxDistance=canRetreat?creaturePursuitRadius:creatureAttackReach(attacker);
    if(distance<=maxDistance&&!creatureAttackLineBlocked(attacker,threat,floor)){
      const frightened=attacker.attitude!=='Hostil'&&memory.fleeUntil>now;
      const flee=canRetreat&&(frightened||
@@ -413,7 +432,8 @@ function followLastSeenCreatureTarget(attacker,actors,players,floor,now,elapsed)
  const {target,x,y}=seen,dx=x-attacker.x,dy=y-attacker.y,distance=Math.hypot(dx,dy);
  if(now>=seen.until||distance<=4||seen.floor!==floor||seen.attitude!==attacker.attitude||
     tokenIsProne(target)||!actors.includes(target)||target.type==='pc'&&!players.includes(target)||
-    !creatureAttackLevelAllowed(attacker,target)){
+    !creatureAttackLevelAllowed(attacker,target)||
+    attacker.attitude==='Neutro'&&target.type==='pc'&&creatureHasNearbyCompanion(target,players)){
    creatureLastSeen.delete(attacker);
    return;
  }
@@ -502,10 +522,7 @@ function updateCreatureAutonomy(elapsed){
      const provoked=creatureBehaviour.get(attacker)?.provokedUntil??now;
      const searchUntil=hostile?now+creatureSearchTimeout:Math.min(provoked,now+creatureSearchTimeout);
      if(!rooted&&target?.floor===index&&!behaviour.flee&&!behaviour.hunt&&searchUntil>now){
-       const seen=creatureLastSeen.get(attacker)||{};
-       seen.target=target;seen.x=target.x;seen.y=target.y;
-       seen.floor=floor;seen.attitude=attacker.attitude;seen.until=searchUntil;
-       creatureLastSeen.set(attacker,seen);
+       rememberCreatureTarget(attacker,target,floor,searchUntil);
      }else creatureLastSeen.delete(attacker);
      if(behaviour.fruit)forageCreature(attacker,behaviour.fruit,elapsed);
      else if(behaviour.flee){
