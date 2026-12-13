@@ -628,7 +628,8 @@ function watchCloudWorldActions(cloud,id){
    }
    if(!cloudActionFeedback&&result.notice&&resultAt&&resultKey!==lastNotified&&Date.now()-resultAt<15000){
     lastNotified=resultKey;
-    const localized=result.riverClueRoll&&riverClueRollNotice(result.riverClueRoll,touchPointer.matches);
+    const localized=result.riverClueRoll?riverClueRollNotice(result.riverClueRoll,touchPointer.matches):
+     result.riverTrap&&riverTrapOutcomeNotice(result.riverTrap);
     worldNotice(localized||result.notice);
    }
   },()=>{});
@@ -847,7 +848,7 @@ async function processCloudRiverTrap(cloud,id,ref,nonce,actor){
   applyCloudRiverScene(view.scene,published);
   applyCloudRiverScene(view.scene,scene);
   if(view.scene.riverSprungTraps?.includes(trapId))
-   return report(sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。'),{id:trapId});
+   return report(riverTrapOutcomeNotice({id:trapId,spent:true}),{id:trapId,spent:true});
   outcome??=rollRiverTrap(actor,trap);
   const hpBefore=actor.hp,hp=Math.max(0,hpBefore-outcome.damage);
   const riverSprungTraps=[...(view.scene.riverSprungTraps||[]),trapId];
@@ -860,7 +861,7 @@ async function processCloudRiverTrap(cloud,id,ref,nonce,actor){
   if(liveToken)liveToken.hp=hp;
   tx.update(sceneRef,{snapshot,riverSprungTraps});
   tx.set(cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+RIVER_RUINS),{...live,riverSprungTraps});
-  report(outcome.notice,{id:trapId,hp});
+  report(outcome.notice,{...outcome.result,hp});
   return {riverSprungTraps,hpBefore,hp};
  });
  if(!triggered||cloudCampaign.id!==id)return;

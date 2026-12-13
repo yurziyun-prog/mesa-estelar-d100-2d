@@ -297,6 +297,22 @@ function riverTrapContact(actor,floor,sprung,id){
   !crossesWall(floor,actor.x,actor.y,point.x,point.y));
 }
 
+function riverTrapOutcomeNotice({id,damage,checks,spent}){
+ const trap=riverRuinsTraps.find(point=>point.id===id);
+ if(!trap)return '';
+ if(spent)return sessionLabel('O mecanismo já disparou.','这个机关已经触发过了。');
+ if(!Number.isFinite(damage)||!Array.isArray(checks)||!checks.length||
+    !checks.every(check=>typeof check?.skill==='string'&&Number.isFinite(check.roll)&&Number.isFinite(check.target)))return '';
+ const [dodge,resistance]=checks;
+ const evaded=dodge.roll<=dodge.target;
+ const resisted=resistance&&resistance.roll<=resistance.target;
+ const outcome=evaded?sessionLabel('Você escapou com Esquiva.','你通过闪避躲开了机关。'):
+  (resisted?sessionLabel('A resistência reduziu o dano. ','体质检定减轻了伤害。'):'')+
+  sessionLabel('Dano: ','伤害：')+damage+' PV';
+ const rolled=checks.map(({skill,roll,target})=>mesaSkillLabel(skill)+' '+roll+'/'+target).join(' · ');
+ return sessionLabel(trap.pt,trap.zh)+' · '+rolled+' · '+outcome;
+}
+
 function rollRiverTrap(actor,trap){
  const rolls=[];
  const check=(name,formula)=>{
@@ -307,11 +323,8 @@ function rollRiverTrap(actor,trap){
  const evaded=check('Esquiva','DES*2');
  const resisted=!evaded&&check('Resistência','CON*2');
  const damage=evaded?0:resisted?Math.floor(trap.damage/2):trap.damage;
- const outcome=evaded?sessionLabel('Você escapou com Esquiva.','你通过闪避躲开了机关。'):
-  (resisted?sessionLabel('A resistência reduziu o dano. ','体质检定减轻了伤害。'):'')+
-  sessionLabel('Dano: ','伤害：')+damage+' PV';
- const checks=rolls.map(({skill,roll})=>mesaSkillLabel(skill.name)+' '+roll+'/'+skill.total).join(' · ');
- return {damage,rolls,notice:sessionLabel(trap.pt,trap.zh)+' · '+checks+' · '+outcome};
+ const result={id:trap.id,damage,checks:rolls.map(({skill,roll})=>({skill:skill.name,roll,target:skill.total}))};
+ return {damage,rolls,result,notice:riverTrapOutcomeNotice(result)};
 }
 
 function triggerRiverTrap(actor,floor){
