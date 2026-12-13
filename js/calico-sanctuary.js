@@ -134,11 +134,49 @@ function expeditionLanding(actor,passage){
  return arrival?{arrival}:{notice:sessionLabel('A chegada está bloqueada.','通道出口被挡住了。')};
 }
 
+function calicoInteractionRange(actor,floor){
+ return (point,range)=>Math.hypot(actor.x-point.x,actor.y-point.y)<=range&&
+  !crossesWall(floor,actor.x,actor.y,point.x,point.y);
+}
+
+function calicoKeeperInReach(near){
+ const keeper=calicoResident(CALICO_KEEPER);
+ return keeper?.hp>0&&!tokenIsProne(keeper)&&near(keeper,36)?keeper:null;
+}
+
+function showCalicoSurveySign(actor,point){
+ const count=actor.calicoSurvey?.length??0;
+ if(point.id==='reception'){
+  worldNotice(count===3?
+   sessionLabel('Ronda concluída. O cartão abre o depósito de equipamentos.','巡查完毕。门卡可以打开设备仓库。'):
+   sessionLabel('Ronda de Calico: confira os dois recintos e a estação de manejo. Procure o cartão do depósito junto ao caminho.',
+    '卡利科巡查：检查两个围场和饲养站，并沿小路寻找设备仓库的门卡。'));
+  return;
+ }
+ const detail=point.id==='rocks'?
+  sessionLabel('O portão rochoso dá acesso ao comedouro do lagarto.','穿过岩地围场门就能到蜥蜴的食槽。'):
+  point.id==='marsh'?
+   sessionLabel('O recinto alagado é o habitat da mariposa cinza.','湿地围场是灰蛾的栖息地。'):
+   sessionLabel('O Mimo é o tratador do santuário. Ele recolhe o lagarto enquanto ele dorme.','米莫是保护区的饲养员，会趁蜥蜴睡着时把它接回来。');
+ worldNotice(sessionLabel('Ronda','巡查')+' '+count+'/3 · '+detail);
+}
+
+function rereadCalicoSurveySign(actor){
+ if(actor?.type!=='pc'||actor.sceneId!==CALICO_SANCTUARY||state.activeSceneId!==actor.sceneId||actor.floor!==0||
+    actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb||
+    liftRides.has(actor)||riddenDragon(actor))return false;
+ const near=calicoInteractionRange(actor,getScene().floors[0]);
+ if(calicoKeeperInReach(near)||near(sanctuaryCabinet,35))return false;
+ const point=sanctuaryPoints.find(entry=>near(entry,29));
+ if(!point||point.id!=='reception'&&!actor.calicoSurvey?.includes(point.id))return false;
+ showCalicoSurveySign(actor,point);
+ return true;
+}
+
 function interactCalicoSanctuary(actor){
  if(actor.type!=='pc'||actor.floor!==0||actor.sceneId!==state.activeSceneId)return null;
  const scene=getScene(),floor=scene.floors[0];
- const near=(point,range)=>Math.hypot(actor.x-point.x,actor.y-point.y)<=range&&
-  !crossesWall(floor,actor.x,actor.y,point.x,point.y);
+ const near=calicoInteractionRange(actor,floor);
  const passage=nearbyExpeditionPassage(actor,scene);
  if(passage){
   if(!localExpeditionActor(actor)){
@@ -166,8 +204,8 @@ function interactCalicoSanctuary(actor){
   return true;
  }
  if(actor.sceneId!==CALICO_SANCTUARY)return null;
- const keeper=calicoResident(CALICO_KEEPER);
- if(keeper?.hp>0&&!tokenIsProne(keeper)&&near(keeper,36)){
+ const keeper=calicoKeeperInReach(near);
+ if(keeper){
   const finished=calicoSurveyStops.every(stop=>actor.calicoSurvey?.includes(stop.id))&&calicoResident(CALICO_LIZARD)?.calicoFed;
   const message=finished?
    sessionLabel('Ronda e resgate registrados.','巡查和救援都已记录。'):
@@ -198,28 +236,14 @@ function interactCalicoSanctuary(actor){
   return care??sedateCalicoLizard(actor,floor);
  }
  const done=actor.calicoSurvey||[];
- if(point.id==='reception'){
-  const text=done.length===3?
-   sessionLabel('Ronda concluída. O cartão abre o depósito de equipamentos.','巡查完毕。门卡可以打开设备仓库。'):
-   sessionLabel('Ronda de Calico: confira os dois recintos e a estação de manejo. Procure o cartão do depósito junto ao caminho.',
-    '卡利科巡查：检查两个围场和饲养站，并沿小路寻找设备仓库的门卡。');
-  worldNotice(text);
-  return false;
- }
- const inspected=done.includes(point.id);
- if(!inspected){
+ const firstVisit=point.id!=='reception'&&!done.includes(point.id);
+ if(firstVisit){
   beginEdit();
   actor.calicoSurvey=[...done,point.id];
   finishEdit();saveBank(true);
  }
- const count=actor.calicoSurvey.length;
- const detail=point.id==='rocks'?
-  sessionLabel('O portão rochoso dá acesso ao comedouro do lagarto.','穿过岩地围场门就能到蜥蜴的食槽。'):
-  point.id==='marsh'?
-   sessionLabel('O recinto alagado é o habitat da mariposa cinza.','湿地围场是灰蛾的栖息地。'):
-   sessionLabel('O Mimo é o tratador do santuário. Ele recolhe o lagarto enquanto ele dorme.','米莫是保护区的饲养员，会趁蜥蜴睡着时把它接回来。');
- worldNotice(sessionLabel('Ronda','巡查')+' '+count+'/3 · '+detail);
- return !inspected;
+ showCalicoSurveySign(actor,point);
+ return firstVisit;
 }
 
 function sedateCalicoLizard(actor,floor){

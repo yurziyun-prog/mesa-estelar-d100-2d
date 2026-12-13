@@ -85,8 +85,11 @@ function guestCommand(action,data={}){
  }
  if(cloudCampaignEnabled){
   if(action==='jump'){jumpCloudCampaignActor();return true;}
-  if(action==='interact'&&!data.riding&&!data.loadout&&!nearbyExpeditionPassage(activeActor(),getScene())&&
-     (interactCloudCampaignStair()||interactCloudDoor()))return true;
+  if(action==='interact'&&!data.riding&&!data.loadout&&!nearbyExpeditionPassage(activeActor(),getScene())){
+   if(interactCloudCampaignStair()||interactCloudDoor())return true;
+   if(!data.riverTrap&&guestToken&&cloudCampaign.active&&!cloudCampaign.transition&&
+      rereadCalicoSurveySign(activeActor()))return true;
+  }
   if(guestToken&&cloudWorldActions.has(action)){submitCloudWorldAction(action,data);return true;}
   if(guestToken&&action!=='input')worldNotice(sessionLabel('Esta ação ainda não está disponível na campanha online.','当前战役尚不支持这个动作。'));
   return true;
