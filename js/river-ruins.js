@@ -195,17 +195,27 @@ function riverTrapBadgeOffset(radius,zoom){
  return radius+11/zoom;
 }
 
-function riverClueAt(x,y,includeTrapBadges=false){
+function riverClueAt(x,y,{includeTrapBadges=false,touch=false}={}){
  if(state.activeSceneId!==RIVER_RUINS||state.currentFloor!==0)return null;
  const actor=activeActor();
  if(actor?.type!=='pc'||actor.sceneId!==RIVER_RUINS||actor.floor!==0||mesaPreviewActor)return null;
+ const {zoom}=state.camera;
  if(includeTrapBadges){
-  const {zoom}=state.camera;
   const markedTrap=riverRuinsTraps.find(trap=>actor.investigationEvidence?.includes(trap.id)&&
    Math.hypot(x-trap.x,y-trap.y+riverTrapBadgeOffset(trap.radius,zoom))*zoom<=12);
   if(markedTrap)return markedTrap;
  }
- return riverRuinsClues.find(point=>Math.hypot(x-point.x,y-point.y)<=19);
+ // A zoomed-out clue must still be large enough to tap without enlarging the
+ // world-space interaction used by the Master.
+ let reach=touch?Math.max(19,Math.min(32,14/zoom)):19;
+ let closest=null;
+ for(const point of riverRuinsClues){
+  const distance=Math.hypot(x-point.x,y-point.y);
+  if(distance>reach)continue;
+  closest=point;
+  reach=distance;
+ }
+ return closest;
 }
 
 function riverRuinsSkill(actor,name,formula){

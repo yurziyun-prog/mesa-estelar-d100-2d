@@ -344,7 +344,7 @@ function setupInputs() {
     if(event.pointerType!=='touch'||!event.isPrimary||state.activeSceneId!==RIVER_RUINS)return;
     const rect=canvas.getBoundingClientRect();
     const {wx,wy}=screenToWorld(event.clientX-rect.left,event.clientY-rect.top);
-    const clue=riverClueAt(wx,wy,true);
+    const clue=riverClueAt(wx,wy,{includeTrapBadges:true,touch:true});
     if(!clue)return;
     event.preventDefault();
     riverTouch={id:event.pointerId,x:event.clientX,y:event.clientY,wx:clue.x,wy:clue.y,actor:activeActor()};
@@ -383,7 +383,7 @@ function setupInputs() {
     if (e.button === 2) {
       if(openHenMenu(sx,sy,e.clientX,e.clientY))return;
       const {wx,wy}=screenToWorld(sx,sy);
-      const clue=riverClueAt(wx,wy,true);
+      const clue=riverClueAt(wx,wy,{includeTrapBadges:true});
       if(guestPage&&!clue){isPanning=true;return;}
       if(!clue){
         if(state.mode==='gm'&&openGmLockAt(sx,sy))return;
@@ -511,7 +511,7 @@ function setupInputs() {
       const pending=swimRightClick;
       swimRightClick=null;
       if(!pending.moved&&pending.actor===activeActor()){
-        const clue=riverClueAt(wx,wy,true);
+        const clue=riverClueAt(wx,wy,{includeTrapBadges:true});
         if(clue)investigateRiverClue(clue.x,clue.y);
         else trySwimmingTest(pending.actor,{x:wx,y:wy});
       }
