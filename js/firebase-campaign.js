@@ -263,8 +263,9 @@ function watchCloudCampaignScene(cloud,id,sceneId,initialSnapshot){
  cloudCampaign.stopScene?.();
  let lastSnapshot=initialSnapshot,sequence=0,stopped=false;
  const ref=cloudCampaignRef(cloud,id,'scenes',sceneId);
- const unsubscribe=cloud.store.onSnapshot(ref,async document=>{
-  if(stopped||!document.exists()||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
+ // Entry already loaded the scene from the server. Wait for confirmation before replacing it.
+ const unsubscribe=cloud.store.onSnapshot(ref,{includeMetadataChanges:true},async document=>{
+  if(stopped||document.metadata?.fromCache||!document.exists()||cloudCampaign.id!==id||state.activeSceneId!==sceneId)return;
   const data=document.data();
   cloudCampaign.stairs=data.stairs||null;
   if(data.snapshot===lastSnapshot)return;
@@ -1187,12 +1188,14 @@ function applyCloudLiveScene(sceneId,data){
 }
 function watchCloudLiveScene(cloud,id,sceneId){
  cloudCampaign.stopLive?.();
+ let stopped=false;
  const ref=cloudCampaignRef(cloud,id,'scenes',cloudLiveScenePrefix+sceneId);
- cloudCampaign.stopLive=cloud.store.onSnapshot(ref,snapshot=>{
-  if(cloudCampaign.id!==id||state.activeSceneId!==sceneId||!snapshot.exists())return;
+ const unsubscribe=cloud.store.onSnapshot(ref,{includeMetadataChanges:true},snapshot=>{
+  if(stopped||snapshot.metadata?.fromCache||cloudCampaign.id!==id||state.activeSceneId!==sceneId||!snapshot.exists())return;
   cloudCampaign.liveScene=snapshot.data();
   applyCloudLiveScene(sceneId,cloudCampaign.liveScene);
  },()=>{});
+ cloudCampaign.stopLive=()=>{stopped=true;unsubscribe();};
 }
 
 function stopCloudCampaign(){
