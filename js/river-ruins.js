@@ -7,17 +7,17 @@ const riverTreasureSite={id:'cache',x:799,y:312,pt:'Pedras soltas',zh:'松动的
 const riverRuinsTraps=[
  {id:'slab',x:652,y:395,radius:14,damage:6,pt:'Laje instável',zh:'松动的石板',
   hint:'A laje cede ao peso. Passe pela lateral do caminho.',hintZh:'这块石板受力会下陷。请从小路一侧绕过。'},
- {id:'field',x:868,y:310,radius:16,damage:8,pt:'Emissor avariado',zh:'损坏的发射器',
+ {id:'field',x:868,y:310,radius:16,damage:8,specialty:'eletronica',pt:'Emissor avariado',zh:'损坏的发射器',
   hint:'O emissor descarrega energia quando alguém pisa na placa. Contorne o círculo.',hintZh:'踩上圆盘会触发能量释放。请绕过圆盘。'}
 ];
 const riverRuinsClues=[
- {id:'tracks',x:427,y:309,pt:'Pegadas na lama',zh:'泥地脚印',
+ {id:'tracks',x:427,y:309,specialty:'rastrear',pt:'Pegadas na lama',zh:'泥地脚印',
   hint:'Duas pessoas seguiram pela margem até a ponte. Uma bota tinha a sola rachada.',
   hintZh:'两个人沿河岸走到了桥边。其中一人的靴底有裂纹。'},
  {id:'marker',x:705,y:407,pt:'Marco de pedra',zh:'石标',
   hint:'A face gravada aponta para montante. O mesmo símbolo se repete nas ruínas.',
   hintZh:'刻有符号的一面朝向上游。遗迹里也有同样的符号。'},
- {id:'relay',x:759,y:263,pt:'Relé soterrado',zh:'半埋的中继器',
+ {id:'relay',x:759,y:263,specialty:'eletronica',pt:'Relé soterrado',zh:'半埋的中继器',
   hint:'O relé pertence a uma instalação mais recente. Um cabo segue em direção à muralha.',
   hintZh:'这台中继器来自较新的设施。有一根电缆通向石墙。'},
  riverTreasureSite,...riverRuinsTraps
@@ -203,6 +203,15 @@ function riverRuinsSkill(actor,name,formula){
   {name,total:Math.max(1,Math.min(95,mesaSkillBase(formula,actor.attrs||{})||0))};
 }
 
+function riverEvidenceSkill(actor,clue){
+ const investigation=riverRuinsSkill(actor,'Investigação','INT*2');
+ if(!clue.specialty)return investigation;
+ const [,specialtyName]=mesaCharacterSkills.find(([id])=>id===clue.specialty);
+ const specialty=actor.skillsD100?.find(skill=>Number.isFinite(skill.total)&&
+  (skill.id===clue.specialty||!skill.id&&skill.name===specialtyName));
+ return specialty?.total>investigation.total?specialty:investigation;
+}
+
 function investigateRiverClue(x,y,tap=false){
  const clue=riverClueAt(x,y);
  if(!clue)return false;
@@ -247,9 +256,9 @@ function investigateRiverClue(x,y,tap=false){
   report(label+' · '+hint);
   return true;
  }
- const skill=riverRuinsSkill(actor,'Investigação','INT*2'),roll=d100Roll();
+ const skill=riverEvidenceSkill(actor,clue),roll=d100Roll();
  publishSkillRoll(actor,skill,roll,skill.total);
- const check=label+' · '+roll+'/'+skill.total+' · ';
+ const check=label+' · '+mesaSkillLabel(skill.name)+' '+roll+'/'+skill.total+' · ';
  if(roll>skill.total){
   report(check+sessionLabel('Você ainda não conseguiu interpretar o vestígio.','你还没能解读这条线索。'));
   return true;
