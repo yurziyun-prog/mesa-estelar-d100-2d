@@ -599,13 +599,27 @@ function drawSanctuaryCard(g){
  g.restore();
 }
 
+const sanctuarySignWidths=new Map();
+
 function drawCalicoSanctuary(scene){
  if(state.currentFloor!==0||!scene.sanctuaryPassage&&!scene.investigationPassage&&state.activeSceneId!==CALICO_SANCTUARY)return;
  const passage=scene.sanctuaryPassage,onSite=state.activeSceneId===CALICO_SANCTUARY;
  const actor=activeActor();
- ctx.save();ctx.translate(state.camera.x,state.camera.y);ctx.scale(state.camera.zoom,state.camera.zoom);
+ const {x:cameraX,y:cameraY,zoom}=state.camera;
+ const view={left:-cameraX/zoom,top:-cameraY/zoom,right:(canvas.width-cameraX)/zoom,bottom:(canvas.height-cameraY)/zoom};
+ ctx.save();ctx.translate(cameraX,cameraY);ctx.scale(zoom,zoom);
  const sign=(point,label,gate=false)=>{
   const {x,y}=point;
+  if(y+34<view.top||y-42>view.bottom)return;
+  ctx.font='600 12px system-ui';
+  let textWidth=sanctuarySignWidths.get(label);
+  if(textWidth===undefined){
+   textWidth=ctx.measureText(label).width+14;
+   if(sanctuarySignWidths.size>=32)sanctuarySignWidths.clear();
+   sanctuarySignWidths.set(label,textWidth);
+  }
+  const halfWidth=Math.max(gate?29:18,textWidth/2+2);
+  if(x+halfWidth<view.left||x-halfWidth>view.right)return;
   ctx.fillStyle='#13282750';ctx.beginPath();ctx.ellipse(x,y+5,gate?26:15,7,0,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle='#314b48';ctx.lineWidth=gate?6:3;ctx.lineCap='round';
   ctx.beginPath();
@@ -616,8 +630,7 @@ function drawCalicoSanctuary(scene){
   ctx.fillStyle=checked?'#a5e5bb':'#ecc668';
   ctx.fillRect(x-7,y-(gate?26:11),14,4);
   const close=actor&&Math.hypot(actor.x-x,actor.y-y)<49;
-  ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-  const textWidth=ctx.measureText(label).width+14;
+  ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillStyle='#162a2cde';ctx.beginPath();ctx.roundRect(x-textWidth/2,y+12,textWidth,19,4);ctx.fill();
   ctx.fillStyle=close?'#ffe4a0':'#eef0d7';ctx.fillText(label,x,y+21.5);
  };
@@ -633,13 +646,16 @@ function drawCalicoSanctuary(scene){
   const keeper=calicoResident(CALICO_KEEPER);
   if(keeper?.hp>0&&!tokenIsProne(keeper))sign({x:keeper.x,y:keeper.y+18},keeper.name);
   sign(sanctuaryCabinet,sessionLabel('Emissor de repouso','休眠发射器'));
-  const {x,y}=sanctuaryCabinet;
-  ctx.save();ctx.translate(x,y);
-  ctx.fillStyle='#3d5659';ctx.strokeStyle='#acc1b4';ctx.lineWidth=2;
-  ctx.beginPath();ctx.roundRect(-15,-13,30,26,4);ctx.fill();ctx.stroke();
-  ctx.translate(0,2);drawSanctuaryPulse(ctx);ctx.restore();
+  if(brushPointInView(sanctuaryCabinet,17,view)){
+   ctx.save();ctx.translate(sanctuaryCabinet.x,sanctuaryCabinet.y);
+   ctx.fillStyle='#3d5659';ctx.strokeStyle='#acc1b4';ctx.lineWidth=2;
+   ctx.beginPath();ctx.roundRect(-15,-13,30,26,4);ctx.fill();ctx.stroke();
+   ctx.translate(0,2);drawSanctuaryPulse(ctx);ctx.restore();
+  }
   sign(sanctuaryFeeder,sessionLabel('Comedouro','食槽'));
-  ctx.save();ctx.translate(sanctuaryFeeder.x,sanctuaryFeeder.y);drawSanctuaryFeeder(ctx);ctx.restore();
+  if(brushPointInView(sanctuaryFeeder,19,view)){
+   ctx.save();ctx.translate(sanctuaryFeeder.x,sanctuaryFeeder.y);drawSanctuaryFeeder(ctx);ctx.restore();
+  }
  }
  ctx.restore();
 }
