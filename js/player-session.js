@@ -214,9 +214,10 @@ function performPlayerCommand(peer,action,data){
  const perform=()=>{
   const floor=getScene().floors[actor.floor];
   if(action==='inspect'&&typeof data.riverNorth==='string'){
-   if(actor.sleepPose)return;
-   const oriented=orientRiverChart(actor,data.riverNorth);
-   if(!oriented)worldNotice(riverChartWrongNorth());
+   if(actor.sleepPose)peer.riverChartAnswer='resting';
+   else peer.riverChartAnswer=orientRiverChart(actor,data.riverNorth)?'accepted':'wrong-direction';
+   const feedback=riverChartAnswerNotice(peer.riverChartAnswer);
+   if(feedback)worldNotice(feedback);
    return;
   }
   if(action==='hen')henAction(actor,data.operation,data.food);

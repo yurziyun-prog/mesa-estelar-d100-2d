@@ -174,6 +174,12 @@ function riverChartWrongNorth(){
  return sessionLabel('Essa direção não acompanha a face gravada do marco.','这个方向与石标刻字的一面不一致。');
 }
 
+function riverChartAnswerNotice(answer){
+ if(answer==='wrong-direction')return riverChartWrongNorth();
+ if(answer==='resting')return sessionLabel('Acorde para orientar o croqui.','醒来后才能确定草图的方位。');
+ return '';
+}
+
 function orientRiverChart(actor,direction){
  if(actor.type!=='pc'||!actor.inventory.includes(RIVER_CHART)||actor.riverChartOriented||
     !['tracks','marker'].every(id=>actor.investigationEvidence?.includes(id)))return false;

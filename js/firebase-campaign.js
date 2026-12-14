@@ -552,7 +552,7 @@ function applyCloudWorldActionResult(actor,result,resultAt,confirmed=false){
  mergeRiverProgress(actor,result.riverProgress);
  if((result.riverProgress||result.riverChartAnswer)&&document.getElementById('riverChartDialog').open&&actor.inventory.includes(RIVER_CHART)){
   if(result.riverChartAnswer&&!actor.riverChartOriented){
-   document.getElementById('riverChartResult').textContent=result.notice;
+   document.getElementById('riverChartResult').textContent=riverChartAnswerNotice(result.riverChartAnswer)||result.notice;
   }else{
    openRiverRuinsChart(actor);
    if(result.riverChartAnswer)document.getElementById('riverChartClose').focus();
@@ -630,7 +630,7 @@ function watchCloudWorldActions(cloud,id){
     lastNotified=resultKey;
     const localized=result.riverClueRoll?riverClueRollNotice(result.riverClueRoll,touchPointer.matches):
      result.riverTrap&&riverTrapOutcomeNotice(result.riverTrap);
-    worldNotice(localized||result.notice);
+    worldNotice(localized||riverChartAnswerNotice(result.riverChartAnswer)||result.notice);
    }
   },()=>{});
   return;
@@ -956,7 +956,7 @@ async function processCloudWorldAction(cloud,id,ref){
    ...(calicoSurvey?{calicoSurvey}:{inventory:actor.inventory.slice(),inventoryCells:backpackLayout(actor)}),
    ...(riverProgress?{riverProgress}:{}),
    ...(peer.riverClueRoll?{riverClueRoll:peer.riverClueRoll}:{}),
-   ...(inspection&&typeof data?.riverNorth==='string'?{riverChartAnswer:true}:{}),
+   ...(inspection&&typeof data?.riverNorth==='string'?{riverChartAnswer:peer.riverChartAnswer||true}:{}),
    ...(noticeOnly?{noticeOnly:true}:{}),
    ...(stowed?{stowed}:{}),
    ...(sceneUnchanged?{sceneUnchanged:true}:{}),
@@ -1009,7 +1009,7 @@ async function processCloudWorldAction(cloud,id,ref){
    ...(result.calicoSurvey?{calicoSurvey:result.calicoSurvey}:{inventory:result.inventory,inventoryCells:result.inventoryCells}),
    ...(result.riverProgress?{riverProgress:result.riverProgress}:{}),
    ...(result.riverClueRoll?{riverClueRoll:result.riverClueRoll}:{}),
-   ...(result.riverChartAnswer?{riverChartAnswer:true}:{}),
+   ...(result.riverChartAnswer?{riverChartAnswer:result.riverChartAnswer}:{}),
    ...(result.noticeOnly?{noticeOnly:true}:{}),
    ...(result.stowed?{stowed:result.stowed}:{}),
    ...(result.loadoutChanged?{loadoutChanged:true,equipment:result.equipment,armorHelmetOff:result.armorHelmetOff,
