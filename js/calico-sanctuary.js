@@ -312,6 +312,20 @@ function calicoEmitterEquipped(actor){
  return actor.equipment?.hand===sanctuaryPulse||actor.equipment?.leftHand===sanctuaryPulse;
 }
 
+function calicoFeedingBlocker(floor,lizard,hauler,gate){
+ if(gate.open)
+  return sessionLabel('Feche o portão rochoso antes de alimentar o lagarto.','喂食前请关闭岩地围场门。');
+ if(lizard.sleepPose)
+  return sessionLabel('Espere o lagarto acordar antes de servir a ração.','请等蜥蜴醒来后再喂食。');
+ if(!insideCalicoRockPen(lizard)||
+    Math.hypot(lizard.x-sanctuaryFeeder.x,lizard.y-sanctuaryFeeder.y)>72||
+    Math.hypot(hauler.x-sanctuaryFeeder.x,hauler.y-sanctuaryFeeder.y)>70)
+  return sessionLabel('O Mimo e o lagarto precisam estar perto do comedouro.','米莫和蜥蜴都需要靠近食槽。');
+ if(crossesWall(floor,hauler.x,hauler.y,lizard.x,lizard.y))
+  return sessionLabel('Libere a passagem entre o Mimo e o lagarto.','请清理米莫和蜥蜴之间的通道。');
+ return '';
+}
+
 function calicoHaulGuidance(hauler,gate){
  const step=hauler.calicoHaulStep;
  const blocked=guestPage&&!cloudPractice?hauler.calicoRouteBlocked:calicoHaulDetours.get(hauler)?.blocked;
@@ -338,8 +352,8 @@ function calicoObjectiveText(actor,floor,sharedNotice=false){
   return guide('Missão concluída. Lagarto devolvido e alimentado.','任务完成。蜥蜴已回到围场并吃了饲料。');
  if(lizard&&!lizard.calicoFed&&lizard.hp>0&&hauler&&hauler.hp>0&&gate){
   if(lizard.calicoRecovered){
-   if(gate.open)return guide('Feche o portão do recinto rochoso.','关闭岩地围场门。');
-   if(lizard.sleepPose)return guide('Espere o lagarto acordar.','等蜥蜴醒来。');
+   const blocker=calicoFeedingBlocker(floor,lizard,hauler,gate);
+   if(blocker)return survey+' · '+blocker;
    return guide(interact+' no comedouro para o Mimo servir a ração.','在食槽旁'+interact+'，让米莫喂食。');
   }
   if(hauler.calicoHaulStep!=null)return survey+' · '+calicoHaulGuidance(hauler,gate);
@@ -408,14 +422,9 @@ function interactCalicoCare(actor,near,floor){
   return report('O resgate precisa do Mimo, do lagarto vivo e do portão rochoso.','救援需要米莫、活着的蜥蜴和岩地围场门。');
  if(lizard.calicoRecovered){
   if(lizard.calicoFed)return report('Manejo concluído. O lagarto está de volta e recebeu a ração.','饲养任务完成。蜥蜴已回到围场并吃了饲料。');
+  const blocker=calicoFeedingBlocker(floor,lizard,hauler,gate);
+  if(blocker){worldNotice(blocker);return false;}
   if(!atFeeder)return report('Interaja perto do comedouro para pedir a ração ao Mimo.','在食槽旁互动，让米莫喂食。');
-  if(gate.open)return report('Feche o portão rochoso antes de alimentar o lagarto.','喂食前请关闭岩地围场门。');
-  if(lizard.sleepPose)return report('Espere o lagarto acordar antes de servir a ração.','请等蜥蜴醒来后再喂食。');
-  if(!insideCalicoRockPen(lizard)||
-     Math.hypot(lizard.x-sanctuaryFeeder.x,lizard.y-sanctuaryFeeder.y)>72||
-     Math.hypot(hauler.x-sanctuaryFeeder.x,hauler.y-sanctuaryFeeder.y)>70||
-     crossesWall(floor,hauler.x,hauler.y,lizard.x,lizard.y))
-   return report('O Mimo e o lagarto precisam estar perto do comedouro.','米莫和蜥蜴都需要靠近食槽。');
   beginEdit();
   lizard.hunger=Math.min(100,(lizard.hunger??100)+25);
   lizard.calicoFed=true;
