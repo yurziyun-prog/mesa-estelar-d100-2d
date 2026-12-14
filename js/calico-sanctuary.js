@@ -161,12 +161,27 @@ function showCalicoSurveySign(actor,point){
  worldNotice(sessionLabel('Ronda','巡查')+' '+count+'/3 · '+detail);
 }
 
-function rereadCalicoSurveySign(actor){
+function showCalicoKeeperGuidance(actor,keeper,floor){
+ const finished=calicoSurveyStops.every(stop=>actor.calicoSurvey?.includes(stop.id))&&calicoResident(CALICO_LIZARD)?.calicoFed;
+ const message=finished?
+  sessionLabel('Ronda e resgate registrados.','巡查和救援都已记录。'):
+  calicoObjectiveText(actor,floor,true);
+ say(keeper,message);
+ worldNotice(keeper.name+' · '+message);
+}
+
+function readCalicoGuidanceLocally(actor){
  if(actor?.type!=='pc'||actor.sceneId!==CALICO_SANCTUARY||state.activeSceneId!==actor.sceneId||actor.floor!==0||
     actor.hp<=0||actorIncapacitated(actor)||actor.sleepPose||actor.seatPose||actor.stairClimb||
     liftRides.has(actor)||riddenDragon(actor))return false;
- const near=calicoInteractionRange(actor,getScene().floors[0]);
- if(calicoKeeperInReach(near)||near(sanctuaryCabinet,35))return false;
+ const floor=getScene().floors[0];
+ const near=calicoInteractionRange(actor,floor);
+ const keeper=calicoKeeperInReach(near);
+ if(keeper){
+  showCalicoKeeperGuidance(actor,keeper,floor);
+  return true;
+ }
+ if(near(sanctuaryCabinet,35))return false;
  const point=sanctuaryPoints.find(entry=>near(entry,29));
  if(!point||point.id!=='reception'&&!actor.calicoSurvey?.includes(point.id))return false;
  showCalicoSurveySign(actor,point);
@@ -206,12 +221,7 @@ function interactCalicoSanctuary(actor){
  if(actor.sceneId!==CALICO_SANCTUARY)return null;
  const keeper=calicoKeeperInReach(near);
  if(keeper){
-  const finished=calicoSurveyStops.every(stop=>actor.calicoSurvey?.includes(stop.id))&&calicoResident(CALICO_LIZARD)?.calicoFed;
-  const message=finished?
-   sessionLabel('Ronda e resgate registrados.','巡查和救援都已记录。'):
-   calicoObjectiveText(actor,floor,true);
-  say(keeper,message);
-  worldNotice(keeper.name+' · '+message);
+  showCalicoKeeperGuidance(actor,keeper,floor);
   return true;
  }
  if(near(sanctuaryCabinet,35)){
